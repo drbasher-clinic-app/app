@@ -1,9 +1,22 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clinic test</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0f7d78"><link rel="icon" href="icon-192.png"></head>
-<body style="font-family:sans-serif;padding:20px"><h2>تجربة التطبيق (بدون بيانات)</h2><p id="s">...</p><p id="n"></p><button onclick="t()">اختبار تخزين على الجهاز</button><p id="ls"></p>
-<script>
-const s=document.getElementById('s');
-s.textContent='service worker: '+('serviceWorker' in navigator?'متاح':'غير متاح')+' | online: '+navigator.onLine;
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(r=>{s.textContent+=' | مسجل'}).catch(e=>{s.textContent+=' | فشل '+e.message});
-addEventListener('online',()=>n.textContent='رجع النت');addEventListener('offline',()=>n.textContent='النت قطع');
-function t(){try{const k=(+localStorage.getItem('c')||0)+1;localStorage.setItem('c',k);ls.textContent='محفوظ على الجهاز: '+k}catch(e){ls.textContent='فشل '+e.message}}
-</script></body></html>
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0e7c7b">
+<title>عيادات د. محمد عماد — ملفات المرضى</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="topbar" id="topbar"></div>
+<div class="wrap" id="app"><div class="empty">⏳ بيحمّل البيانات من Google Sheets…</div></div>
+<div class="fab" id="fab" style="display:none"></div>
+<div class="pad-print" id="padPrint"></div>
+<div class="report-print" id="reportPrint"></div>
+<script src="config.js"></script>
+<script src="padbg.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
