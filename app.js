@@ -274,7 +274,7 @@ async function refreshData(manual){
   try{await KV.set('db',DB);await KV.set('db_at',new Date().toISOString())}catch(e){}
   fromCache=false;lastRefAt=Date.now();
   if(view.name==='home'){const qi=document.getElementById('q');const q=qi?qi.value.trim().toLowerCase():'';
-   const list=allPatients().filter(p=>clinicFilter==='all'||p.clinic===clinicFilter).filter(p=>!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q));
+   const list=allPatients().filter(p=>clinicFilter==='all'||p.clinic===clinicFilter).filter(p=>!q||searchHit(p,q));
    const r=document.getElementById('results');if(r)r.innerHTML=listCards(list,q)}
   renderSync();
  }catch(e){if(manual)toast('مفيش اتصال بالسيرفر دلوقتي')}
@@ -317,6 +317,48 @@ async function wipeDevice(){
  try{if(KV._db){(await KV._db).close()}}catch(e){}
  try{await new Promise(r=>{const q=indexedDB.deleteDatabase('clinic-kv');q.onsuccess=q.onerror=q.onblocked=()=>r()})}catch(e){}
  location.reload();
+}
+
+/* ---- file menu + delete patient (typed-code confirmation, archived on the server) ---- */
+function fileMenu(code){
+ const p=findPatient(code);if(!p)return;
+ const old=document.getElementById('fmov');if(old)old.remove();
+ const ov=document.createElement('div');ov.id='fmov';
+ ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center';
+ ov.innerHTML=`<div style="background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:16px"><div style="font-weight:700;margin-bottom:10px">خيارات الملف — ${esc(p.name)}</div>
+  <button class="btn s" style="width:100%;margin-bottom:8px;color:#b00020" id="fm-del">🗑 حذف الملف نهائياً</button>
+  <button class="btn s" style="width:100%" id="fm-x">إغلاق</button></div>`;
+ document.body.appendChild(ov);
+ document.getElementById('fm-x').onclick=()=>ov.remove();
+ document.getElementById('fm-del').onclick=()=>{ov.remove();deleteFlow(code)};
+}
+function deleteFlow(code){
+ const p=findPatient(code);if(!p)return;
+ if(QUEUE.some(q=>String(q.code).toUpperCase()===String(code).toUpperCase())){toast('فيه زيارات لسه مش مرفوعة للمريض ده. استنى لما تترفع الأول');return}
+ if(!navigator.onLine){toast('الحذف محتاج نت');return}
+ const ov=document.createElement('div');ov.id='delov';
+ ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:70;display:flex;align-items:center;justify-content:center;padding:14px';
+ ov.innerHTML=`<div style="background:#fff;width:100%;max-width:440px;border-radius:14px;padding:16px">
+  <div style="font-weight:800;color:#b00020;margin-bottom:8px">⚠ حذف ملف مريض</div>
+  <div style="font-size:14px;line-height:1.7"><b>${esc(p.name)}</b> — كود <b dir="ltr">${esc(p.code)}</b> — ${esc(CLINICS[p.clinic].name)}<br>هيتمسح من الشيت هو و${p.visits.length} زيارة. (بيتحفظ منه نسخة مخفية في تاب Deleted جوه شيت العيادة دي بس.)</div>
+  <label class="fl">اكتب كود المريض عشان تأكد</label>
+  <input class="fi" id="delcode" dir="ltr" autocomplete="off" placeholder="${esc(p.code)}" style="margin-bottom:10px">
+  <div style="display:flex;gap:8px"><button class="btn s" style="flex:1" id="del-x">إلغاء</button><button class="btn p" style="flex:1;background:#b00020;opacity:.45" id="del-go" disabled>احذف نهائياً</button></div></div>`;
+ document.body.appendChild(ov);
+ const inp=document.getElementById('delcode'),go_=document.getElementById('del-go');
+ inp.oninput=()=>{const ok=inp.value.trim().toUpperCase()===String(p.code).toUpperCase();go_.disabled=!ok;go_.style.opacity=ok?1:.45};
+ document.getElementById('del-x').onclick=()=>ov.remove();
+ go_.onclick=async()=>{
+  if(!confirm('آخر تأكيد: حذف ملف '+p.name+' ('+p.code+') نهائياً؟'))return;
+  go_.disabled=true;go_.textContent='بيتحذف…';
+  try{
+   await server('apiDeletePatient',p.clinic,p.code,inp.value.trim());
+   DB.patients=DB.patients.filter(x=>!(x.clinic===p.clinic&&String(x.code).toUpperCase()===String(p.code).toUpperCase()));
+   try{await KV.set('db',DB)}catch(e){}
+   ov.remove();toast('اتحذف الملف');go('home');
+  }catch(e){go_.disabled=false;go_.textContent='احذف نهائياً';errToast(e)}
+ };
+ setTimeout(()=>inp.focus(),100);
 }
 /* ---- setup screen (token typed once on the phone) ---- */
 function showSetup(e){
@@ -442,6 +484,15 @@ function regText(p){const c=cairoStamp(p.created);if(!c||!/^\d{4}-\d{2}-\d{2}T\d
  return t}
 function regLine(p){const t=regText(p);return t?' · سُجّل '+t:''}
 function newestFirst(list){return list.map((p,i)=>[p,i]).sort((a,b)=>{const x=cairoStamp(a[0].created),y=cairoStamp(b[0].created);return x<y?1:x>y?-1:a[1]-b[1]}).map(z=>z[0])}
+
+/* ---- Arabic-insensitive search (search only, data is never changed) ---- */
+function nrmAr(x){return String(x==null?'':x).toLowerCase()
+ .replace(/[\u064B-\u065F\u0670\u0640]/g,'')
+ .replace(/[\u0622\u0623\u0625\u0671]/g,'\u0627')
+ .replace(/[\u0649\u0626]/g,'\u064A').replace(/\u0624/g,'\u0648').replace(/\u0629/g,'\u0647')
+ .replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x0660)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)-0x06F0))
+ .replace(/\s+/g,' ').trim()}
+function searchHit(p,q){const n=nrmAr(q);return !n||nrmAr(p.name).includes(n)||nrmAr(p.code).includes(n)}
 function listCards(list,q){
  list=newestFirst(list);
  if(!list.length)return `<div class="empty">لا يوجد مريض بهذا البحث</div>`;
@@ -457,7 +508,7 @@ function listCardsOld(list){
   <div class="meta">${p.age} سنة · ${CLINICS[p.clinic].name} · ${p.visits.length} زيارة</div></div>`).join('');}
 function onSearch(v){
  const q=v.trim().toLowerCase();const list=allPatients().filter(p=>clinicFilter==='all'||p.clinic===clinicFilter)
-  .filter(p=>!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q));
+  .filter(p=>!q||searchHit(p,q));
  document.getElementById('results').innerHTML=listCards(list,q);}
 function setFilter(f){clinicFilter=f;renderHome();const q=document.getElementById('q');q.focus();}
 const FORMV=['visit','addpatient','edithx','editcode','editvisit'];
@@ -711,7 +762,7 @@ function renderPatient(code){
    ${v.inv?`<div class="row"><b>فحوصات مطلوبة:</b> ${esc(v.inv)}</div>`:''}
    ${rxTxt(v)?`<div class="row"><b>العلاج:</b> ${esc(rxTxt(v))}</div>`:''}
    ${v.notes?`<div class="row"><b>ملاحظات:</b> ${esc(v.notes)}</div>`:''}
-  </div>`).join('')||'<div class="empty">لا توجد زيارات بعد</div>');
+  </div>`).join('')||'<div class="empty">لا توجد زيارات بعد</div>')+`<div style="text-align:center;margin:26px 0 100px"><button class="btn s" style="font-size:12px;color:#888;padding:4px 12px" onclick="fileMenu('${p.code}')">⚙ خيارات الملف</button></div>`;
  fab.style.display='flex';
  fab.innerHTML=`<button class="btn p" onclick="startRx('${p.code}')">🖨 روشتة جديدة</button>
  <button class="btn p" onclick="go('report','${p.code}')">📄 التقرير</button>
