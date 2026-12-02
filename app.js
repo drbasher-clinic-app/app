@@ -1,3 +1,4 @@
+
 const CLINICS={
   abu:{name:'عيادة أبوكبير',addr:'شارع التحرير - بجوار موقف ميكروباص العوامرة - أعلى صيدلية الرحمة',hours:'يومياً عدا الخميس والجمعة: ٦ - ٩ مساءً'},
   san:{name:'عيادة سنتريس',addr:'بجوار مكتب البريد - سنتريس',hours:'يومياً عدا الخميس والجمعة: ٢:٣٠ - ٥:٣٠ عصراً'}
@@ -393,7 +394,25 @@ function onSearch(v){
   .filter(p=>!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q));
  document.getElementById('results').innerHTML=listCards(list);}
 function setFilter(f){clinicFilter=f;renderHome();const q=document.getElementById('q');q.focus();}
-function go(name,code){view={name,code};render();window.scrollTo(0,0)}
+const FORMV=['visit','addpatient','edithx','editcode','editvisit'];
+let HSTACK=[{name:'home'}];
+function histD(){return (history.state&&history.state.d)||0}
+function go(name,code){
+ const d=histD();
+ if(name==='home'){
+  if(d>0){history.go(-d);return}      /* popstate renders home */
+  view={name:'home'};HSTACK=[view];history.replaceState({v:view,d:0},'');
+ }else{
+  const prev=view&&view.name,below=HSTACK[d-1];
+  view={name,code};
+  if(name==='patient'&&FORMV.indexOf(prev)>=0&&d>0){
+   if(below&&below.name==='patient'&&String(below.code).toUpperCase()===String(code).toUpperCase()){history.back();return}   /* form saved: back to the same patient entry */
+   HSTACK[d]=view;history.replaceState({v:view,d:d},'');
+  }else{HSTACK=HSTACK.slice(0,d+1);HSTACK.push(view);history.pushState({v:view,d:d+1},'')}
+ }
+ render();window.scrollTo(0,0)}
+window.addEventListener('popstate',e=>{const st=e.state;view=(st&&st.v)||{name:'home'};HSTACK=HSTACK.slice(0,((st&&st.d)||0)+1);HSTACK[(st&&st.d)||0]=view;render();window.scrollTo(0,0)});
+try{history.replaceState({v:{name:'home'},d:0},'')}catch(e){}
 /* ================= ADD PATIENT ================= */
 function renderAddPatient(){
  setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm">مريض جديد</div><div class="meta">الكود بيتحدد تلقائياً حسب العيادة</div></div>`);
