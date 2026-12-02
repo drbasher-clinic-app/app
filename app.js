@@ -1,0 +1,1275 @@
+const CLINICS={
+  abu:{name:'عيادة أبوكبير',addr:'شارع التحرير - بجوار موقف ميكروباص العوامرة - أعلى صيدلية الرحمة',hours:'يومياً عدا الخميس والجمعة: ٦ - ٩ مساءً'},
+  san:{name:'عيادة سنتريس',addr:'بجوار مكتب البريد - سنتريس',hours:'يومياً عدا الخميس والجمعة: ٢:٣٠ - ٥:٣٠ عصراً'}
+};
+const CHRONIC_DEFS=[
+ ['dm','سكر','Diabetes Mellitus'],
+ ['htn','ضغط','Hypertension'],
+ ['ihd','قصور شرايين القلب','Ischemic Heart Disease'],
+ ['hf','هبوط القلب','Heart Failure'],
+ ['ckd','قصور كلوي مزمن','Chronic Kidney Disease'],
+ ['asthma','ربو / انسداد رئوي مزمن','Asthma / COPD'],
+ ['thyroid','قصور الغدة الدرقية','Hypothyroidism'],
+ ['liver','كبد مزمن','Chronic Liver Disease'],
+ ['other','أخرى','Other']];
+const INVEST_GROUPS=[
+ ['general','تحاليل عامة',['CBC','RBS','Fasting glucose','Kidney function (urea, creatinine)','Liver enzymes (ALT, AST)','Lipid profile','Urine analysis','ECG','Chest X-ray','Abdominal ultrasound','TSH','CRP']],
+ ['dm','السكر (Diabetes)',['HbA1c','Fasting glucose','Urine albumin/creatinine','Fundus examination','Lipid profile','Creatinine + eGFR','Foot examination']],
+ ['htn','الضغط (Hypertension)',['ECG','Creatinine + eGFR','Electrolytes (Na, K)','Urine analysis','Lipid profile','Echo','Urine albumin/creatinine','Fundus examination']],
+ ['ihd','شرايين القلب (IHD)',['ECG','Echo','Troponin (لو في ألم صدر)','Lipid profile','Stress ECG / CT coronary']],
+ ['hf','هبوط القلب (HF)',['Echo','BNP / NT-proBNP','Chest X-ray','Electrolytes (Na, K)','Creatinine + eGFR','TSH']],
+ ['ckd','الكلى (CKD)',['Creatinine + eGFR','Urea','Electrolytes (Na, K, Ca, PO4)','Urine albumin/creatinine','CBC','PTH','Renal ultrasound']],
+ ['liver','الكبد (Liver)',['ALT + AST','Bilirubin (total, direct)','Albumin','INR / PT','HCV Ab','HBsAg','AFP','Abdominal ultrasound','CBC (platelets)']],
+ ['thyroid','الغدة الدرقية (Thyroid)',['TSH','Free T4','Anti-TPO (لو محتاج)']],
+ ['anemia','الأنيميا (Anemia)',['CBC + reticulocytes','Ferritin + S. iron + TIBC','B12 + Folate','Stool occult blood','Hb electrophoresis (لو محتاج)']],
+ ['chest','الصدر / الربو (Chest)',['Chest X-ray','Spirometry (PFT)','CBC (eosinophils)','Total IgE']],
+ ['fever','السخونية / العدوى (Infection)',['CBC with differential','CRP','ESR','Urine analysis + culture','Blood culture (لو محتاج)','Chest X-ray','Widal + Brucella (لو محتاج)']],
+ ['immuno','المناعة / الروماتيزم (Autoimmune)',['ANA','Anti-dsDNA','RF','Anti-CCP','C3 + C4','ANCA (c-ANCA, p-ANCA)','Anti-phospholipid (aCL, anti-β2GP1, lupus anticoagulant)','Anti-Sm','Anti-Ro (SSA) + Anti-La (SSB)','Anti-centromere / Scl-70','Immunoglobulins (IgG, IgA, IgM)','IgG4','HLA-B27','ESR','CRP','Uric acid','Anti-mitochondrial Ab (AMA)','Anti-smooth muscle Ab (ASMA)','Cryoglobulins']],
+ ['celiac','السيلياك (Celiac)',['Anti-tTG IgA','Total IgA','Anti-endomysial Ab (EMA)','Anti-DGP IgG','HLA-DQ2/DQ8','Upper GI endoscopy + duodenal biopsy','CBC','Ferritin + S. iron','Vitamin D','B12 + Folate','ALT + AST','Calcium']],
+ ['gi','الجهاز الهضمي (GI)',['H. pylori stool Ag','H. pylori breath test','Upper GI endoscopy','Colonoscopy','Stool analysis','Stool occult blood','Fecal calprotectin','Stool culture','Lipase + Amylase','Abdominal ultrasound','CT abdomen','Barium study','CEA','CA 19-9']],
+ ['haem','الدم (Hematology)',['CBC with differential','Peripheral blood film','Reticulocyte count','ESR','Hb electrophoresis','G6PD','Coombs test (direct / indirect)','LDH','Haptoglobin','Bone marrow aspirate','Blood group + Rh','Sickling test']],
+ ['coag','التجلط (Coagulation)',['PT / INR','aPTT','Fibrinogen','D-dimer','Bleeding time + platelets','Protein C, Protein S','Antithrombin III','Factor V Leiden','Homocysteine','Lupus anticoagulant']],
+ ['iron','الحديد والفيتامينات (Iron / Vitamins)',['Ferritin','S. iron + TIBC','Transferrin saturation','B12','Folate','Vitamin D (25-OH)','Calcium','Phosphorus','Magnesium','Zinc']],
+ ['endo','الغدد والهرمونات (Endocrine)',['TSH','Free T3 + Free T4','Anti-TPO','Anti-thyroglobulin','Thyroid ultrasound','Cortisol (morning)','Cortisol (midnight / dexamethasone suppression)','ACTH','PTH','Prolactin','FSH + LH','Estradiol','Testosterone (total, free)','DHEA-S','17-OH progesterone','Insulin + C-peptide','Aldosterone / renin','Growth hormone / IGF-1','Metanephrines']],
+ ['cardiac','القلب (Cardiac)',['ECG','Echo','Troponin I / T','CK-MB','BNP / NT-proBNP','Holter 24h ECG','24h ABPM','Stress ECG','CT coronary angiography','Myocardial perfusion scan','Coronary angiography','Carotid duplex','Lipid profile','Lp(a)','Homocysteine']],
+ ['renal','الكلى والأملاح (Renal / Electrolytes)',['Urea + Creatinine','eGFR','Electrolytes (Na, K, Cl)','Calcium + Phosphorus + Mg','Uric acid','Urine analysis','Urine albumin/creatinine ratio','24h urine protein','24h urine creatinine clearance','Urine culture + sensitivity','Renal ultrasound','Renal Doppler','ABG (arterial blood gas)','Serum osmolality','Bicarbonate']],
+ ['liver2','الكبد والبنكرياس (Liver / Pancreas)',['ALT + AST','ALP + GGT','Bilirubin (total, direct)','Albumin + Total protein','PT / INR','HCV Ab','HCV PCR','HBsAg','HBc IgM / total','HBV DNA PCR','HAV IgM','AFP','Ferritin + TIBC (hemochromatosis)','Ceruloplasmin + 24h urine copper','Abdominal ultrasound','Fibroscan','Triphasic CT liver','MRCP','Ascitic fluid analysis','Lipase + Amylase']],
+ ['inf','العدوى (Infection)',['CBC with differential','CRP','ESR','Procalcitonin','Blood culture','Urine culture','Sputum culture','Stool culture','Widal','Brucella (Rose Bengal / tube agglutination)','Malaria film','Typhoid culture','HIV Ab/Ag (4th gen)','HBsAg','HCV Ab','VDRL / TPHA','Toxoplasma IgM/IgG','CMV IgM/IgG','EBV (VCA IgM)','Monospot','COVID-19 PCR','TB: sputum AFB + GeneXpert','Quantiferon-TB','Mantoux test','Bilharzia (stool/urine/serology)','Hydatid serology']],
+ ['stool','تحاليل البراز (Stool)',['Stool analysis','Stool occult blood','Stool culture','H. pylori stool Ag','Fecal calprotectin','Stool for ova / parasites','Stool fat (Sudan stain)','Fecal elastase']],
+ ['tumor','دلالات الأورام (Tumor markers)',['AFP','CEA','CA 19-9','CA 125','CA 15-3','PSA (total, free)','β-hCG','Calcitonin','LDH','Chromogranin A']],
+ ['neuro','الأعصاب (Neuro)',['CT brain','MRI brain','MRI spine','EEG','EMG + NCV','Carotid + vertebral Doppler','CSF analysis (LP)','Vitamin B12 + Folate','TSH','HbA1c','Anti-AChR Ab (myasthenia)','Anti-NMDA / autoimmune encephalitis panel']],
+ ['pulm','الصدر المتقدم (Pulmonary)',['Chest X-ray','Spirometry (PFT)','Full PFT (lung volumes + DLCO)','6-minute walk test','Pulse oximetry (SpO2)','ABG','CT chest','HRCT chest','CT pulmonary angiography','Bronchoscopy','Sputum culture','Sputum AFB + GeneXpert','Total IgE + Eosinophils','Sleep study (polysomnography)','Alpha-1 antitrypsin','Pleural fluid analysis']],
+ ['bone','العظام والروماتيزم (Bone / Rheum)',['X-ray (joint / spine)','DEXA scan','Vitamin D (25-OH)','Calcium + Phosphorus + ALP','PTH','Uric acid','RF + Anti-CCP','ANA','ESR + CRP','Bone scan','MRI joint','Joint aspirate analysis']],
+ ['img','أشعة وتصوير (Imaging)',['Chest X-ray','Abdominal ultrasound','Pelvic ultrasound','Thyroid ultrasound','Neck Doppler','Venous Doppler (lower limbs)','Arterial Doppler (lower limbs)','Renal ultrasound','Echo','CT brain','CT chest','CT abdomen + pelvis','CT with contrast','MRI brain','MRI spine','MRI abdomen','MRCP','Upper GI endoscopy','Colonoscopy','Bronchoscopy','PET-CT','Bone scan']]];
+const INVEST_KW={dm:['dm','diabetes','سكر'],htn:['htn','hypertens','ضغط'],ihd:['ihd','angina','ischem','شرايين'],hf:['heart failure','هبوط'],ckd:['ckd','renal','kidney','كلي'],liver:['liver','hepat','كبد'],thyroid:['thyroid','غدة'],anemia:['anemia','anaemia','أنيميا','انيميا'],chest:['asthma','copd','ربو','صدر'],fever:['fever','infect','سخون'],immuno:['lupus','sle','autoimmun','rheum','vasculitis','sjogren','scleroderma','مناعة','روماتيزم','ذئبة'],celiac:['celiac','coeliac','سيلياك','gluten'],gi:['gerd','dyspepsia','pylori','ibs','crohn','colitis','gastr','هضم','معدة','قولون'],haem:['anemia','thalass','leuk','lymphoma','pancytopenia','thrombocytop','دم'],coag:['dvt','pulmonary embol','thrombo','coagul','تجلط'],endo:['cushing','addison','pcos','prolactin','hyperthyroid','adrenal','pituitary','غدد'],cardiac:['chest pain','palpitation','afib','arrhythm','cardiomyop','قلب'],renal:['aki','nephr','proteinuria','hyperkal','hyponat','كلى'],liver2:['cirrhosis','hepatitis','hcv','hbv','nafld','fatty liver','jaundice','تليف'],inf:['tb','tuberc','typhoid','brucell','hiv','malaria','bilharz','pneumonia','uti','سل','تيفود'],neuro:['stroke','epilep','migraine','neuropath','parkinson','dementia','سكتة','صرع'],pulm:['ild','pulmonary fibrosis','pneumonia','bronchiect','osa','رئوي'],bone:['osteopor','gout','arthritis','هشاشة','نقرس'],tumor:['cancer','tumor','malignan','mass','ورم']};
+const CHRONIC2INV={dm:'dm',htn:'htn',ihd:'ihd',hf:'hf',ckd:'ckd',asthma:'chest',thyroid:'thyroid',liver:'liver'};
+let invState={};
+function invInit(tid){
+ invState[tid]={manual:false};
+ const host=document.getElementById(tid+'-pick');if(!host)return;
+ host.innerHTML=`<select class="fi" id="${tid}-invsel" onchange="invState['${tid}'].manual=true;invShow('${tid}',this.value)"></select>
+ <input class="fi" id="${tid}-invsrch" style="margin-top:6px" dir="ltr" placeholder="🔍 ابحث في كل التحاليل (مثال: ANA, celiac, vitamin D)" oninput="invSearch('${tid}',this.value)">
+ <div class="chk-grid" id="${tid}-invpanel" style="margin-top:6px"></div>
+ <div class="empty" style="padding:2px 0 4px">اختار تحليل يتحط في الخانة فوق، شيل العلامة يتمسح. وتقدر تكتب أي تحليل بنفسك برضه.</div>`;
+ invRefresh(tid);}
+function invSuggestIds(){
+ const out=[];
+ for(const cid of Object.keys(CHRONIC2INV)){
+  const b=document.getElementById('nchk-'+cid)||document.getElementById('chk-'+cid);
+  if(b&&b.checked&&!out.includes(CHRONIC2INV[cid]))out.push(CHRONIC2INV[cid]);}
+ const dx=document.getElementById('npvdx')||document.getElementById('vdx');
+ if(dx&&dx.value){const s=' '+dx.value.toLowerCase()+' ';
+  for(const gid of Object.keys(INVEST_KW))if(INVEST_KW[gid].some(k=>s.includes(k))&&!out.includes(gid))out.push(gid);}
+ return out;}
+function invRefresh(tid){
+ const st=invState[tid];if(!st)return;
+ const sel=document.getElementById(tid+'-invsel');if(!sel)return;
+ const sug=invSuggestIds();
+ const ordered=[...INVEST_GROUPS].sort((a,b)=>(sug.includes(b[0])?1:0)-(sug.includes(a[0])?1:0));
+ sel.innerHTML=ordered.map(([gid,ar])=>`<option value="${gid}">${sug.includes(gid)?'⭐ ':''}${ar}</option>`).join('');
+ if(!st.manual)sel.value=sug[0]||'general';
+ invShow(tid,sel.value);}
+function invSearch(tid,q){
+ q=q.trim().toLowerCase();
+ if(!q){invShow(tid,document.getElementById(tid+'-invsel').value);return}
+ const seen=[];INVEST_GROUPS.forEach(g=>g[2].forEach(t=>{if((t.toLowerCase().includes(q)||g[1].toLowerCase().includes(q))&&!seen.includes(t))seen.push(t)}));
+ const cur=' '+document.getElementById(tid).value.toLowerCase()+' ';
+ document.getElementById(tid+'-invpanel').innerHTML=seen.slice(0,40).map(t=>`<label class="chk"><input type="checkbox" ${cur.includes(t.toLowerCase())?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${t}"> ${t}</label>`).join('')||'<div class="empty">مفيش نتيجة — اكتب التحليل في الخانة فوق</div>';}
+function invShow(tid,gid){
+ const sr=document.getElementById(tid+'-invsrch');if(sr)sr.value='';
+ const g=INVEST_GROUPS.find(x=>x[0]===gid);if(!g)return;
+ const inp=document.getElementById(tid);
+ const cur=' '+inp.value.toLowerCase()+' ';
+ document.getElementById(tid+'-invpanel').innerHTML=g[2].map(t=>`<label class="chk"><input type="checkbox" ${cur.includes(t.toLowerCase())?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${t}"> ${t}</label>`).join('');}
+function invTick(tid,test,on){
+ const inp=document.getElementById(tid);
+ let parts=inp.value.split(' - ').map(s=>s.trim()).filter(Boolean);
+ const i=parts.findIndex(p=>p.toLowerCase()===test.toLowerCase());
+ if(on&&i<0)parts.push(test);
+ if(!on&&i>=0)parts.splice(i,1);
+ inp.value=parts.join(' - ');}
+const DEMO_DRUGS=[
+ {n:'Gastreg 200 mg tab',d:'1 tab',f:'3 times daily before meals',t:'2 weeks',c:'GI'},
+ {n:'Colona tab',d:'1 tab',f:'3 times daily',t:'2 weeks',c:'GI'},
+ {n:'Visceralgine 50 mg tab',d:'1 tab',f:'3 times daily',t:'1 week',c:'GI'},
+ {n:'Ganaton 50 mg tab',d:'1 tab',f:'3 times daily before meals',t:'2 weeks',c:'GI'},
+ {n:'Gastrobiotic 550 mg tab',d:'1 tab',f:'3 times daily',t:'10 days',c:'GI'},
+ {n:'Prucasoft syrup',d:'15 ml',f:'once daily at night',t:'2 weeks',c:'GI'},
+ {n:'Rowachol cap',d:'1 cap',f:'twice daily',t:'1 month',c:'GI'},
+ {n:'Controloc 40 mg tab',d:'1 tab',f:'once daily before breakfast',t:'1 month',c:'GI'},
+ {n:'Antodine 40 mg tab',d:'1 tab',f:'once daily at night',t:'2 weeks',c:'GI'},
+ {n:'Vona 4 mg tab',d:'1 tab',f:'twice daily',t:'5 days',c:'GI'},
+ {n:'Mellitofix Met 12.5/1000 tab',d:'1 tab',f:'twice daily with meals',t:'1 month',c:'Diabetes'},
+ {n:'GLimet Forte 4/1000 tab',d:'1 tab',f:'once daily with breakfast',t:'1 month',c:'Diabetes'},
+ {n:'Dapablix Met 10/1000 tab',d:'1 tab',f:'once daily',t:'1 month',c:'Diabetes'},
+ {n:'Vilda 50 mg tab',d:'1 tab',f:'twice daily',t:'1 month',c:'Diabetes'},
+ {n:'Tresiba FlexTouch 100 u/ml',d:'per glucose log',f:'once daily at night',t:'1 month',c:'Diabetes'},
+ {n:'Lantus SoloStar 100 u/ml',d:'per glucose log',f:'once daily at night',t:'1 month',c:'Diabetes'},
+ {n:'Concor 5 mg tab',d:'1 tab',f:'once daily',t:'1 month',c:'Cardiac'},
+ {n:'Erastapex Co 20/5 mg tab',d:'1 tab',f:'once daily',t:'1 month',c:'Cardiac'},
+ {n:'Exforge 5/160 mg tab',d:'1 tab',f:'once daily',t:'1 month',c:'Cardiac'},
+ {n:'Ator 20 mg tab',d:'1 tab',f:'once daily at night',t:'1 month',c:'Cardiac'},
+ {n:'Aspirin Protect 100 mg tab',d:'1 tab',f:'once daily after food',t:'1 month',c:'Cardiac'},
+ {n:'Medodrine 2.5 mg tab',d:'1 tab',f:'twice daily',t:'2 weeks',c:'Cardiac'},
+ {n:'Septazole tab',d:'2 tabs',f:'twice daily',t:'7 days',c:'Antibiotic'},
+ {n:'Zithromax 500 mg tab',d:'1 tab',f:'once daily before food',t:'3 days',c:'Antibiotic'},
+ {n:'Moxiflox 400 mg tab',d:'1 tab',f:'once daily',t:'5 days',c:'Antibiotic'},
+ {n:'Macrofuran 100 mg cap',d:'1 cap',f:'twice daily after food',t:'7 days',c:'Antibiotic'},
+ {n:'Augmentin 1 g tab',d:'1 tab',f:'twice daily',t:'7 days',c:'Antibiotic'},
+ {n:'Nanazoxid 500 mg tab',d:'1 tab',f:'twice daily',t:'3 days',c:'Antibiotic'},
+ {n:'Cetal 500 mg tab',d:'1-2 tabs',f:'3 times daily when needed',t:'5 days',c:'Pain'},
+ {n:'Brufen 400 mg tab',d:'1 tab',f:'twice daily after food',t:'5 days',c:'Pain'},
+ {n:'Celeborg 200 mg cap',d:'1 cap',f:'once daily after food',t:'7 days',c:'Pain'},
+ {n:'Catafast 50 mg sachet',d:'1 sachet',f:'twice daily after food',t:'5 days',c:'Pain'},
+ {n:'Zyrtic 10 mg tab',d:'1 tab',f:'once daily at night',t:'2 weeks',c:'Allergy'},
+ {n:'Histazine 10 mg tab',d:'1 tab',f:'once daily',t:'2 weeks',c:'Allergy'},
+ {n:'Telfast 180 mg tab',d:'1 tab',f:'once daily',t:'2 weeks',c:'Allergy'},
+ {n:'Ventolin Evohaler 100 mcg',d:'2 puffs',f:'when needed',t:'1 month',c:'Chest'},
+ {n:'Ferrodudenal cap',d:'1 cap',f:'once daily before food',t:'1 month',c:'Supplements'},
+ {n:'Feroglobin cap',d:'1 cap',f:'once daily after food',t:'1 month',c:'Supplements'},
+ {n:'Davalindi 1000 IU tab',d:'1 tab',f:'once daily',t:'2 months',c:'Supplements'},
+ {n:'Cal-Mag tab',d:'1 tab',f:'once daily',t:'1 month',c:'Supplements'},
+ {n:'Neurobion ampoule IM',d:'1 ampoule',f:'every other day',t:'6 ampoules',c:'Supplements'},
+ {n:'Euthyrox 75 mcg tab',d:'1 tab',f:'once daily before breakfast',t:'1 month',c:'Thyroid'},
+ {n:'Vermisol 40 mg/ml susp',d:'5 ml',f:'once daily',t:'3 days then repeat after 1 week',c:'Supplements'}
+];
+const DEMO_PATIENTS=[
+ {code:'901',clinic:'abu',name:'أحمد عبد العزيز محمود',age:54,addr:'أبوكبير - شارع الجلاء',
+  hx:'No surgeries. No known drug allergy.',
+  meds:'Mellitofix Met 12.5/1000 1*2 + GLimet Forte 4/1000 1*1 + Erastapex Co 20/5 1*1',
+  chronic:[
+   {name:'Diabetes Mellitus',since:'2021',treatment:'Mellitofix Met 12.5/1000 1*2 + GLimet Forte 4/1000 1*1',control:'Controlled - last HbA1c 7.4%'},
+   {name:'Hypertension',since:'2023',treatment:'Erastapex Co 20/5 1*1',control:'Not yet controlled - last BP 150/95'}],
+  visits:[
+  {d:'2026-10-12',cc:'ارتفاع سكر بالتحليل - عطش وجفاف',vit:'RBS 246 mg/dL, BP 138/86, HR 84, SO2 98%',exam:'Chest: clear. Heart: S1 S2 regular. Abdomen: lax, mild epigastric tenderness.',img:'',labs:'HbA1c 8.9% - FBS 198 mg/dL - Creatinine 0.9 mg/dL',dx:'Type 2 DM - uncontrolled',inv:'Fasting & 2h PP glucose after 2 weeks - Fasting lipid profile',rx:['Mellitofix Met 12.5/1000 1*2','Davalindi 1000 1*1'],notes:'طلب صائم وفاطر بعد أسبوعين'},
+  {d:'2026-11-02',cc:'متابعة سكر',vit:'FBS 148 mg/dL, BP 132/84, HR 80, SO2 98%',exam:'',img:'',labs:'FBS 148 mg/dL',dx:'Type 2 DM - improving',inv:'',rx:['Mellitofix Met 12.5/1000 1*2','GLimet Forte 4/1000 1*1'],notes:'إضافة جليميبيريد'},
+  {d:'2026-11-23',cc:'متابعة سكر + ضغط 150/95',vit:'RBS 132 mg/dL, BP 150/95, HR 78, SO2 99%',exam:'Chest: clear. No lower limb edema.',img:'',labs:'HbA1c 7.4% - LDL 118 mg/dL - Creatinine 1.0 mg/dL',dx:'T2DM + HTN',inv:'Urine albumin/creatinine ratio - Fundus examination',rx:['Mellitofix Met 12.5/1000 1*2','GLimet Forte 4/1000 1*1','Erastapex Co 20/5 1*1'],notes:'بدأ علاج للضغط'}]},
+ {code:'902',clinic:'abu',name:'منى السيد إبراهيم',age:31,addr:'أبوكبير - حي السلام',
+  hx:'No chronic illness. Appendectomy 2018. No known drug allergy.',meds:'',
+  visits:[
+  {d:'2026-11-10',cc:'مغص وانتفاخ بعد الأكل مع إمساك متقطع',vit:'BP 118/76, HR 88, SO2 99%',exam:'Abdomen: soft, mild diffuse tenderness, no rebound.',img:'',labs:'',dx:'IBS - constipation predominant',inv:'CBC - Stool analysis',rx:['Gastreg 200 1*3','Colona 1*3','Prucasoft 15 ml ليلاً'],notes:'تعديل نظام الأكل'}]},
+ {code:'903',clinic:'abu',name:'محمود رجب حسان',age:42,addr:'أبوكبير - شارع البحر',
+  hx:'H. pylori gastritis 2024, treated. Smoker (10 cigarettes/day).',meds:'',
+  visits:[
+  {d:'2026-09-28',cc:'حموضة وألم أعلى البطن',vit:'BP 124/80, HR 76, SO2 98%',exam:'Epigastric tenderness.',img:'',labs:'H. pylori stool antigen: positive',dx:'GERD - H. pylori +ve',inv:'Urea breath test after treatment',rx:['Controloc 40 1*1','Augmentin 1g 1*2'],notes:''}]},
+ {code:'904',clinic:'abu',name:'فاطمة الزهراء محمد',age:26,addr:'أبوكبير - عزبة الشيخ',
+  hx:'No medical or surgical history of note.',meds:'Ferrodudenal 1*1',
+  visits:[
+  {d:'2026-11-18',cc:'إرهاق ودوخة وتساقط شعر',vit:'BP 104/68, HR 96, SO2 99%',exam:'Pallor +. Chest: clear. Heart: soft systolic murmur.',img:'',labs:'Hb 10.2 g/dL - Ferritin 9 ng/mL - MCV 74 fL',dx:'Iron deficiency anemia',inv:'CBC + ferritin after 1 month',rx:['Ferrodudenal 1*1','Davalindi 1000 1*1'],notes:''}]},
+ {code:'S901',clinic:'san',name:'سعاد محمد عبد الله',age:47,addr:'سنتريس - شارع المحطة',
+  hx:'No surgeries.',meds:'Euthyrox 75 mcg 1*1',
+  chronic:[
+   {name:'Hypothyroidism',since:'2023',treatment:'Euthyrox 75 mcg 1*1',control:'Controlled - last TSH 4.1'}],
+  visits:[
+  {d:'2026-10-05',cc:'زيادة وزن وخمول وإمساك',vit:'BP 126/80, HR 64, SO2 98%',exam:'No goiter. Delayed ankle reflex relaxation.',img:'',labs:'TSH 9.8 mIU/L - FT4 normal',dx:'Hypothyroidism',inv:'Repeat TSH after 6 weeks',rx:['Euthyrox 75 mcg 1*1'],notes:''},
+  {d:'2026-11-16',cc:'متابعة غدة',vit:'BP 122/78, HR 72, SO2 98%',exam:'',img:'',labs:'TSH 4.1 mIU/L',dx:'Hypothyroidism - on Euthyrox',inv:'Repeat TSH after 3 months',rx:['Euthyrox 75 mcg 1*1'],notes:'TSH نزل - نفس الجرعة'}]},
+ {code:'S902',clinic:'san',name:'كريم عادل مصطفى',age:19,addr:'سنتريس - شارع المدرسة',
+  hx:'No chronic illness.',meds:'',
+  visits:[
+  {d:'2026-11-25',cc:'كحة ورشح والتهاب حلق من ٣ أيام',vit:'Temp 37.4 C, BP 110/70, HR 92, SO2 99%',exam:'Throat: congested. Chest: clear.',img:'',labs:'',dx:'Acute URTI - viral',inv:'',rx:['Cetal 500 1*3','Zyrtic 10 1*1'],notes:'لا يوجد ارتفاع حرارة حالياً'}]},
+ {code:'S903',clinic:'san',name:'هالة إبراهيم السيد',age:35,addr:'سنتريس - بجوار الوحدة الصحية',
+  hx:'Recurrent UTI (2 episodes in 2025).',meds:'',
+  visits:[
+  {d:'2026-11-20',cc:'حرقان بول وتكرار التبول',vit:'BP 112/74, HR 88, SO2 99%',exam:'Suprapubic tenderness.',img:'',labs:'',dx:'UTI',inv:'Urine analysis & culture after treatment',rx:['Macrofuran 100 1*2','Cetal 500 عند اللزوم'],notes:''}]},
+ {code:'S904',clinic:'san',name:'حسن علي عبد الرحمن',age:58,addr:'سنتريس - شارع البوسطة',
+  hx:'Gallstones diagnosed 2023. Type 2 DM on metformin. No surgeries.',meds:'Metformin 850 1*2',
+  visits:[
+  {d:'2026-11-08',cc:'حصوة مرارة بالمتابعة - مغص مراري متكرر',vit:'BP 128/82, HR 76, SO2 98%',exam:'RUQ tenderness, Murphy sign negative.',img:'Abdominal US: multiple gallstones, no wall thickening, no pericholecystic fluid.',labs:'RBS 141 mg/dL',dx:'Gallstones - biliary colic',inv:'LFTs - Surgical consultation',rx:['Rowachol 1*2','Visceralgine 50 عند المغص'],notes:''}]}
+];
+/* ================= DATA LAYER ================= */
+let DB={patients:[],drugs:[],testMode:true};
+let DRUGS=[];
+function drugHits(q){const a=[],b=[];for(const d of DRUGS){const n=d.n.toLowerCase();if(n.startsWith(q))a.push(d);else if(n.includes(q)||(d.c||'').toLowerCase().includes(q))b.push(d);if(a.length>=12)break;}return a.concat(b).slice(0,12);}
+function dsub(d){const g=(d.c||'').split(' | ')[0].replace(/ \[default, review\]/,'');const fl=/default, review/.test(d.c||'')?'default, review':'';return [g,d.d,d.f,d.t,fl].filter(Boolean).join(' · ');}
+/* ================= OFFLINE / API LAYER (PWA) ================= */
+const isGAS=true;
+const API_URL=(window.CLINIC_API_URL||'').trim();
+const TOK_KEY='clinic_tok',Q_KEY='clinic_queue_v1',Q_BAK='clinic_queue_bak_v1';
+function getTok(){try{return localStorage.getItem(TOK_KEY)||''}catch(e){return ''}}
+function apiErr(msg,code){const e=new Error(msg);e.code=code;return e}
+/* small IndexedDB key-value store */
+const KV={_db:null,open(){return this._db||(this._db=new Promise((res,rej)=>{const r=indexedDB.open('clinic-kv',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
+ async get(k){try{const db=await this.open();return await new Promise((res,rej)=>{const t=db.transaction('kv').objectStore('kv').get(k);t.onsuccess=()=>res(t.result);t.onerror=()=>rej(t.error)})}catch(e){return undefined}},
+ async set(k,v){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}};
+/* ---- queue of NEW visits waiting to be uploaded. Never deleted until the server confirms. ---- */
+let QUEUE=[];let syncing=false,fromCache=false,cacheAt='';
+function newCvid(){const a=new Uint8Array(12);crypto.getRandomValues(a);return 'cv-'+Date.now().toString(36)+'-'+Array.from(a,b=>b.toString(16).padStart(2,'0')).join('')}
+async function queueSave(){
+ const j=JSON.stringify(QUEUE);
+ try{localStorage.setItem(Q_BAK,j)}catch(e){}
+ try{await KV.set('queue',QUEUE)}catch(e){if(!localStorage.getItem(Q_BAK))throw e}
+ renderSync();}
+async function queueLoad(){
+ let a=[];try{a=(await KV.get('queue'))||[]}catch(e){}
+ let b=[];try{b=JSON.parse(localStorage.getItem(Q_BAK)||'[]')}catch(e){}
+ const m=new Map();a.concat(b).forEach(x=>{if(x&&x.cvid&&!m.has(x.cvid))m.set(x.cvid,x)});
+ QUEUE=Array.from(m.values()).sort((x,y)=>x.ts-y.ts);
+ if(QUEUE.length!==a.length||QUEUE.length!==b.length)await queueSave();}
+function pendingFor(np){return QUEUE.filter(q=>q.clinic===np.clinic&&String(q.code).toUpperCase()===String(np.code).toUpperCase()&&!q.visitDone)}
+function withPending(np){
+ if(!np||!np.visits)return np;
+ const pq=pendingFor(np);if(!pq.length)return np;
+ np.visits=np.visits.filter(v=>!v.pending);
+ pq.forEach(q=>{if(!np.visits.some(v=>v.cvid===q.cvid))np.visits.push(Object.assign({},q.v,{id:'',pending:true,cvid:q.cvid,perr:q.status==='error'?q.err:''}))});
+ const fl=pq.filter(q=>q.flags).pop();if(fl)np.hx=setHxFlags(np.hx,fl.flags);
+ return np;}
+function applyPendingAll(){DB.patients.forEach(p=>withPending(p))}
+async function api(fn,args,ms){
+ if(!API_URL)throw apiErr('التطبيق لسه مش متوصل بالسيرفر','NOCFG');
+ const tok=getTok();if(!tok)throw apiErr('محتاج الكود السري','AUTH');
+ if(!navigator.onLine)throw apiErr('مفيش نت — الإجراء ده محتاج اتصال','OFFLINE');
+ const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),ms||25000);
+ let r;
+ try{r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:tok,fn:fn,args:args||[]}),redirect:'follow',signal:ac.signal});}
+ catch(e){throw apiErr('مفيش اتصال بالسيرفر','OFFLINE')}
+ finally{clearTimeout(tm)}
+ let o;try{o=await r.json()}catch(e){throw apiErr('رد غير مفهوم من السيرفر','OFFLINE')}
+ if(!o.ok){if(o.error==='AUTH')throw apiErr('الكود السري غلط','AUTH');throw apiErr(o.error||'خطأ','SERVER')}
+ return o.result;}
+function server(fn){const args=[].slice.call(arguments,1);return api(fn,args)}
+/* ---- sync ---- */
+async function syncQueue(){
+ if(syncing||!QUEUE.length||!navigator.onLine||!getTok()||!API_URL)return;
+ syncing=true;renderSync();
+ try{
+  for(const q of QUEUE.slice()){
+   try{
+    let np=q.visitDone?null:await api('apiAddVisit',[q.clinic,q.code,{v:q.v,chronic:q.chronic||[],cvid:q.cvid}]);
+    if(np){q.visitDone=true;q.status='pending';q.err='';await queueSave();}
+    if(q.flags){
+     const cur=np||findPatient(q.code);
+     const hx=setHxFlags((cur&&cur.hx)||'',q.flags);
+     np=await api('apiUpdatePatient',[q.clinic,q.code,{hx:hx,meds:(cur&&cur.meds)||''}]);
+    }
+    QUEUE=QUEUE.filter(x=>x.cvid!==q.cvid);await queueSave();
+    if(np)replacePatient(np);
+   }catch(e){
+    if(e.code==='OFFLINE'){break}
+    if(e.code==='AUTH'){q.err=e.message;await queueSave();break}
+    q.status='error';q.err=e.message;await queueSave();   /* kept, never dropped */
+   }
+  }
+ }finally{syncing=false;renderSync();if(view&&view.name==='patient'&&typeof go==='function'&&!document.querySelector('input:focus,textarea:focus')){}}
+}
+window.addEventListener('online',()=>{renderSync();syncQueue()});
+window.addEventListener('offline',renderSync);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncQueue()});
+setInterval(()=>{if(QUEUE.length)syncQueue()},30000);
+/* ---- status bar + pending list ---- */
+function renderSync(){
+ let el=document.getElementById('syncbar');
+ if(!el){el=document.createElement('div');el.id='syncbar';el.onclick=showPending;document.body.insertBefore(el,document.body.firstChild)}
+ const off=!navigator.onLine,n=QUEUE.length,er=QUEUE.filter(q=>q.status==='error'||(q.err&&!q.visitDone)).length;
+ let t='',c='';
+ if(er){t='⚠ '+er+' زيارة محتاجة مراجعة (اضغط)';c='err'}
+ else if(n){t=(off?'📴 مفيش نت — ':'')+'⏳ '+n+' زيارة في انتظار الرفع'+(syncing?' (بيترفع…)':'')+' (اضغط)';c='pend'}
+ else if(off){t='📴 مفيش نت — شغال من النسخة المحفوظة'+(cacheAt?' ('+cacheAt+')':'')+'. تسجيل الزيارات الجديدة شغال.';c='off'}
+ else if(fromCache){t='⚠ النسخة المعروضة محفوظة من '+cacheAt+' — مش متحدثة';c='off'}
+ el.className=c;el.textContent=t;el.style.display=t?'block':'none';}
+function showPending(){
+ if(!QUEUE.length)return;
+ const old=document.getElementById('pendov');if(old)old.remove();
+ const ov=document.createElement('div');ov.id='pendov';
+ const rows=QUEUE.map(q=>{const p=findPatient(q.code);return `<div class="pr"><b>${esc(p?p.name:q.code)}</b> <span dir="ltr">${esc(q.code)}</span> — ${fD(q.v.d)}<br><small>${q.status==='error'||(q.err&&!q.visitDone)?'⚠ '+esc(q.err||'خطأ'):(q.visitDone?'اترفعت، باقي تحديث بيانات المريض':'⏳ في انتظار الرفع')}</small></div>`}).join('');
+ ov.innerHTML=`<div class="box"><h3>زيارات في انتظار الرفع (${QUEUE.length})</h3>${rows}<div class="bt"><button class="btn p" id="pr-retry">إعادة المحاولة</button><button class="btn s" id="pr-exp">نسخ احتياطي كنص</button><button class="btn s" id="pr-x">إغلاق</button></div><small>الزيارات دي محفوظة على الموبايل ومش هتتمسح إلا لما السيرفر يأكد استلامها.</small></div>`;
+ document.body.appendChild(ov);
+ document.getElementById('pr-x').onclick=()=>ov.remove();
+ document.getElementById('pr-retry').onclick=()=>{QUEUE.forEach(q=>{if(q.status==='error'){q.status='pending';q.err=''}});queueSave().then(syncQueue);toast('بيحاول يرفع…');ov.remove()};
+ document.getElementById('pr-exp').onclick=async()=>{const txt=JSON.stringify(QUEUE,null,1);try{await navigator.clipboard.writeText(txt);toast('اتنسخ — الصقه في رسالة لنفسك')}catch(e){const ta=document.createElement('textarea');ta.value=txt;ta.style.cssText='width:100%;height:160px';ov.querySelector('.box').appendChild(ta);ta.select()}};
+}
+/* ---- setup screen (token typed once on the phone) ---- */
+function showSetup(e){
+ setTop('<div class="tt">الإعداد</div>');
+ const msg=!API_URL?'التطبيق لسه مش متوصل بالسيرفر. كلّم اللي جهّزه.':(e&&e.code==='AUTH'&&getTok()?'الكود السري غلط، جرّب تاني':'اكتب الكود السري مرة واحدة على الموبايل ده');
+ app.innerHTML=`<div class="card" style="padding:16px"><div class="row"><b>${esc(msg)}</b></div>${API_URL?`<input class="fi" id="tokin" type="password" autocomplete="off" placeholder="الكود السري" dir="ltr" style="margin:10px 0"><button class="btn p" id="toksave">حفظ ودخول</button>`:''}</div>`;
+ const b=document.getElementById('toksave');
+ if(b)b.onclick=()=>{const v=document.getElementById('tokin').value.trim();if(!v)return;localStorage.setItem(TOK_KEY,v);location.reload()};
+}
+
+function allPatients(){return DB.patients}
+function findPatient(code){const c=String(code).trim().toUpperCase();return DB.patients.find(p=>p.code.toUpperCase()===c)}
+function replacePatient(np){np=withPending(np);const i=DB.patients.findIndex(p=>p.clinic===np.clinic&&p.code.toUpperCase()===np.code.toUpperCase());if(i>=0)DB.patients[i]=np;else DB.patients.push(np);}
+function mergeChronic(p,list){
+ if(!list||!list.length)return;
+ p.chronic=p.chronic||[];
+ for(const nc of list){const i=p.chronic.findIndex(c=>c.name===nc.name);if(i>=0)p.chronic[i]=nc;else p.chronic.push(nc);}}
+async function boot(){
+ try{
+  await queueLoad();
+  const cached=await KV.get('db');
+  try{
+   if(!API_URL||!getTok())throw apiErr('setup',API_URL?'AUTH':'NOCFG');
+   DB=await api('apiInit',[],15000);
+   try{await KV.set('db',DB);await KV.set('db_at',new Date().toISOString())}catch(e){}
+   fromCache=false;
+  }catch(e){
+   if(e.message==='setup'||e.code==='NOCFG'||e.code==='AUTH'){showSetup(e);renderSync();return}
+   if(cached){DB=cached;fromCache=true;const t=await KV.get('db_at');cacheAt=t?new Date(t).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}):''}
+   else throw e;
+  }
+  DRUGS=DB.drugs;applyPendingAll();
+ }catch(e){toast('مشكلة في تحميل البيانات: '+e.message);if(!DB||!DB.patients)DB={patients:[],drugs:[],testMode:false};}
+ init();renderSync();syncQueue();}
+/* ================= HELPERS ================= */
+function fmtD(x){x=String(x==null?'':x).trim();if(!x)return '';let m=x.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[3].padStart(2,'0')+'-'+m[2].padStart(2,'0')+'-'+m[1];if(/^\d{1,2}-\d{1,2}-\d{4}$/.test(x))return x;const d=new Date(x);if(!isNaN(d))return String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear();return x}
+function fD(x){return '<span dir="ltr" style="unicode-bidi:isolate">'+esc(fmtD(x))+'</span>'}
+function parseD(x){x=String(x||'').trim().replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));const m=x.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);if(!m)return '';const d=+m[1],mo=+m[2],y=+m[3];const t=new Date(y,mo-1,d);if(t.getFullYear()!==y||t.getMonth()!==mo-1||t.getDate()!==d)return '';return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+let view={name:'home'},clinicFilter='all',rxItems=[];
+let padX={hx:'',co:'',rbs:'',bp:'',hr:'',so2:'',labs:''};
+const app=document.getElementById('app'),topbar=document.getElementById('topbar'),fab=document.getElementById('fab'),padPrint=document.getElementById('padPrint'),reportPrint=document.getElementById('reportPrint');
+function esc(s){return String(s??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]))}
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
+function setTop(html){topbar.innerHTML=html}
+function errToast(e){toast('حصل خطأ: '+((e&&e.message)||e))}
+/* ================= PAD RENDER (A4, positions measured from his pad PDF) ================= */
+const PADW=595.92,PADH=841.92;
+function padFieldsHTML(p,items,x,mode){
+ const X=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'%';
+ const Y=v=>mode==='pt'?(v*0.84172).toFixed(2)+'pt':(v/PADH*100).toFixed(3)+'%';
+ const FS=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'cqw';
+ const t=new Date(),dd=String(t.getDate()).padStart(2,'0'),mm=String(t.getMonth()+1).padStart(2,'0'),yy=String(t.getFullYear()).slice(2);
+ let h='';
+ h+=`<div class="f" style="top:${Y(186)};right:${X(168.92)};width:${X(140)};text-align:right;font-size:${FS(11)};font-weight:700">${esc(p.name)}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(188)};left:${X(173)};width:${X(38)};text-align:center;font-size:${FS(10.5)};font-weight:700">${p.age}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(188)};left:${X(76)};width:${X(38)};text-align:center;font-size:${FS(10.5)};font-weight:700">${esc(p.code)}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(682)};left:${X(63)};width:${X(34)};text-align:center;font-size:${FS(9.5)}">${dd}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(682)};left:${X(103)};width:${X(18)};text-align:center;font-size:${FS(9.5)}">${mm}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(682)};left:${X(145)};width:${X(24)};text-align:left;font-size:${FS(9.5)}">${yy}</div>`;
+ if(x.hx)h+=`<div class="f" dir="ltr" style="top:${Y(267)};left:${X(483)};width:${X(100)};font-size:${FS(8)}">${esc(x.hx)}</div>`;
+ if(x.co)h+=`<div class="f" dir="ltr" style="top:${Y(306)};left:${X(483)};width:${X(100)};font-size:${FS(8)}">${esc(x.co)}</div>`;
+ if(x.rbs)h+=`<div class="f" dir="ltr" style="top:${Y(315.5)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.rbs)}</div>`;
+ if(x.bp)h+=`<div class="f" dir="ltr" style="top:${Y(331.5)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.bp)}</div>`;
+ if(x.hr)h+=`<div class="f" dir="ltr" style="top:${Y(345)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.hr)}</div>`;
+ if(x.so2)h+=`<div class="f" dir="ltr" style="top:${Y(358.5)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.so2)}</div>`;
+ if(x.labs)h+=`<div class="f" dir="ltr" style="top:${Y(430)};left:${X(483)};width:${X(100)};font-size:${FS(8.5)};line-height:1.65">${esc(x.labs).replace(/\n/g,'<br>')}</div>`;
+ let drugs=`<div class="f" style="top:${Y(242)};left:${X(52)};width:${X(415)}">`;
+ items.forEach((m,i)=>{
+  drugs+=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:${FS(8)};margin-bottom:${FS(13)};line-height:1.4" dir="ltr"><div style="font-size:${FS(12.5)};font-weight:800;flex:0 1 auto">${i+1}. ${esc(m.n)}</div>${fnote(m)?`<div dir="rtl" style="text-align:right;font-size:${FS(11.5)};font-weight:800;color:#000;flex:1 1 0;min-width:0">${esc(fnote(m))}</div>`:''}</div>`;});
+ drugs+='</div>';
+ return h+drugs;
+}
+/* ================= VIEWS ================= */
+function render(){fab.style.display='none';fab.innerHTML='';padPrint.innerHTML='';reportPrint.innerHTML='';
+ if(view.name==='home')renderHome();
+ else if(view.name==='patient')renderPatient(view.code);
+ else if(view.name==='addpatient')renderAddPatient();
+ else if(view.name==='visit')renderVisitForm(view.code);
+ else if(view.name==='rx')renderRx(view.code);
+ else if(view.name==='report')renderReport(view.code);
+ else if(view.name==='edithx')renderEditHx(view.code);
+ else if(view.name==='editcode')renderEditCode(view.code);
+ else if(view.name==='editvisit')renderEditVisit(view.code);
+}
+function renderHome(){
+ setTop(`<h1>عيادات د. محمد عماد</h1><div class="sub">ملفات المرضى والروشتات — أبوكبير وسنتريس · البيانات محفوظة على Google Sheets</div>${DB.testMode?'<span class="demo">وضع تجريبي (TEST MODE)</span>':''}`);
+ const list=allPatients().filter(p=>clinicFilter==='all'||p.clinic===clinicFilter);
+ app.innerHTML=`
+ <div class="searchbox"><input id="q" placeholder="ابحث بالكود أو الاسم… مثال: 901 أو S901 أو أحمد" oninput="onSearch(this.value)"><span class="ic">🔍</span></div>
+ <div class="tabs">
+  <button class="${clinicFilter==='all'?'on':''}" onclick="setFilter('all')">الكل</button>
+  <button class="${clinicFilter==='abu'?'on':''}" onclick="setFilter('abu')">أبوكبير</button>
+  <button class="${clinicFilter==='san'?'on':''}" onclick="setFilter('san')">سنتريس</button>
+ </div>
+ <div style="margin:0 0 10px"><button class="btn p" style="width:100%" onclick="go('addpatient')">➕ مريض جديد</button></div>
+ <button class="menubtn" onclick="toggleMenu(true)" aria-label="القائمة">☰</button>
+ <div id="sidemenu" class="sidemenu" onclick="if(event.target===this)toggleMenu(false)"><div class="sidebox">
+  <div style="font-weight:700;margin-bottom:12px">نسخ احتياطية</div>
+  <button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doBackupPrint()">📦 نسخة PDF لكل المرضى</button>
+  <button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doExportJSON()">⬇ نسخة JSON</button>
+  ${isGAS?`<button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doDriveBackup()">☁️ نسخة احتياطية على Drive دلوقتي (غير النسخة الأسبوعية التلقائية)</button>`:''}
+  <button class="btn s" style="width:100%;margin-top:6px" onclick="toggleMenu(false)">إغلاق</button>
+ </div></div>
+ <div id="results">${listCards(list)}</div>`;
+}
+function toggleMenu(o){document.getElementById("sidemenu").classList.toggle("open",!!o)}
+function listCards(list){
+ if(!list.length)return `<div class="empty">لا يوجد مريض بهذا البحث</div>`;
+ return list.map(p=>`<div class="pcard" onclick="go('patient','${p.code}')">
+  <div class="nm">${esc(p.name)}<span class="codechip">${esc(p.code)}</span></div>
+  <div class="meta">${p.age} سنة · ${CLINICS[p.clinic].name} · ${p.visits.length} زيارة</div></div>`).join('');}
+function onSearch(v){
+ const q=v.trim().toLowerCase();const list=allPatients().filter(p=>clinicFilter==='all'||p.clinic===clinicFilter)
+  .filter(p=>!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q));
+ document.getElementById('results').innerHTML=listCards(list);}
+function setFilter(f){clinicFilter=f;renderHome();const q=document.getElementById('q');q.focus();}
+function go(name,code){view={name,code};render();window.scrollTo(0,0)}
+/* ================= ADD PATIENT ================= */
+function renderAddPatient(){
+ setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm">مريض جديد</div><div class="meta">الكود بيتحدد تلقائياً حسب العيادة</div></div>`);
+ app.innerHTML=`
+ <label class="fl">العيادة</label>
+ <select class="fi" id="npclinic" onchange="npDupCheck()"><option value="abu">عيادة أبوكبير</option><option value="san">عيادة سنتريس</option></select>
+ <label class="fl">الكود (سيبه فاضي يتعمل تلقائي)</label><input class="fi" id="npcode" dir="ltr" placeholder="مثال: 905 أو S905" oninput="npDupCheck()">
+ <label class="fl">الاسم</label><input class="fi" id="npname" placeholder="اسم المريض" oninput="npDupCheck()"><div id="npdup"></div>
+ <label class="fl">السن</label><input class="fi" id="npage" type="number" dir="ltr" placeholder="مثال: 45">
+ <label class="fl">العنوان</label><input class="fi" id="npaddr" placeholder="القرية / الشارع">
+ <label class="fl">الأمراض المزمنة (اختار الموجود عنده — هتظهر تفاصيله لوحده)</label>
+ <div class="chk-grid" id="npChkGrid"></div>
+ <div id="npChkQs"></div>
+ <label class="fl">ملاحظات (مرض أو حاجة مش موجودة في الاختيارات فوق)</label><textarea class="fi" id="npnotes" placeholder="مثال: صدفية من 2015، أو أي مرض تاني"></textarea>
+ <label class="fl">حساسية من أدوية أو حاجة معينة؟</label><input class="fi" id="npallergy" placeholder="مثال: حساسية بنسلين — أو اكتب لا يوجد" oninput="npSafetyRefresh()">
+ <label class="fl">حمل / رضاعة (للمريضات)</label>
+ <div class="chk-grid"><label class="chk"><input type="checkbox" id="nppreg" onchange="npSafetyRefresh()"> 🤰 حمل</label><label class="chk"><input type="checkbox" id="npbf" onchange="npSafetyRefresh()"> 🍼 رضاعة</label></div>
+ ${triBox('nptri',0,false,'npSafetyRefresh()')}
+ <label class="fl">عمليات سابقة؟</label><input class="fi" id="npsurg" placeholder="مثال: استئصال مرارة 2019">
+ <label class="fl">الأدوية اللي ماشي عليها حالياً</label>
+ <div class="dd"><input class="fi" id="npq" placeholder="اكتب أول حروف الدواء واختاره من القايمة…" oninput="npDrugSearch(this.value)" autocomplete="off">
+  <div class="ddlist" id="npdlist" style="display:none"></div></div>
+ <div id="npmedslist" style="margin-top:6px"></div>
+ <input class="fi" id="npmedsfree" placeholder="أدوية تانية مش في القايمة (اختياري)" oninput="npSafetyRefresh()">
+ <label class="fl">حاجات تانية في التاريخ المرضي؟</label><textarea class="fi" id="npother" placeholder="اختياري"></textarea>
+ <div class="sec" style="margin:16px 0 2px">الزيارة الأولى (اختياري — لو اتملت أي حاجة هتتحفظ كزيارة رقم 1 في ملفه)</div>
+ <label class="fl">Chief complaint — الشكوى</label><textarea class="fi" id="npvcc" placeholder="مثال: صداع ودوخة من ٣ أيام"></textarea>
+ <label class="fl">Vital data (املا اللي موجود بس)</label>
+ <div class="vit-grid">
+  <input class="fi" id="npv-bp" dir="ltr" placeholder="BP — 120/80">
+  <input class="fi" id="npv-hr" dir="ltr" placeholder="HR — 76">
+  <input class="fi" id="npv-rr" dir="ltr" placeholder="RR — 16">
+  <input class="fi" id="npv-temp" dir="ltr" placeholder="Temp — 37">
+  <input class="fi" id="npv-spo2" dir="ltr" placeholder="SpO2 % — 98">
+  <input class="fi" id="npv-rbs" dir="ltr" placeholder="RBS — 148">
+  <input class="fi" id="npv-wt" dir="ltr" placeholder="Weight kg — 85">
+  <input class="fi" id="npv-vother" dir="ltr" placeholder="Other — …">
+ </div>
+ <label class="fl">Examination — الفحص الإكلينيكي</label><textarea class="fi" id="npvexam" placeholder="Chest: clear. Abdomen: lax." dir="ltr"></textarea>
+ <label class="fl">Investigation if available — تحاليل موجودة</label><textarea class="fi" id="npvlabs" placeholder="HbA1c 7.4% - LDL 118" dir="ltr"></textarea>
+ <label class="fl">Radiology — أشعة / سونار</label><textarea class="fi" id="npvimg" placeholder="Abdominal US: ..." dir="ltr"></textarea>
+ <label class="fl">Problem list</label><textarea class="fi" id="npvpl" placeholder="1. Uncontrolled T2DM  2. HTN  3. Obesity" dir="ltr"></textarea>
+ <label class="fl">Diagnosis — التشخيص</label><input class="fi" id="npvdx" placeholder="مثال: T2DM uncontrolled + HTN" dir="ltr" oninput="invRefresh('npvinv')">
+ <label class="fl">Investigation needed — فحوصات مطلوبة</label><input class="fi" id="npvinv" placeholder="CBC - HbA1c - lipid profile" dir="ltr" oninput="invRefresh('npvinv')">
+ <div id="npvinv-pick"></div>
+ <label class="fl">Plan — الخطة</label><textarea class="fi" id="npvplan" placeholder="مثال: تعديل جرعة، دايت، متابعة بعد أسبوعين"></textarea>
+ <label class="fl">Treatment — الروشتة (اختر من القايمة أو اكتب بنفسك)</label>
+ <div class="dd"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" autocomplete="off">
+  <div class="ddlist" id="npvrxl" style="display:none"></div></div>
+ <div id="npvrxlist" style="margin-top:6px"></div>
+ <input class="fi" id="npvrxfree" dir="ltr" placeholder="دواء مش في القايمة (اختياري)" oninput="npSafetyRefresh()">
+ <div id="npsafe"></div>
+ <div style="height:12px"></div>
+ <button class="btn p" style="width:100%" id="npbtn" onclick="saveNewPatient()">حفظ المريض</button>`;
+ document.getElementById('npChkGrid').innerHTML=CHRONIC_DEFS.map(([id,ar])=>`<label class="chk"><input type="checkbox" id="nchk-${id}" onchange="npChkToggle('${id}')"> ${ar}</label>`).join('');
+ document.getElementById('npChkQs').innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>`<div class="chronic-q" id="nchq-${id}" style="display:none">
+  <div class="qt">${ar} (${en})</div>
+  <input class="fi" id="nchq-${id}-since" placeholder="من امتى؟ مثال: 2021">
+  <div class="dd"><input class="fi" id="nchq-${id}-rxq" placeholder="العلاج اللي بياخده ليه — اكتب أو اختر من القايمة" oninput="npChronicDrugSearch('${id}',this.value)" autocomplete="off">
+   <div class="ddlist" id="nchq-${id}-rxl" style="display:none"></div></div>
+  <input class="fi" id="nchq-${id}-rx" dir="ltr" oninput="npSafetyRefresh()" placeholder="العلاج (بيتملي من القايمة أو اكتبه بنفسك)">
+  <select class="fi" id="nchq-${id}-ctrl"><option value="">متسيطر عليه؟</option><option>نعم، متسيطر عليه</option><option>لأ، مش متسيطر</option><option>جزئياً</option></select>
+ </div>`).join('');
+ npItems=[];npMedsHTML();npvRx=[];npvRxHTML();invInit('npvinv');}
+let npvRx=[];
+function npvDrugSearch(q){
+ const l=document.getElementById('npvrxl');q=q.trim().toLowerCase();
+ if(!q){l.style.display='none';return}
+ const hits=drugHits(q);
+ l.innerHTML=hits.map(d=>`<div class="it" onclick="npvPick(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsub(d))}</small></div>`).join('')||'<div class="it">لا يوجد في القايمة — اكتبه في الخانة اللي تحت</div>';
+ l.style.display='block';}
+function npvPick(i){
+ const d=DRUGS[i],s=d.n+' '+d.d+' '+d.f;
+ if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),al:al,fixm:!!d.m,unv:dUnv(d)});}
+ document.getElementById('npvrxq').value='';document.getElementById('npvrxl').style.display='none';
+ npvRxHTML();}
+function npvRxHTML(){
+ const el=document.getElementById('npvrxlist');if(!el)return;
+ el.innerHTML=npvRx.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div></div>
+  <button class="rm" onclick="npvRx.splice(${i},1);npvRxHTML()">✕</button></div>
+  <div style="margin-top:6px;font-size:12px;color:var(--mut)">كام مرة؟</div>${freqChipsHTML(m.freq,'npvFreqSet',i,m.al)}
+  ${m.fixm?`<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none">${esc(m.note)}</span></div>`:`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" list="npvnotes" placeholder="طريقة الإعطاء / امتى — بالعربي (اختياري)" value="${esc(m.note)}" oninput="npvRx[${i}].note=this.value">`}${m.unv||''}</div>`).join('');
+ setTimeout(npSafetyRefresh,0);
+ if(!document.getElementById('npvnotes')){const dl=document.createElement('datalist');dl.id='npvnotes';dl.innerHTML=['بعد الأكل','قبل الأكل','الصبح','بالليل','قبل النوم','على معدة فاضية','عند اللزوم'].map(c=>`<option value="${c}">`).join('');document.body.appendChild(dl);}}
+function npChkToggle(id){
+ const box=document.getElementById('nchk-'+id),q=document.getElementById('nchq-'+id);
+ if(box&&q)q.style.display=box.checked?'grid':'none';
+ invRefresh('npvinv');}
+function npChronicDrugSearch(id,q){
+ const l=document.getElementById('nchq-'+id+'-rxl');q=q.trim().toLowerCase();
+ if(!q){l.style.display='none';return}
+ const hits=drugHits(q);
+ l.innerHTML=hits.map(d=>`<div class="it" onclick="npChronicPick('${id}',${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsub(d))}</small></div>`).join('')||'<div class="it">لا يوجد في القايمة</div>';
+ l.style.display='block';}
+function npChronicPick(id,i){
+ const d=DRUGS[i];
+ const rx=document.getElementById('nchq-'+id+'-rx');
+ rx.value=rx.value.trim()?rx.value.trim()+' + '+d.n+' '+d.d+' '+d.f:d.n+' '+d.d+' '+d.f;
+ document.getElementById('nchq-'+id+'-rxq').value='';
+ document.getElementById('nchq-'+id+'-rxl').style.display='none';npSafetyRefresh();}
+let npItems=[];
+function npDrugSearch(q){
+ const l=document.getElementById('npdlist');q=q.trim().toLowerCase();
+ if(!q){l.style.display='none';return}
+ const hits=drugHits(q);
+ l.innerHTML=hits.map(d=>`<div class="it" onclick="npPick(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsub(d))}</small></div>`).join('')||'<div class="it">لا يوجد في القايمة — اكتبه في خانة الأدوية التانية تحت</div>';
+ l.style.display='block';}
+function npPick(i){
+ const n=DRUGS[i].n;
+ if(!npItems.includes(n))npItems.push(n);
+ document.getElementById('npq').value='';document.getElementById('npdlist').style.display='none';
+ npMedsHTML();}
+function npMedsHTML(){
+ const el=document.getElementById('npmedslist');if(!el)return;setTimeout(npSafetyRefresh,0);
+ el.innerHTML=npItems.map((n,i)=>`<div class="rxitem"><div class="tx"><div class="a">${esc(n)}</div></div>
+  <button class="rm" onclick="npItems.splice(${i},1);npMedsHTML()">✕</button></div>`).join('');}
+function nName(x){return String(x||'').toLowerCase().replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim()}
+function lev1(a,b){if(a===b)return true;if(Math.abs(a.length-b.length)>1)return false;let i=0;while(i<a.length&&a[i]===b[i])i++;if(a.length===b.length)return a.slice(i+1)===b.slice(i+1);if(a.length>b.length)[a,b]=[b,a];return a.slice(i)===b.slice(i+1)}
+function nSimilar(a,b){if(!a||!b)return false;if(a===b)return true;if(a.length>=6&&b.length>=6&&lev1(a,b))return true;const ta=a.split(' '),tb=b.split(' ');const [sh,lo]=ta.length<=tb.length?[ta,tb]:[tb,ta];if(sh.length>=2&&sh.every(w=>lo.some(x=>x===w||(w.length>=4&&lev1(w,x)))))return true;if(ta.length===tb.length&&ta.length>=2&&ta.every((w,i)=>w===tb[i]||(w.length>=4&&lev1(w,tb[i]))))return true;return false}
+function nCode(c){return String(c||'').trim().toUpperCase().replace(/^S(?=\d)/,'')}
+function npDupInfo(){
+ const clinic=document.getElementById('npclinic').value,code=document.getElementById('npcode').value.trim(),name=nName(document.getElementById('npname').value);
+ const same=DB.patients.filter(p=>p.clinic===clinic),other=DB.patients.filter(p=>p.clinic!==clinic);
+ const codeHit=code?same.find(p=>nCode(p.code)===nCode(code)):null;
+ const nameHits=name?same.filter(p=>nSimilar(name,nName(p.name))):[];
+ const otherHits=name?other.filter(p=>nName(p.name)===name):[];
+ return {codeHit,nameHits,otherHits};}
+let npDupAck=false;
+function npDupCheck(){
+ npDupAck=false;const el=document.getElementById('npdup');if(!el)return;const r=npDupInfo();
+ const row=p=>`<div style="margin-top:4px">• ${esc(p.name)} — كود <b dir="ltr">${esc(p.code)}</b> · ${esc(p.age||'؟')} سنة · ${esc(p.addr||'—')}</div>`;
+ let h='';
+ if(r.codeHit)h+=`<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⛔ الكود ده موجود بالفعل في العيادة دي ومينفعش يتكرر:</b>${row(r.codeHit)}</div>`;
+ if(r.nameHits.length)h+=`<div style="background:#fff7ed;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⚠️ اسم مطابق أو شبهه في نفس العيادة — اتأكد إنه مش نفس المريض:</b>${r.nameHits.slice(0,5).map(row).join('')}</div>`;
+ if(r.otherHits.length)h+=`<div style="background:#eff6ff;border:1px solid #93c5fd;border-radius:8px;padding:8px;margin:6px 0;font-size:12.5px">ℹ️ نفس الاسم موجود في العيادة التانية (معلومة بس، السجلات منفصلة):${r.otherHits.slice(0,3).map(p=>`<div style="margin-top:4px">• ${esc(p.name)} — كود <span dir="ltr">${esc(p.code)}</span></div>`).join('')}</div>`;
+ el.innerHTML=h;}
+async function saveNewPatient(){
+ const g=id=>document.getElementById(id).value.trim();
+ const clinic=document.getElementById('npclinic').value;
+ const name=g('npname');
+ if(!name){toast('اكتب اسم المريض');return}
+ {const r=npDupInfo();if(r.codeHit){toast('الكود ده موجود بالفعل في العيادة دي');npDupCheck();return}
+  if(r.nameHits.length&&!npDupAck){npDupAck=true;const b=document.getElementById('npbtn');if(b)b.textContent='أيوه، ده مريض جديد — احفظ';toast('في اسم شبه ده في نفس العيادة، راجع التنبيه وأكد');return}}
+ const chronic=CHRONIC_DEFS.filter(([id])=>{const b=document.getElementById('nchk-'+id);return b&&b.checked})
+  .map(([id,ar,en])=>({name:en,
+   since:document.getElementById('nchq-'+id+'-since').value.trim(),
+   treatment:document.getElementById('nchq-'+id+'-rx').value.trim(),
+   control:document.getElementById('nchq-'+id+'-ctrl').value}));
+ const hxLines=[];
+ const allergy=g('npallergy');if(allergy)hxLines.push('Drug allergy: '+allergy);
+ {const pg=document.getElementById('nppreg').checked,bf=document.getElementById('npbf').checked,tr=document.getElementById('nptri').value;if(pg)hxLines.push('Pregnancy: yes'+(tr?` (trimester ${tr})`:''));if(bf)hxLines.push('Breastfeeding: yes');}
+ const surg=g('npsurg');if(surg)hxLines.push('Previous surgeries: '+surg);
+ const notes=g('npnotes');if(notes)hxLines.push(notes);
+ const other=g('npother');if(other)hxLines.push(other);
+ const medsParts=npItems.slice();
+ const mf=g('npmedsfree');if(mf)medsParts.push(mf);
+ const p={code:g('npcode'),name:name,age:g('npage'),addr:g('npaddr'),hx:hxLines.join('\n'),meds:medsParts.join(' + '),chronic:chronic};
+ const vitParts=[['BP',g('npv-bp')],['HR',g('npv-hr')],['RR',g('npv-rr')],['Temp',g('npv-temp')],['SpO2',g('npv-spo2')],['RBS',g('npv-rbs')],['Weight',g('npv-wt')]].filter(x=>x[1]).map(x=>x[0]+' '+x[1]);
+ const vo=g('npv-vother');if(vo)vitParts.push(vo);
+ const noteLines=[];
+ const pl=g('npvpl');if(pl)noteLines.push('Problem list: '+pl);
+ const plan=g('npvplan').replace(/\s*\n+\s*/g,' / ');if(plan)noteLines.push('Plan: '+plan);
+ const rxArr=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')});const rxf=g('npvrxfree');if(rxf)rxArr.push(rxf);
+ const v={d:todayStr(),cc:g('npvcc')||'—',vit:vitParts.join(', '),exam:g('npvexam'),labs:g('npvlabs'),img:g('npvimg'),
+  inv:g('npvinv'),dx:g('npvdx')||'—',rx:rxArr.length?rxArr:['—'],notes:noteLines.join('\n')};
+ const hasVisit=g('npvcc')||v.vit||v.exam||v.labs||v.img||v.inv||g('npvdx')||rxArr.length||noteLines.length;
+ document.getElementById('npbtn').disabled=true;
+ try{
+  if(isGAS){let np=await server('apiAddPatient',clinic,p);
+   if(hasVisit)np=await server('apiAddVisit',clinic,np.code,{v:v,chronic:[]});
+   replacePatient(np);toast(hasVisit?'اتحفظ المريض والزيارة الأولى — كود '+np.code:'اتحفظ — كود '+np.code);go('patient',np.code);}
+  else{p.clinic=clinic;p.visits=[];if(!p.code){const mx=Math.max(0,...allPatients().filter(x=>x.clinic===clinic).map(x=>parseInt(x.code.replace(/^S/i,''),10)||0));p.code=(clinic==='san'?'S':'')+(mx+1);}if(hasVisit)p.visits.push(v);DB.patients.push(p);toast('اتحفظ — كود '+p.code);go('patient',p.code);}
+ }catch(e){errToast(e);document.getElementById('npbtn').disabled=false;}}
+/* ================= PATIENT FILE ================= */
+function renderPatient(code){
+ const p=findPatient(code);if(!p)return renderHome();
+ const c=CLINICS[p.clinic];
+ setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm">${esc(p.name)}</div>
+  <div class="meta">كود <b style="direction:ltr">${esc(p.code)}</b> <button onclick="go('editcode','${p.code}')" style="background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:10px;padding:1px 9px;font:inherit;font-size:11px;margin-inline:4px">✏️ تعديل الكود</button> · ${p.age} سنة · ${c.name}<br>${esc(p.addr)}</div></div>`);
+ const visits=[...p.visits].reverse();
+ const rxTxt=v=>Array.isArray(v.rx)?v.rx.join(' + '):(v.rx||'');
+ const chronicBlock=(p.chronic&&p.chronic.length)?`<div class="sec">الأمراض المزمنة</div><div class="visit">
+  ${p.chronic.map(ch=>`<div class="row" data-bd="1" dir="ltr" style="text-align:left"><div><b>${esc(ch.name)}</b> — since ${esc(ch.since||'?')}</div><div>${esc(ch.treatment||'')}</div><div>${esc(ch.control||'')}</div></div>`).join('')}</div>`:'';
+ const planOf=v=>{const m=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);return m?m[1].trim():''};
+ const allV=p.visits.map((v,k)=>({v:v,k:k})).reverse();
+ const plans=allV.map(x=>({d:x.v.d,k:x.k,t:planOf(x.v)})).filter(x=>x.t);
+ const pen=k=>`<button class="btn s" style="padding:2px 10px;font-size:12px;margin-inline-start:8px" onclick="planEdit('${p.code}',${k})">✏️ تعديل</button>`;
+ let planBody;
+ if(plans.length){planBody=`<div class="row" id="plan-${plans[0].k}"><b>آخر خطة (${fD(plans[0].d)}):</b>${pen(plans[0].k)}<br>${esc(plans[0].t)}</div>`+
+  (plans.length>1?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">الخطط السابقة (${plans.length-1})</summary>${plans.slice(1).map(x=>`<div class="row" id="plan-${x.k}" style="margin-top:6px"><b>${fD(x.d)}:</b>${pen(x.k)}<br>${esc(x.t)}</div>`).join('')}</details>`:'');}
+ else if(allV.length){planBody=`<div class="row" id="plan-${allV[0].k}" style="color:#888">لا توجد خطة مسجلة بعد ${pen(allV[0].k)}</div>`;}
+ else planBody=`<div class="row" style="color:#888">لا توجد زيارات بعد</div>`;
+ const planBlock=`<div class="sec">Plan — الخطة</div><div class="visit">${planBody}</div>`;
+ const medsBlock=`<div class="sec">العلاج المنتظم</div><div class="visit"><div class="row" id="medsrow">${p.meds?`<b>العلاج الحالي:</b>`:`<span style="color:#888">لا يوجد علاج منتظم مسجل</span>`}<button class="btn s" style="padding:2px 10px;font-size:12px;margin-inline-start:8px" onclick="medsEdit('${p.code}')">✏️ تعديل</button>${p.meds?`<br><span dir="ltr">${esc(p.meds)}</span>`:''}</div></div>`;
+ const hxBlock=(p.hx)?`<div class="sec">التاريخ المرضي</div><div class="visit">
+  ${p.hx?`<div class="row"><b>طبي / جراحي:</b> ${esc(p.hx)}</div>`:''}
+ </div>`:'';
+ app.innerHTML=chronicBlock+planBlock+medsBlock+hxBlock+`<div class="sec">سجل الزيارات (${visits.length})</div>`+
+ (visits.map((v,i)=>`<div class="visit">
+   <div class="vd">زيارة ${visits.length-i} — ${fD(v.d)} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:`<button class="btn s" style="padding:2px 10px;font-size:12px;margin-inline-start:8px" onclick="go('editvisit','${p.code}|${p.visits.indexOf(v)}')">✏️ تعديل الزيارة</button>`}</div>
+   ${v.cc?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
+   ${v.vit?`<div class="row"><b>العلامات الحيوية:</b> <span dir="ltr">${esc(v.vit)}</span></div>`:''}
+   ${v.exam?`<div class="row"><b>الفحص:</b> ${esc(v.exam)}</div>`:''}
+   ${v.img?`<div class="row"><b>الأشعة / السونار:</b> ${esc(v.img)}</div>`:''}
+   ${v.labs?`<div class="row"><b>التحاليل:</b> <span dir="ltr">${esc(v.labs)}</span></div>`:''}
+   ${v.dx?`<div class="row"><b>التشخيص:</b> ${esc(v.dx)}</div>`:''}
+   ${v.inv?`<div class="row"><b>فحوصات مطلوبة:</b> ${esc(v.inv)}</div>`:''}
+   ${rxTxt(v)?`<div class="row"><b>العلاج:</b> ${esc(rxTxt(v))}</div>`:''}
+   ${v.notes?`<div class="row"><b>ملاحظات:</b> ${esc(v.notes)}</div>`:''}
+  </div>`).join('')||'<div class="empty">لا توجد زيارات بعد</div>');
+ fab.style.display='flex';
+ fab.innerHTML=`<button class="btn p" onclick="startRx('${p.code}')">🖨 روشتة جديدة</button>
+ <button class="btn p" onclick="go('report','${p.code}')">📄 التقرير</button>
+ <button class="btn s" onclick="go('visit','${p.code}')">+ زيارة</button>
+ <button class="btn s" onclick="go('edithx','${p.code}')">✏️ التاريخ</button>`;}
+/* ================= VISIT FORM ================= */
+function renderVisitForm(code){
+ const p=findPatient(code);
+ setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">زيارة جديدة</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}</div></div>`);
+ app.innerHTML=`
+ <label class="fl">تاريخ الزيارة</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="vd" value="${fmtD(todayStr())}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
+ <label class="fl">سبب الزيارة</label>
+ <div class="chk-grid"><label class="chk"><input type="radio" name="vreason" id="vr-fu" value="متابعة" checked onchange="vReasonChg()"> متابعة</label><label class="chk"><input type="radio" name="vreason" id="vr-new" value="شكوى جديدة" onchange="vReasonChg()"> شكوى جديدة</label></div>
+ <label class="fl" id="vcc-l">الشكوى الجديدة (لو في)</label><textarea class="fi" id="vcc" style="min-height:52px" placeholder="مثال: حموضة وألم أعلى البطن من أسبوع"></textarea>
+ <label class="fl">العلامات الحيوية (RBS / BP / HR / SO2 / Temp)</label><input class="fi" id="vvit" placeholder="RBS 148, BP 120/80, HR 76, SO2 98%" dir="ltr">
+ <label class="fl">الفحص الإكلينيكي</label><input class="fi" id="vexam" placeholder="Chest: clear. Abdomen: lax." dir="ltr">
+ <label class="fl">الأشعة / السونار</label><input class="fi" id="vimg" placeholder="Abdominal US: ..." dir="ltr">
+ <label class="fl">نتايج التحاليل المهمة</label><input class="fi" id="vlabs" placeholder="HbA1c 7.4% - LDL 118" dir="ltr">
+ <label class="fl">الفحوصات المطلوبة</label><input class="fi" id="vinv" placeholder="CBC - lipid profile - سونار" dir="ltr" oninput="invRefresh('vinv')">
+ <div id="vinv-pick"></div>
+ <div id="vpreg-line" style="font-size:12.5px;margin:10px 0 2px;color:var(--mut)">${vPregLine(p)} <a href="#" onclick="document.getElementById('vpreg-box').style.display='block';this.style.display='none';return false" style="color:var(--g,#0b6e5d);font-weight:700">حمل / رضاعة؟ تغيير</a></div>
+ <div id="vpreg-box" style="display:none"><div class="chk-grid"><label class="chk"><input type="checkbox" id="vpreg" ${hxFlags(p.hx).preg?'checked':''} onchange="vSafetyRefresh('${p.code}')"> 🤰 حمل</label><label class="chk"><input type="checkbox" id="vbf" ${hxFlags(p.hx).bf?'checked':''} onchange="vSafetyRefresh('${p.code}')"> 🍼 رضاعة</label></div>
+ ${triBox('vtri',hxFlags(p.hx).tri,hxFlags(p.hx).preg,`vSafetyRefresh('${p.code}')`)}</div>
+ <label class="fl">التشخيص (Diagnosis)</label><input class="fi" id="vdx" placeholder="مثال: GERD">
+ <label class="fl">العلاج المكتوب في الزيارة (اختر من القايمة)</label>
+ <div class="dd"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" autocomplete="off">
+  <div class="ddlist" id="npvrxl" style="display:none"></div></div>
+ <div id="npvrxlist" style="margin-top:6px"></div>
+ <input class="fi" id="npvrxfree" dir="ltr" placeholder="دواء مش في القايمة (اختياري)" oninput="vSafetyRefresh('${p.code}')">
+ <div id="vsafe"></div>
+ <label class="fl">Plan — الخطة (بتظهر في ملف المريض)</label><textarea class="fi" id="vplan" placeholder="مثال: تعديل جرعة، دايت، متابعة بعد أسبوعين"></textarea>
+ <div style="height:12px"></div>
+ <button class="btn p" style="width:100%" id="vbtn" onclick="saveVisit('${p.code}')">حفظ الزيارة</button>`;
+ npvRx=[];vCodeCur=p.code;npvRxHTML();invInit('vinv');vSafetyRefresh(p.code);}
+let vCodeCur='';
+function vPregLine(p){const f=hxFlags(p.hx);const a=[];if(f.preg)a.push('🤰 حمل'+(f.tri?' (ثلث '+f.tri+')':''));if(f.bf)a.push('🍼 رضاعة');return a.length?'مسجّل: '+a.join(' · '):''}
+function vReasonChg(){const n=document.getElementById('vr-new').checked;document.getElementById('vcc-l').textContent=n?'الشكوى الجديدة':'الشكوى الجديدة (لو في)';}
+function renderChronicChecklist(p){
+ const g=document.getElementById('chkGrid'),q=document.getElementById('chkQs');
+ const has=en=>(p.chronic||[]).find(c=>c.name===en);
+ g.innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>`<label class="chk"><input type="checkbox" id="chk-${id}" ${has(en)?'checked':''} onchange="chronicToggle('${id}')"> ${ar}</label>`).join('');
+ q.innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>{const ex=has(en);return `<div class="chronic-q" id="chq-${id}" style="display:${ex?'grid':'none'}">
+  <div class="qt">${ar} (${en})</div>
+  <input class="fi" id="chq-${id}-since" placeholder="من امتى؟ مثال: 2021" value="${ex?esc(ex.since||''):''}">
+  <input class="fi" id="chq-${id}-rx" placeholder="العلاج اللي بياخده ليه" value="${ex?esc(ex.treatment||''):''}">
+  <select class="fi" id="chq-${id}-ctrl"><option value="">متسيطر عليه؟</option>${['نعم، متسيطر عليه','لأ، مش متسيطر','جزئياً'].map(o=>`<option ${ex&&ex.control===o?'selected':''}>${o}</option>`).join('')}</select>
+ </div>`}).join('');}
+function chronicToggle(id){
+ const box=document.getElementById('chk-'+id),q=document.getElementById('chq-'+id);
+ if(box&&q)q.style.display=box.checked?'grid':'none';
+ invRefresh('vinv');}
+function collectChronic(){
+ const out=[];
+ for(const [id,ar,en] of CHRONIC_DEFS){
+  const box=document.getElementById('chk-'+id);
+  if(box&&box.checked)out.push({name:en,since:document.getElementById('chq-'+id+'-since').value.trim(),
+   treatment:document.getElementById('chq-'+id+'-rx').value.trim(),control:document.getElementById('chq-'+id+'-ctrl').value});}
+ return out;}
+async function saveVisit(code){
+ const g=id=>document.getElementById(id).value.trim();
+ const p=findPatient(code);
+ const vdIso=parseD(document.getElementById('vd').value);if(!vdIso){toast('اكتب التاريخ بالأرقام: 02-12-2026');return}
+ const v={d:vdIso,cc:(()=>{const r=document.querySelector('input[name=vreason]:checked').value,c=g('vcc');return c?r+' — '+c:r})(),vit:g('vvit'),exam:g('vexam'),img:g('vimg'),labs:g('vlabs'),inv:g('vinv'),
+  dx:g('vdx')||'—',rx:(()=>{const a=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')});const f=g('npvrxfree');if(f)a.push(f);return a.length?a:['—']})(),notes:[g('vplan')?'Plan: '+g('vplan').replace(/\s*\n+\s*/g,' / '):'',''].filter(Boolean).join('\n')};
+ const chronic=[];
+ const nf={preg:document.getElementById('vpreg').checked,tri:+document.getElementById('vtri').value||0,bf:document.getElementById('vbf').checked};if(!nf.preg)nf.tri=0;
+ const of=hxFlags(p.hx);const flagsChanged=of.preg!==nf.preg||of.bf!==nf.bf||(nf.preg&&of.tri!==nf.tri);
+ document.getElementById('vbtn').disabled=true;
+ try{
+  {const item={cvid:newCvid(),clinic:p.clinic,code:String(code).toUpperCase(),v:v,chronic:chronic,flags:flagsChanged?nf:null,ts:Date.now(),status:'pending'};
+   QUEUE.push(item);await queueSave();          /* saved on the phone BEFORE any network call */
+   withPending(p);
+   if(navigator.onLine&&getTok()){await Promise.race([syncQueue(),new Promise(r=>setTimeout(r,12000))]);}
+   const still=QUEUE.some(x=>x.cvid===item.cvid);
+   window._stillQ=still;}
+  const pi=npvRx.filter(x=>x.n).map(x=>({n:x.n,d:'',f:'',t:'',freq:x.freq||'',note:x.note||''}));if(pi.length)pendRx={code:String(code).toUpperCase(),items:pi};
+  toast(window._stillQ?'اتحفظت على الموبايل — هتترفع لوحدها لما النت يرجع':(pi.length?'تم حفظ الزيارة — الروشتة جاهزة (روشتة جديدة)':'تم حفظ الزيارة'));go('patient',code);
+ }catch(e){errToast(e);document.getElementById('vbtn').disabled=false;}}
+/* ================= EDIT PLAN ================= */
+function planEdit(code,k){
+ const p=findPatient(code),v=p.visits[k];const m=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);
+ const el=document.getElementById('plan-'+k);if(!el)return;
+ el.innerHTML=`<b>Plan — ${fD(v.d)}</b><textarea class="fi" id="plantxt" style="margin-top:6px">${esc(m?m[1].trim():'')}</textarea><div style="display:flex;gap:8px;margin-top:6px"><button class="btn p" id="planbtn" style="flex:1" onclick="planSave('${p.code}',${k})">حفظ</button><button class="btn s" style="flex:1" onclick="go('patient','${p.code}')">إلغاء</button></div>`;
+ document.getElementById('plantxt').focus();}
+async function planSave(code,k){
+ const p=findPatient(code),v=p.visits[k];
+ const t=document.getElementById('plantxt').value.trim().replace(/\s*\n+\s*/g,' / ');
+ let lines=String(v.notes||'').split('\n'),done=false,out=[];
+ for(const l of lines){if(/^\s*Plan:/i.test(l)){if(!done&&t){out.push('Plan: '+t);}done=true;}else out.push(l);}
+ if(!done&&t)out.unshift('Plan: '+t);
+ const nn=out.join('\n');
+ document.getElementById('planbtn').disabled=true;
+ try{
+  if(isGAS){const np=await server('apiUpdateVisit',p.clinic,code,v.id,{notes:nn});replacePatient(np);}
+  else{v.notes=nn;}
+  toast('تم حفظ الخطة');go('patient',code);
+ }catch(e){errToast(e);document.getElementById('planbtn').disabled=false;}}
+/* ================= EDIT REGULAR MEDS ================= */
+function medsEdit(code){
+ const p=findPatient(code),el=document.getElementById('medsrow');
+ el.innerHTML=`<b>العلاج المنتظم</b><textarea class="fi" id="medstxt" dir="ltr" style="margin-top:6px" placeholder="Mellitofix Met 12.5/1000 1*2 + Erastapex Co 20/5 1*1">${esc(p.meds||'')}</textarea><div class="empty" style="padding:2px 0">بيحل محل العلاج الحالي. الزيارات القديمة مش بتتغير.</div><div style="display:flex;gap:8px;margin-top:6px"><button class="btn p" id="medsbtn" style="flex:1" onclick="medsSave('${p.code}')">حفظ</button><button class="btn s" style="flex:1" onclick="go('patient','${p.code}')">إلغاء</button></div>`;
+ document.getElementById('medstxt').focus();}
+async function medsSave(code){
+ const p=findPatient(code),meds=document.getElementById('medstxt').value.trim();
+ document.getElementById('medsbtn').disabled=true;
+ try{
+  if(isGAS){const np=await server('apiUpdatePatient',p.clinic,code,{meds:meds});replacePatient(np);}
+  else{p.meds=meds;}
+  toast('تم حفظ العلاج المنتظم');go('patient',code);
+ }catch(e){errToast(e);document.getElementById('medsbtn').disabled=false;}}
+/* ================= EDIT VISIT ================= */
+function renderEditVisit(arg){
+ const [code,ks]=String(arg).split('|');const k=+ks;const p=findPatient(code),v=p.visits[k];
+ const pm=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);
+ const rest=String(v.notes||'').split('\n').filter(l=>!/^\s*Plan:/i.test(l)).join('\n');
+ const rx=(Array.isArray(v.rx)?v.rx:[v.rx||'']).join('\n');
+ setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">تعديل زيارة</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}</div></div>`);
+ const T=(id,lb,val,ltr)=>`<label class="fl">${lb}</label><textarea class="fi" id="${id}" ${ltr?'dir="ltr"':''}>${esc(val||'')}</textarea>`;
+ app.innerHTML=`<div class="empty" style="padding:2px 0 8px;color:#b45309">التعديل بيحل محل الزيارة القديمة ومش بيتحفظ منها نسخة.</div>
+ <label class="fl">تاريخ الزيارة</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="evd" value="${esc(fmtD(v.d))}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
+ ${T('evcc','الشكوى',v.cc)}${T('evvit','العلامات الحيوية',v.vit,1)}${T('evexam','الفحص',v.exam)}${T('evimg','الأشعة / السونار',v.img)}${T('evlabs','التحاليل',v.labs,1)}${T('evinv','فحوصات مطلوبة',v.inv)}${T('evdx','التشخيص',v.dx,1)}
+ ${T('evrx','الروشتة (كل دواء في سطر)',rx,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}
+ <div id="evconf" style="display:none;background:#fff7ed;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin:8px 0;font-size:13px">متأكد إنك عايز تعدّل الزيارة دي؟ القديمة هتتمسح وتتبدل بالجديدة.</div>
+ <div style="height:6px"></div>
+ <button class="btn p" style="width:100%" id="evbtn" onclick="saveEditVisit('${p.code}',${k})">حفظ التعديل</button>`;}
+let evArmed=false;
+async function saveEditVisit(code,k){
+ const p=findPatient(code),v=p.visits[k];const g=id=>document.getElementById(id).value.trim();
+ const iso=parseD(g('evd'));if(!iso){toast('اكتب التاريخ بالأرقام: 02-12-2026');return}
+ if(!evArmed){evArmed=true;document.getElementById('evconf').style.display='block';document.getElementById('evbtn').textContent='أيوه، احفظ التعديل';return}
+ evArmed=false;
+ const pl=g('evplan').replace(/\s*\n+\s*/g,' / ');
+ const notes=[pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n');
+ const rx=g('evrx').split('\n').map(x=>x.trim()).filter(Boolean);
+ const f={d:iso,cc:g('evcc')||'—',vit:g('evvit'),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'—',rx:rx.length?rx:['—'],notes:notes};
+ document.getElementById('evbtn').disabled=true;
+ try{
+  if(isGAS){const np=await server('apiUpdateVisit',p.clinic,code,v.id,f);replacePatient(np);}
+  else{Object.assign(v,f);}
+  toast('تم تعديل الزيارة');go('patient',code);
+ }catch(e){errToast(e);document.getElementById('evbtn').disabled=false;}}
+/* ================= EDIT HISTORY ================= */
+function renderEditHx(code){
+ const p=findPatient(code);
+ setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">التاريخ المرضي والأدوية المنتظمة</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}</div></div>`);
+ app.innerHTML=`
+ <label class="fl">التاريخ المرضي (طبي / جراحي)</label><textarea class="fi" id="ehx" placeholder="مثال: قسطرة قلب 2022. لا حساسية دوائية معروفة.">${esc(p.hx||'')}</textarea>
+ <label class="fl">الأدوية المنتظمة عليها</label><textarea class="fi" id="emeds" dir="ltr" placeholder="Mellitofix Met 12.5/1000 1*2 + Erastapex Co 20/5 1*1">${esc(p.meds||'')}</textarea>
+ <div class="empty" style="padding:2px 0 6px">بتتعدل بس لما العلاج يتغير، والتقرير بياخدها تلقائياً.</div>
+ <div style="height:6px"></div>
+ <button class="btn p" style="width:100%" id="ehbtn" onclick="saveHx('${p.code}')">حفظ</button>`;}
+async function saveHx(code){
+ const hx=document.getElementById('ehx').value.trim(),meds=document.getElementById('emeds').value.trim();
+ const p=findPatient(code);
+ document.getElementById('ehbtn').disabled=true;
+ try{
+  if(isGAS){const np=await server('apiUpdatePatient',p.clinic,code,{hx,meds});replacePatient(np);}
+  else{p.hx=hx;p.meds=meds;}
+  toast('تم الحفظ');go('patient',code);
+ }catch(e){errToast(e);document.getElementById('ehbtn').disabled=false;}}
+
+
+/* ===== change a patient's code (visits move with it) ===== */
+function renderEditCode(code){
+ const p=findPatient(code);
+ setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">تعديل كود المريض</div><div class="meta">${esc(p.name)} — ${CLINICS[p.clinic].name}</div></div>`);
+ app.innerHTML=`
+ <div class="empty" style="padding:2px 0 8px">الكود الحالي: <b dir="ltr">${esc(p.code)}</b>. كل زيارات المريض (${p.visits.length}) بتنتقل معاه للكود الجديد، ومفيش حاجة بتتمسح.</div>
+ <label class="fl">الكود الجديد</label><input class="fi" id="ncode" dir="ltr" autocomplete="off" placeholder="${p.clinic==='san'?'مثال: S1250':'مثال: 745'}" oninput="ecCheck('${p.code}')">
+ <div id="ecmsg" class="empty" style="padding:4px 0"></div>
+ <button class="btn p" style="width:100%" id="ecbtn" onclick="ecSave('${p.code}')" disabled>تغيير الكود</button>`;}
+function ecNorm(v){return String(v||'').replace(/\s+/g,'').toUpperCase()}
+function ecCheck(code){
+ const p=findPatient(code),n=ecNorm(document.getElementById('ncode').value),m=document.getElementById('ecmsg'),b=document.getElementById('ecbtn');
+ b.dataset.armed='';b.textContent='تغيير الكود';
+ if(!n){m.textContent='';b.disabled=true;return}
+ if(n===p.code.toUpperCase()){m.textContent='ده نفس الكود الحالي';b.disabled=true;return}
+ const dup=allPatients().find(x=>x.clinic===p.clinic&&x.code.toUpperCase()===n);
+ if(dup){m.innerHTML='⛔ الكود <b dir="ltr">'+esc(n)+'</b> مستخدم بالفعل في نفس العيادة — مش هينفع';m.style.color='#b3261e';b.disabled=true;return}
+ m.style.color='';m.textContent='الكود متاح';b.disabled=false;}
+async function ecSave(code){
+ const p=findPatient(code),n=ecNorm(document.getElementById('ncode').value),b=document.getElementById('ecbtn');
+ if(!n)return;
+ if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='اضغط تاني للتأكيد: '+code+' ← '+n;return}
+ b.disabled=true;
+ try{
+  if(isGAS){const np=await server('apiChangeCode',p.clinic,code,n);replacePatientByOld(p,np);}
+  else{const old=p.code.toUpperCase();p.code=n;p.visits.forEach(v=>{if(v.id&&String(v.id).toUpperCase().startsWith(old+'-'))v.id=n+String(v.id).slice(old.length)});}
+  toast('تم تغيير الكود');go('patient',n);
+ }catch(e){errToast(e);b.disabled=false;b.dataset.armed='';b.textContent='تغيير الكود';}}
+function replacePatientByOld(oldp,np){const i=DB.patients.indexOf(oldp);if(i>=0)DB.patients[i]=np;else DB.patients.push(np);}
+/* ===== mixed Arabic / English direction per line ===== */
+function fixBidi(root){
+ root.querySelectorAll('.visit .row:not([data-bd])').forEach(r=>{
+  r.setAttribute('data-bd','1');
+  const kids=Array.from(r.childNodes);if(!kids.length)return;
+  const hasBr=kids.some(n=>n.nodeName==='BR');
+  const segs=[];let cur=[];
+  for(const n of kids){if(n.nodeName==='BR'){segs.push(cur);cur=[]}else cur.push(n)}segs.push(cur);
+  if(!hasBr){
+   const f=kids[0];
+   if(f&&f.nodeName==='B'&&kids.length>1){const w=document.createElement('div');w.className='bd-v';w.setAttribute('dir','auto');kids.slice(1).forEach(n=>w.appendChild(n));f.classList.add('lbl');r.appendChild(w);}
+   else if(!(f&&f.nodeName==='B')){r.setAttribute('dir','auto');}
+  }else{
+   r.innerHTML='';
+   segs.forEach((sg,i)=>{const w=document.createElement('div');w.className='bd-v';if(i>0)w.setAttribute('dir','auto');sg.forEach(n=>w.appendChild(n));r.appendChild(w);});
+  }});
+ root.querySelectorAll('.rxitem .a,.rxitem .b,.ddlist .it,.dd .it,.ptitle .nm,.ptitle .meta,.vd').forEach(e=>{if(!e.hasAttribute('dir')&&!e.querySelector('button'))e.setAttribute('dir','auto')});
+ root.querySelectorAll('input.fi,textarea.fi').forEach(e=>{if(e.type==='hidden'||e.type==='radio'||e.type==='checkbox')return;if(!e.hasAttribute('data-d0')){e.setAttribute('data-d0',e.getAttribute('dir')||'rtl');}fixInDir(e)});
+}
+function fixInDir(e){e.setAttribute('dir',e.value?'auto':(e.getAttribute('data-d0')||'rtl'))}
+document.addEventListener('input',ev=>{const e=ev.target;if(e&&e.classList&&e.classList.contains('fi')&&e.hasAttribute('data-d0'))fixInDir(e)});
+let _bdT=null;new MutationObserver(()=>{clearTimeout(_bdT);_bdT=setTimeout(()=>fixBidi(document.body),30)}).observe(document.body,{childList:true,subtree:true});
+/* ================= CLINICAL SAFETY AID (interactions / pregnancy / lactation / allergy) ================= */
+const SAFE_NOTE='⚠️ التنبيهات دي مساعدة بس: مش كاملة ومش بديل عن حكمك الإكلينيكي. لو مفيش تنبيه، ده مش معناه إن مفيش تداخل أو خطورة. القرار ليك.';
+const SAFE_COVER='الأدوية مفحوصة من الـ generic (المادة الفعالة) مش من اسم التجاري. اللي متغطى: تداخلات: Statins مع Clarithromycin/Erythromycin/fibrates/amiodarone/CCB، ACEi/ARB مع K-sparing وK وNSAIDs وبعض، NSAIDs مع anticoagulants وantiplatelets، Warfarin مع antibiotics وazoles وamiodarone، Sildenafil/Tadalafil مع Nitrates، beta-blockers مع verapamil/diltiazem، Digoxin، Clopidogrel مع PPI، Fluoroquinolones/Tetracyclines/Levothyroxine مع Ca/Fe/Mg/antacids، Methotrexate، Colchicine، Theophylline، Lithium، Tramadol مع SSRIs، Sulfonylureas، تكرار نفس المادة. حمل: ACEi/ARB وWarfarin وDOACs وStatins وNSAIDs وTetracyclines وFluoroquinolones وAminoglycosides وMethotrexate وMisoprostol وValproate وAmiodarone وغيرهم. رضاعة: قايمة أقصر (Methotrexate، Amiodarone، Codeine، Statins، Atenolol وغيرهم). حساسية: Penicillins وSulfa وNSAIDs/Aspirin وMacrolides وQuinolones وTetracyclines + أي اسم دوا أو مادة مكتوبة في خانة الحساسية. مش متغطى: أي دوا أو زوج مش في القايمة دي، الجرعات، الكلى والكبد، الأكل والأعشاب.';
+const TAGS=[
+['acei',/\b\w+pril(at)?\b/],['arb',/\b\w+sartan\b/],['raas',/aliskiren|sacubitril/],
+['kspar',/spironolactone|eplerenone|amiloride|triamterene/],['ksupp',/potassium (chloride|citrate|bicarbonate|gluconate)/],
+['nsaid',/ibuprofen|diclofenac|naproxen|ketoprofen|piroxicam|meloxicam|celecoxib|etoricoxib|indomethacin|ketorolac|lornoxicam|mefenamic|flurbiprofen|nimesulide|aceclofenac|etodolac|tenoxicam|dexibuprofen|dexketoprofen|nabumetone|parecoxib/],
+['vka',/warfarin|acenocoumarol|coumarin/],['doac',/rivaroxaban|apixaban|dabigatran|edoxaban/],['heparin',/heparin|enoxaparin|nadroparin|fondaparinux/],
+['aspirin',/acetylsalicylic|aspirin/],['p2y12',/clopidogrel|ticagrelor|prasugrel|ticlopidine/],
+['simva',/simvastatin|lovastatin/],['atorva',/atorvastatin/],['statin',/atorvastatin|simvastatin|rosuvastatin|pravastatin|lovastatin|fluvastatin|pitavastatin/],
+['macrocyp',/clarithromycin|erythromycin|telithromycin/],['macro',/clarithromycin|erythromycin|azithromycin|roxithromycin|telithromycin/],
+['pde5',/sildenafil|tadalafil|vardenafil|avanafil/],['nitrate',/isosorbide|nitroglycerin|glyceryl trinitrate|nicorandil/],
+['bblock',/\b\w+lol\b/],['ncc',/verapamil|diltiazem/],['amio',/amiodarone/],['digoxin',/digoxin/],['ppi_cyp',/omeprazole|esomeprazole/],['ppi',/omeprazole|esomeprazole|pantoprazole|lansoprazole|rabeprazole|dexlansoprazole/],
+['fq',/ciprofloxacin|levofloxacin|moxifloxacin|ofloxacin|norfloxacin|gatifloxacin|gemifloxacin/],['tetra',/doxycycline|tetracycline|minocycline|lymecycline/],
+['su',/glibenclamide|glyburide|glimepiride|gliclazide|glipizide/],['steroid',/prednisolone|prednisone|dexamethasone|methylprednisolone|hydrocortisone|betamethasone/],
+['chel',/\bcalcium\b|magnesium|\biron\b|ferrous|ferric|\bzinc\b|alumin|sucralfate|antacid/],['levo',/levothyroxine/],
+['mtx',/methotrexate/],['smx',/sulphamethoxazole|sulfamethoxazole|trimethoprim/],['azole',/fluconazole|miconazole|ketoconazole|itraconazole|voriconazole/],
+['metro',/metronidazole|tinidazole/],['colch',/colchicine/],['theo',/theophylline|aminophylline/],['lithium',/lithium/],['thiazide',/hydrochlorothiazide|indapamide|chlorthalidone/],
+['tramadol',/tramadol/],['ssri',/sertraline|fluoxetine|paroxetine|citalopram|escitalopram|venlafaxine|duloxetine/],['gem',/gemfibrozil/],['fibrate',/fenofibrate|bezafibrate|ciprofibrate/],
+['allopurinol',/allopurinol/],['azathioprine',/azathioprine/],['rifampicin',/rifampicin|rifampin/],
+['penicillin',/amoxicillin|ampicillin|penicillin|piperacillin|cloxacillin|flucloxacillin|clavulan/],['ceph',/\bcef\w+|\bceph\w+/],['sulfa',/sulphamethoxazole|sulfamethoxazole|sulfasalazine|sulfadiazine|\bsulfa\w*|\bsulpha\w*/]
+];
+const IR=[ // [tagA,tagB,sev,arabic]
+['simva','macrocyp','h','Simvastatin/Lovastatin مع Clarithromycin/Erythromycin: خطر Rhabdomyolysis. الـlabel بيمنع الجمع.'],
+['atorva','macrocyp','m','Atorvastatin مع Clarithromycin/Erythromycin: بيرفع مستوى الـstatin وخطر Myopathy. قلل الجرعة أو وقفه أثناء الكورس.'],
+['simva','amio','m','Simvastatin/Lovastatin مع Amiodarone: خطر Myopathy. الـlabel بيحدد حد أقصى للجرعة.'],
+['simva','ncc','m','Simvastatin/Lovastatin مع Verapamil/Diltiazem: خطر Myopathy. الـlabel بيحدد حد أقصى للجرعة.'],
+['statin','gem','m','Statin مع Gemfibrozil: خطر Myopathy/Rhabdomyolysis أعلى من الـfibrates التانية. يفضل تجنبه.'],
+['acei','kspar','m','ACEi مع مدر حافظ للبوتاسيوم: خطر Hyperkalemia. تابع K والكرياتينين.'],
+['arb','kspar','m','ARB مع مدر حافظ للبوتاسيوم: خطر Hyperkalemia. تابع K والكرياتينين.'],
+['acei','ksupp','m','ACEi مع Potassium: خطر Hyperkalemia. تابع K.'],
+['arb','ksupp','m','ARB مع Potassium: خطر Hyperkalemia. تابع K.'],
+['acei','arb','m','ACEi + ARB: Dual RAAS blockade. خطر Hyperkalemia وفشل كلوي، ومش مفضل.'],
+['acei','nsaid','m','ACEi مع NSAID: خطر إصابة كلوية (أكتر مع مدر)، وبيقلل مفعول الضغط.'],
+['arb','nsaid','m','ARB مع NSAID: خطر إصابة كلوية (أكتر مع مدر)، وبيقلل مفعول الضغط.'],
+['nsaid','vka','h','NSAID مع Warfarin: خطر نزف عالي (GI وغيره).'],
+['nsaid','doac','h','NSAID مع anticoagulant: خطر نزف عالي.'],
+['nsaid','heparin','h','NSAID مع Heparin/LMWH: خطر نزف عالي.'],
+['nsaid','aspirin','m','NSAID مع Aspirin: خطر نزف GI، وIbuprofen ممكن يقلل أثر الـaspirin على الصفائح.'],
+['nsaid','p2y12','m','NSAID مع Clopidogrel/Ticagrelor: خطر نزف GI.'],
+['vka','aspirin','m','Warfarin مع Aspirin: زيادة النزف. أحياناً مقصود، راجع الاحتياج.'],
+['vka','p2y12','m','Warfarin مع Clopidogrel: زيادة النزف. أحياناً مقصود، راجع الاحتياج.'],
+['doac','aspirin','m','DOAC مع Aspirin: زيادة النزف. راجع الاحتياج.'],
+['doac','p2y12','m','DOAC مع Clopidogrel: زيادة النزف. راجع الاحتياج.'],
+['vka','metro','h','Warfarin مع Metronidazole: ارتفاع INR شديد وخطر نزف.'],
+['vka','smx','h','Warfarin مع Co-trimoxazole: ارتفاع INR شديد وخطر نزف.'],
+['vka','azole','h','Warfarin مع Azole antifungal: ارتفاع INR وخطر نزف.'],
+['vka','amio','h','Warfarin مع Amiodarone: ارتفاع INR وخطر نزف. اضبط الجرعة وتابع.'],
+['vka','macro','m','Warfarin مع Macrolide: ممكن يرفع INR. تابع INR.'],
+['vka','fq','m','Warfarin مع Fluoroquinolone: ممكن يرفع INR. تابع INR.'],
+['vka','rifampicin','m','Warfarin مع Rifampicin: بيقلل مفعول Warfarin جداً. تابع INR.'],
+['pde5','nitrate','h','Sildenafil/Tadalafil مع Nitrates: هبوط ضغط حاد وخطير. ممنوع الجمع.'],
+['bblock','ncc','h','Beta-blocker مع Verapamil/Diltiazem: خطر Bradycardia وAV block وهبوط القلب.'],
+['digoxin','macrocyp','m','Digoxin مع Clarithromycin/Erythromycin: ارتفاع مستوى Digoxin. تابع الأعراض والمستوى.'],
+['digoxin','amio','m','Digoxin مع Amiodarone: ارتفاع مستوى Digoxin. قلل الجرعة وتابع.'],
+['digoxin','ncc','m','Digoxin مع Verapamil: ارتفاع مستوى Digoxin وبطء. تابع.'],
+['p2y12','ppi_cyp','m','Clopidogrel مع Omeprazole/Esomeprazole: بيقلل التفعيل (CYP2C19). الـFDA بتنصح بتجنبه. Pantoprazole أنسب.'],
+['fq','su','m','Fluoroquinolone مع Sulfonylurea: خطر Hypoglycemia. تابع السكر.'],
+['fq','steroid','m','Fluoroquinolone مع Corticosteroid: خطر تمزق الأوتار.'],
+['fq','chel','m','Fluoroquinolone مع Ca/Fe/Mg/Zn/antacids: بتقلل الامتصاص. افصل بينهم ساعتين على الأقل.'],
+['fq','amio','m','Fluoroquinolone مع Amiodarone: خطر QT prolongation.'],
+['tetra','chel','m','Tetracycline/Doxycycline مع Ca/Fe/Mg/Zn/antacids: بتقلل الامتصاص. افصل بينهم.'],
+['levo','chel','m','Levothyroxine مع Ca/Fe/Mg/antacids: بتقلل الامتصاص. افصل 4 ساعات.'],
+['mtx','smx','h','Methotrexate مع Co-trimoxazole: سمية على النخاع (Pancytopenia). تجنبه.'],
+['mtx','nsaid','m','Methotrexate مع NSAID: ارتفاع مستوى MTX وسمية، خصوصاً مع الجرعات العالية.'],
+['colch','macrocyp','h','Colchicine مع Clarithromycin: سمية Colchicine خطيرة. تجنبه أو قلل الجرعة بحذر.'],
+['theo','fq','m','Theophylline مع Ciprofloxacin وأمثاله: ارتفاع مستوى Theophylline.'],
+['theo','macrocyp','m','Theophylline مع Clarithromycin/Erythromycin: ارتفاع مستوى Theophylline.'],
+['lithium','nsaid','m','Lithium مع NSAID: ارتفاع مستوى Lithium وسمية.'],
+['lithium','acei','m','Lithium مع ACEi: ارتفاع مستوى Lithium.'],
+['lithium','arb','m','Lithium مع ARB: ارتفاع مستوى Lithium.'],
+['lithium','thiazide','m','Lithium مع Thiazide: ارتفاع مستوى Lithium.'],
+['tramadol','ssri','m','Tramadol مع SSRI/SNRI: خطر Serotonin syndrome وتشنجات.'],
+['su','smx','m','Sulfonylurea مع Co-trimoxazole: خطر Hypoglycemia.'],
+['su','azole','m','Sulfonylurea مع Azole antifungal: خطر Hypoglycemia.'],
+['ssri','vka','m','SSRI مع Warfarin: زيادة النزف.'],
+['ssri','nsaid','m','SSRI مع NSAID: زيادة خطر نزف GI.'],
+['allopurinol','azathioprine','h','Allopurinol مع Azathioprine: سمية نخاع شديدة. لازم تقليل جرعة Azathioprine.']
+];
+const PREG=[ // [regex, sev, arabic]
+[/\b\w+pril(at)?\b/,'h','ACEi: سمية على الجنين (فشل كلوي، Oligohydramnios). ممنوع في الحمل. وقفه واستبدله.'],
+[/\b\w+sartan\b/,'h','ARB: سمية على الجنين (فشل كلوي، Oligohydramnios). ممنوع في الحمل. وقفه واستبدله.'],
+[/aliskiren|sacubitril/,'h','دوا RAAS: سمية على الجنين. ممنوع في الحمل.'],
+[/warfarin|acenocoumarol/,'h','Warfarin/Acenocoumarol: Embryopathy ونزف للجنين. غالباً ممنوع، والـLMWH هو المفضل (إلا قرار متخصص في الصمامات الميكانيكية).'],
+[/rivaroxaban|apixaban|dabigatran|edoxaban/,'m','DOAC: مفيش بيانات كافية في الحمل. يتجنب والـLMWH هو المفضل.'],
+[/atorvastatin|simvastatin|rosuvastatin|pravastatin|lovastatin|fluvastatin|pitavastatin/,'m','Statin: الـFDA (2021) شالت المنع المطلق لكن لسه بتنصح بإيقافه لأغلب الحوامل. قرارك حسب الحالة.'],
+[/methotrexate|leflunomide|mycophenolate|misoprostol|valproate|valproic|isotretinoin|thalidomide|ribavirin/,'h','دوا Teratogenic. ممنوع في الحمل.'],
+[/amiodarone/,'h','Amiodarone: مشاكل في غدة الجنين الدرقية ونمو. يتجنب إلا للضرورة القصوى.'],
+[/doxycycline|tetracycline|minocycline|lymecycline/,'h','Tetracyclines: بتأثر على أسنان وعظام الجنين. ممنوعة في الحمل.'],
+[/streptomycin|kanamycin|gentamicin|amikacin|tobramycin|neomycin/,'m','Aminoglycoside: خطر على سمع الجنين (خصوصاً Streptomycin/Kanamycin). تجنبه إلا للضرورة.'],
+[/ciprofloxacin|levofloxacin|moxifloxacin|ofloxacin|norfloxacin/,'m','Fluoroquinolone: بيتجنب غالباً في الحمل إلا لو مفيش بديل.'],
+[/sulphamethoxazole|sulfamethoxazole|trimethoprim/,'m','Co-trimoxazole: يتجنب في الثلث الأول (Folate antagonist) وقرب الولادة (Kernicterus).'],
+[/nitrofurantoin/,'m','Nitrofurantoin: يتجنب قرب الولادة (Hemolysis للمولود) وفي الثلث الأول لو في بديل.'],
+[/fluconazole/,'m','Fluconazole: الجرعات العالية أو المتكررة مرتبطة بتشوهات. تجنبه لو في بديل.'],
+[/clarithromycin/,'m','Clarithromycin: بيانات متضاربة عن خطر في الحمل. يفضل بديل (Azithromycin أو Penicillin).'],
+[/ibuprofen|diclofenac|naproxen|ketoprofen|piroxicam|meloxicam|celecoxib|etoricoxib|indomethacin|ketorolac|lornoxicam|mefenamic|flurbiprofen|nimesulide|aceclofenac|etodolac|tenoxicam|dexibuprofen|dexketoprofen|nabumetone/,'m','NSAID: تجنبه من أسبوع 20 (خطر على كلى الجنين وقلة السائل)، ومن أسبوع 30 (غلق Ductus). الثلث الأول: قرار حذر. Paracetamol أأمن.'],
+[/acetylsalicylic|aspirin/,'m','Aspirin: جرعة المسكن تتجنب. الجرعة الصغيرة (75–150 mg) بتتكتب تحت إشراف متابعة الحمل.'],
+[/empagliflozin|dapagliflozin|canagliflozin|ertugliflozin/,'m','SGLT2 inhibitor: مش موصى بيه في الحمل (خصوصاً الثلث الثاني والثالث).'],
+[/sitagliptin|vildagliptin|linagliptin|saxagliptin|alogliptin|semaglutide|liraglutide|dulaglutide|exenatide/,'m','DPP-4/GLP-1: بيانات قليلة في الحمل. الـInsulin هو المفضل.'],
+[/glibenclamide|glyburide|glimepiride|gliclazide|glipizide/,'m','Sulfonylurea: الـInsulin هو المفضل في الحمل. هبوط سكر المولود ممكن.'],
+[/atenolol/,'m','Atenolol: ممكن يبطئ نمو الجنين. Labetalol أو Methyldopa أو Nifedipine بدائل أشهر.'],
+[/spironolactone/,'m','Spironolactone: بيانات محدودة (Anti-androgenic). يتجنب لو في بديل.'],
+[/carbimazole|methimazole|thiamazole/,'m','Carbimazole/Methimazole: تشوهات في الثلث الأول. Propylthiouracil هو المفضل في الثلث الأول.'],
+[/lithium/,'m','Lithium: خطر على قلب الجنين (الثلث الأول). قرار تخصصي.'],
+[/codeine|tramadol/,'m','Opioid: يتجنب إلا للضرورة (خطر انسحاب للمولود، تثبيط تنفس قرب الولادة).'],
+[/diazepam|alprazolam|bromazepam|clonazepam|lorazepam/,'m','Benzodiazepine: يتجنب غالباً، وخصوصاً قرب الولادة.'],
+[/pseudoephedrine/,'m','Pseudoephedrine: يتجنب في الثلث الأول.'],
+[/clopidogrel|ticagrelor|prasugrel/,'m','Antiplatelet: بيانات قليلة في الحمل. قرارك حسب الضرورة.']
+];
+const LACT=[
+[/methotrexate|amiodarone|ergotamine|isotretinoin/,'h','دوا لا يُنصح به مع الرضاعة (سمية على الرضيع).'],
+[/codeine/,'h','Codeine: الـFDA بتنصح بتجنبه مع الرضاعة (خطر تثبيط تنفس للرضيع).'],
+[/tramadol/,'m','Tramadol: يتجنب لو في بديل (تهدئة وتثبيط تنفس للرضيع).'],
+[/lithium/,'m','Lithium: بيدخل اللبن بنسبة عالية. يحتاج متابعة تخصصية.'],
+[/atorvastatin|simvastatin|rosuvastatin|pravastatin|lovastatin|fluvastatin|pitavastatin/,'m','Statin: الـlabel بينصح بتجنبه مع الرضاعة (بيانات قليلة).'],
+[/atenolol/,'m','Atenolol: بيتركز في اللبن (بطء وزرقان للرضيع). فيه بدائل أأمن.'],
+[/\b\w+sartan\b/,'m','ARB: بيانات قليلة مع الرضاعة. فيه بدائل مفضلة.'],
+[/\b(?!enalapril|captopril)\w+pril\b/,'m','ACEi: Enalapril وCaptopril هما المفضلين في الرضاعة، والباقي بيانات قليلة.'],
+[/empagliflozin|dapagliflozin|canagliflozin|ertugliflozin|sitagliptin|vildagliptin|linagliptin|saxagliptin|semaglutide|liraglutide|dulaglutide/,'m','دوا سكر حديث: بيانات قليلة مع الرضاعة. فيه بدائل (Metformin أو Insulin).'],
+[/rivaroxaban|apixaban|dabigatran|edoxaban/,'m','DOAC: بيانات قليلة مع الرضاعة (Warfarin وHeparin متوافقين).'],
+[/doxycycline|tetracycline|minocycline|lymecycline/,'m','Tetracycline: الكورس القصير مقبول، والطويل يتجنب.'],
+[/nitrofurantoin/,'m','Nitrofurantoin: يتجنب لو الرضيع أقل من شهر أو عنده G6PD deficiency.'],
+[/sulphamethoxazole|sulfamethoxazole|trimethoprim/,'m','Co-trimoxazole: يتجنب لو الرضيع طفل مبتسر أو عنده يرقان أو G6PD deficiency.'],
+[/diazepam|alprazolam|bromazepam|clonazepam|lorazepam/,'m','Benzodiazepine: ممكن يسبب نعاس للرضيع. استخدم أقل جرعة ومدة.'],
+[/pseudoephedrine/,'m','Pseudoephedrine: ممكن يقلل اللبن ويعمل هياج للرضيع.'],
+[/chlorphenamine|chlorpheniramine|diphenhydramine|promethazine|hydroxyzine/,'m','Antihistamine مهدئ: ممكن يسبب نعاس للرضيع ويقلل اللبن.'],
+[/misoprostol/,'m','Misoprostol: ممكن يسبب إسهال للرضيع.'],
+[/acetylsalicylic|aspirin/,'m','Aspirin: جرعة المسكن تتجنب (الجرعة الصغيرة 75–100 mg مقبولة).']
+];
+const ALG=[ // [allergy-text regex, drug regex, label, sev]
+[/penicillin|بنسلين|amoxi|أموكس|اموكس|augmentin|اوجمنتين|أوجمنتين|ampicillin|flucloxacillin|cloxacillin/,/amoxicillin|ampicillin|penicillin|piperacillin|cloxacillin|flucloxacillin|clavulan/,'Penicillin','h'],
+[/penicillin|بنسلين|amoxi|أموكس|اموكس|augmentin|اوجمنتين|أوجمنتين|ampicillin/,/\bcef\w+|\bceph\w+/,'Penicillin (Cephalosporin: حساسية متقاطعة ~1–2%، وأقل مع الجيل الثالث)','m'],
+[/sulfa|sulpha|سلفا|septazole|bactrim|co-?trimoxazole/,/sulphamethoxazole|sulfamethoxazole|sulfasalazine|sulfadiazine|\bsulfa\w*|\bsulpha\w*/,'Sulfa','h'],
+[/aspirin|nsaid|اسبرين|أسبرين|brufen|voltaren|مسكنات|بروفين|فولتارين/,/ibuprofen|diclofenac|naproxen|ketoprofen|piroxicam|meloxicam|celecoxib|etoricoxib|indomethacin|ketorolac|lornoxicam|mefenamic|flurbiprofen|nimesulide|aceclofenac|etodolac|tenoxicam|acetylsalicylic|aspirin/,'NSAIDs/Aspirin','h'],
+[/erythro|zithro|clarithro|macrolide|ماكرولايد|ميكرولايد|azithro/,/clarithromycin|erythromycin|azithromycin|roxithromycin/,'Macrolide','h'],
+[/quinolone|cipro|levoflox|moxiflox|كينولون|سيبرو/,/ciprofloxacin|levofloxacin|moxifloxacin|ofloxacin|norfloxacin/,'Quinolone','h'],
+[/tetracycl|doxy|تتراسيكلين/,/doxycycline|tetracycline|minocycline/,'Tetracycline','h']
+];
+let _fwMap=null;
+function _fw(){if(_fwMap)return _fwMap;_fwMap={};for(const d of DRUGS){const g=_gen(d);if(!g)continue;const w=d.n.split(/[\s\-]/)[0].toLowerCase();if(w.length>=4&&!_fwMap[w])_fwMap[w]=g;}return _fwMap;}
+function _gen(d){return d&&d.c&&d.c.includes(' | ')?d.c.replace(/ \[default, review\]/,'').split(' | ')[0]:'';}
+function _ings(g){return (g||'').toLowerCase().replace(/\[.*?\]/g,'').replace(/\(.*?\)/g,'').split('+').map(s=>s.trim()).filter(Boolean);}
+function drugItem(name){const d=DRUGS.find(x=>x.n===name);const g=_gen(d);if(g)return{label:name,ings:_ings(g),known:true};return textItem(name);}
+function textItem(chunk){const t=chunk.trim();const w=t.split(/[\s\-\/(]/)[0].toLowerCase();const m=_fw();
+ if(m[w])return{label:t,ings:_ings(m[w]),known:true};
+ const lc=t.toLowerCase();const hit=TAGS.some(([_,re])=>re.test(lc));
+ return{label:t,ings:[lc],known:hit};}
+function textItems(txt){return (txt||'').split(/\s\+\s|\n|،|؛|;/).map(s=>s.trim()).filter(s=>s.length>=3).map(textItem);}
+function tagsOf(it){const s=new Set();for(const g of it.ings)for(const [t,re] of TAGS)if(re.test(g))s.add(t);return s;}
+function hxFlags(hx){hx=hx||'';const m=hx.match(/Pregnancy:\s*yes(?:\s*\(trimester\s*(\d)\))?/i);return{preg:!!m,tri:m&&m[1]?+m[1]:0,bf:/Breastfeeding:\s*yes/i.test(hx)};}
+function setHxFlags(hx,f){const lines=(hx||'').split('\n').filter(l=>!/^(Pregnancy|Breastfeeding):/i.test(l.trim()));
+ if(f.preg)lines.push('Pregnancy: yes'+(f.tri?` (trimester ${f.tri})`:''));
+ if(f.bf)lines.push('Breastfeeding: yes');
+ return lines.join('\n').trim();}
+function allergyOf(hx){return (hx||'').split('\n').filter(l=>/allerg|حساس/i.test(l)).join(' ; ').replace(/^.*?Drug allergy:\s*/i,'');}
+function safetyCheck(items,ctx,focus){
+ const out=[],seen=new Set();
+ const add=(k,o)=>{if(seen.has(k))return;seen.add(k);out.push(o)};
+ const T=items.map(tagsOf);
+ for(let i=0;i<items.length;i++)for(let j=0;j<items.length;j++){
+  if(i===j)continue;
+  for(const [a,b,sev,ar] of IR){
+   if(T[i].has(a)&&T[j].has(b)&&!(a===b&&j<i)){
+    const k=a+'|'+b+'|'+Math.min(i,j)+'|'+Math.max(i,j);
+    add(k,{kind:'int',sev,who:[items[i].label,items[j].label],ar});}}}
+ // duplicates
+ const NOTDUP=/vitamin|folic|iron|zinc|calcium|magnesium|copper|lysine|mineral|cholecalciferol|cyanocobalamin|caffeine/;
+ for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
+  if(items[i].reg||items[j].reg)continue;
+  const A=items[i].ings.map(x=>x.replace(/\b(fumarate|sodium|hydrochloride|hcl|maleate|besylate|succinate|tartrate|mesylate|medoxomil|cilexetil|hydrate|trihydrate|dihydrate|acetate)\b/g,'').trim());
+  const B=items[j].ings.map(x=>x.replace(/\b(fumarate|sodium|hydrochloride|hcl|maleate|besylate|succinate|tartrate|mesylate|medoxomil|cilexetil|hydrate|trihydrate|dihydrate|acetate)\b/g,'').trim());
+  const same=A.find(x=>x.length>=4&&!NOTDUP.test(x)&&B.includes(x));
+  if(same)add('dup|'+same+'|'+i+'|'+j,{kind:'int',sev:'m',who:[items[i].label,items[j].label],ar:'تكرار نفس المادة الفعالة ('+same+') في دوائين. راجع إن ده مقصود.'});
+  else for(const t of ['nsaid','statin','ppi','bblock','acei','arb']) if(T[i].has(t)&&T[j].has(t))add('dupc|'+t+'|'+i+'|'+j,{kind:'int',sev:'m',who:[items[i].label,items[j].label],ar:'دوائين من نفس المجموعة ('+t.toUpperCase()+'). تكرار علاجي، راجع إن ده مقصود.'});}
+ // triple RAAS + K-sparing + K
+ const all=new Set();T.forEach(s=>s.forEach(x=>all.add(x)));
+ if((all.has('acei')||all.has('arb'))&&all.has('kspar')&&all.has('ksupp'))add('triple',{kind:'int',sev:'h',who:items.filter((_,i)=>T[i].has('ksupp')||T[i].has('kspar')||T[i].has('acei')||T[i].has('arb')).map(x=>x.label).slice(0,4),ar:'ACEi/ARB + مدر حافظ للبوتاسيوم + Potassium: خطر Hyperkalemia شديد. تجنب الثلاثة مع بعض.'});
+ // pregnancy / lactation
+ const P=(rules,tag,prefix)=>{for(const it of items)for(const [re,sev,ar] of rules){if(it.ings.some(g=>re.test(g))){
+   let s=sev;let note=ar;
+   if(tag==='preg'&&/NSAID/.test(ar)&&ctx.tri>=2){s='h';note=ar+' (الثلث '+ctx.tri+': الأولوية للتجنب)';}
+   add(tag+'|'+it.label+'|'+re.source.slice(0,12),{kind:tag,sev:s,who:[it.label],ar:note});break;}}};
+ if(ctx.preg)P(PREG,'preg');
+ if(ctx.bf)P(LACT,'lact');
+ // allergy
+ const al=(ctx.allergy||'').toLowerCase();
+ if(al&&!/^\s*(لا|لأ|no|none|nil|nka|nkda|مفيش|لا يوجد)\b/i.test(al)){
+  for(const it of items){
+   const nm=it.label.split(/[\s\-\/(]/)[0].toLowerCase();
+   let hit=null;
+   for(const [ar_,dr,lab,sev] of ALG)if(ar_.test(al)&&it.ings.some(g=>dr.test(g)))hit={lab,sev};
+   if(!hit){const w=it.ings.map(g=>g.split(/[\s\-(]/)[0]).find(w=>w.length>=5&&al.includes(w));if(w)hit={lab:w,sev:'h'};}
+   if(!hit&&nm.length>=4&&al.includes(nm))hit={lab:nm,sev:'h'};
+   if(hit)add('alg|'+it.label,{kind:'alg',sev:hit.sev,who:[it.label],ar:'المريض عنده حساسية مسجلة ('+hit.lab+'). الدوا ده يخصها.'});}}
+ const unchecked=items.filter(it=>!it.known).map(it=>it.label);
+ let res=out.sort((a,b)=>(a.sev==='h'?0:1)-(b.sev==='h'?0:1));
+ if(focus)res=res.filter(a=>a.who.includes(focus));
+ return{alerts:res,unchecked:focus?unchecked.filter(x=>x===focus):unchecked};}
+function safeHTML(r,ctx,opts){opts=opts||{};
+ const ic={int:'🔗',preg:'🤰',lact:'🍼',alg:'⛔'};
+ const kt={int:'تداخل',preg:'حمل',lact:'رضاعة',alg:'حساسية'};
+ let h='<div class="safebox">';
+ const flags=[ctx.preg?'🤰 حمل'+(ctx.tri?' (Trimester '+ctx.tri+')':''):'',ctx.bf?'🍼 رضاعة':''].filter(Boolean).join(' · ');
+ if(flags)h+=`<div class="sflag">${flags}</div>`;
+ if(!r.alerts.length)h+=`<div class="sok">مفيش تنبيهات لقت في القايمة المغطاة${opts.focus?' للدوا ده':''}.</div>`;
+ for(const a of r.alerts)h+=`<div class="sa ${a.sev}"><div class="st">${ic[a.kind]} ${kt[a.kind]} · ${a.sev==='h'?'شديد / ممنوع غالباً':'تحذير'}</div><div class="sw" dir="ltr">${a.who.map(esc).join(' + ')}</div><div class="sr">${esc(a.ar)}</div></div>`;
+ if(r.unchecked.length)h+=`<div class="sun">غير مفحوص (مفيش generic معروف): <span dir="ltr">${r.unchecked.map(esc).join(', ')}</span></div>`;
+ h+=`<div class="snote">${SAFE_NOTE}</div></div>`;return h;}
+
+const FREQS=['مرة يوميًا','مرتين يوميًا','٣ مرات يوميًا','٤ مرات يوميًا','كل ٨ ساعات','كل ١٢ ساعة','مرة أسبوعيًا','عند اللزوم'];
+function fnote(m){return [m.freq,m.note].filter(Boolean).join('، ');}
+function dAllowed(d){return String(d&&d.a||'').split('|').map(x=>x.trim()).filter(Boolean)}
+function dUnv(d){return (d&&d.u&&(d.a||d.m))?`<div style="font-size:11.5px;color:#92400e;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:4px 8px;margin:6px 0">اقتراح غير مؤكد (من نشرة FDA على DailyMed). راجع نشرة الدواء المصرية. تتعدل من شيت الأدوية.</div>`:''}
+function freqChipsHTML(sel,fn,ex,list){return `<div class="chiprow">${(list&&list.length?list:FREQS).map(f=>`<button type="button" class="chipbtn ${f===sel?'on':''}" onclick="${fn}(${ex!==undefined?ex+',':''}'${f}')">${f}</button>`).join('')}</div>`;}
+function npvFreqSet(i,f){npvRx[i].freq=npvRx[i].freq===f?'':f;npvRxHTML();npSafetyRefresh();}
+function triBox(id,cur,show,fn){return `<div class="tribox" id="${id}-wrap" style="display:${show?'block':'none'}"><div class="tl">الثلث من الحمل (Trimester) <b>*</b></div>
+ <input type="hidden" id="${id}" value="${cur||''}"><div class="chiprow" id="${id}-chips" style="margin:0">${[1,2,3].map(n=>`<button type="button" class="chipbtn ${cur===n?'on':''}" onclick="triSet('${id}',${n},'${fn}')">${['الأول','التاني','التالت'][n-1]} (T${n})</button>`).join('')}</div>
+ <div class="tw" id="${id}-warn" style="display:${cur?'none':'block'}">اختار الثلث عشان التنبيهات تبقى دقيقة (مثلاً الـNSAIDs).</div></div>`;}
+function triSet(id,n,fn){const h=document.getElementById(id);h.value=(+h.value===n)?'':n;
+ document.querySelectorAll('#'+id+'-chips .chipbtn').forEach((b,i)=>b.classList.toggle('on',+h.value===i+1));
+ document.getElementById(id+'-warn').style.display=h.value?'none':'block';new Function(fn)();}
+function triShow(id,on){const w=document.getElementById(id+'-wrap');if(w)w.style.display=on?'block':'none';}
+function ctxFor(p){const f=hxFlags(p.hx);return{preg:f.preg,tri:f.tri,bf:f.bf,allergy:allergyOf(p.hx)};}
+function regularItems(p){let it=textItems(p.meds);for(const c of (p.chronic||[]))it=it.concat(textItems(c.treatment));it.forEach(x=>x.reg=true);return it;}
+function covHTML(){return `<details class="scov"><summary>إيه اللي بيفحصه التنبيه وإيه اللي مش مغطى؟</summary><div>${esc(SAFE_COVER)}</div></details>`;}
+let rxCtx=null,rxAck=false,rxCode='';
+function rxFlagsHTML(){return `<div class="safebox" style="margin-top:0"><div style="font-weight:800;font-size:12.5px;margin-bottom:4px">حالة المريضة (بتأثر على تنبيهات الأدوية)</div>
+ <div class="chk-grid"><label class="chk"><input type="checkbox" id="rxpreg" ${rxCtx.preg?'checked':''} onchange="rxFlagChg()"> 🤰 حمل</label><label class="chk"><input type="checkbox" id="rxbf" ${rxCtx.bf?'checked':''} onchange="rxFlagChg()"> 🍼 رضاعة</label></div>
+ ${triBox('rxtri',rxCtx.tri,rxCtx.preg,'rxFlagChg()')}
+ <div class="empty" style="padding:4px 0 0;font-size:11.5px">التغيير هنا للروشتة دي بس. للتسجيل في ملفها: زيارة جديدة أو ✏️ التاريخ.</div>${covHTML()}</div>`;}
+function rxFlagChg(){rxCtx.preg=document.getElementById('rxpreg').checked;rxCtx.bf=document.getElementById('rxbf').checked;rxCtx.tri=document.getElementById('rxpreg').checked?(+document.getElementById('rxtri').value||0):0;
+ triShow('rxtri',rxCtx.preg);rxAck=false;rxSafetyRefresh();}
+function rxAlertsAll(p){const ctx=Object.assign({},rxCtx);return safetyCheck(rxItems.map(m=>drugItem(m.n)).concat(regularItems(p)),ctx);}
+function alertsOnly(list){const ic={int:'🔗',preg:'🤰',lact:'🍼',alg:'⛔'};return list.map(a=>`<div class="sa ${a.sev}" style="margin:4px 0"><div class="sw" dir="ltr" style="font-size:12px">${ic[a.kind]} ${a.who.map(esc).join(' + ')}</div><div class="sr">${esc(a.ar)}</div></div>`).join('');}
+function rxSafetyRefresh(){const l=document.getElementById('rxlist');if(l)l.innerHTML=rxListHTML();const e=document.getElementById('rxsafe');if(e)e.innerHTML=rxItems.length?`<div class="snote">${SAFE_NOTE}</div>`:'';}
+function rxSafetyRefreshOld(){const el=document.getElementById('rxsafe');if(!el)return;const p=findPatient(rxCode);
+ const r=rxAlertsAll(p);
+ // only show alerts that involve at least one drug on this prescription
+ const lab=new Set(rxItems.map(m=>m.n));r.alerts=r.alerts.filter(a=>a.who.some(w=>lab.has(w)));r.unchecked=r.unchecked.filter(x=>lab.has(x));
+ el.innerHTML=rxItems.length?safeHTML(r,rxCtx):'';}
+function pickWarnHTML(d){const p=findPatient(rxCode);const items=[drugItem(d.n)].concat(rxItems.map(m=>drugItem(m.n))).concat(regularItems(p));
+ const r=safetyCheck(items,rxCtx,d.n);return safeHTML(r,rxCtx,{focus:true});}
+function npCtx(){const g=id=>document.getElementById(id);return{preg:!!(g('nppreg')&&g('nppreg').checked),tri:g('nptri')?+g('nptri').value||0:0,bf:!!(g('npbf')&&g('npbf').checked),allergy:g('npallergy')?g('npallergy').value:''};}
+function npSafetyRefresh(){if(document.getElementById('vsafe')&&!document.getElementById('npsafe')){vSafetyRefresh(vCodeCur);return}const el=document.getElementById('npsafe');if(!el)return;const g=id=>(document.getElementById(id)||{value:''}).value;
+ triShow('nptri',(document.getElementById('nppreg')||{}).checked);
+ let items=npvRx.map(m=>drugItem(m.t.split(/ \d/)[0].trim().length?m.t:m.t));
+ items=items.map(it=>textItem(it.label));
+ items=items.concat(npItems.map(n=>drugItem(n))).concat(textItems(g('npmedsfree'))).concat(textItems(g('npvrxfree')));
+ for(const [id] of CHRONIC_DEFS){const e=document.getElementById('nchq-'+id+'-rx');const b=document.getElementById('nchk-'+id);if(e&&b&&b.checked)items=items.concat(textItems(e.value));}
+ const ctx=npCtx();el.innerHTML=items.length||ctx.preg||ctx.bf?safeHTML(safetyCheck(items,ctx),ctx):covHTML()+`<div class="snote">${SAFE_NOTE}</div>`;}
+function vCtx(p){const g=id=>document.getElementById(id);return{preg:!!(g('vpreg')&&g('vpreg').checked),tri:g('vtri')?+g('vtri').value||0:0,bf:!!(g('vbf')&&g('vbf').checked),allergy:allergyOf(p.hx)};}
+function vSafetyRefresh(code){const el=document.getElementById('vsafe');if(!el)return;const p=findPatient(code);
+ triShow('vtri',(document.getElementById('vpreg')||{}).checked);
+ const items=npvRx.map(m=>textItem(m.t)).concat(textItems((document.getElementById('npvrxfree')||{value:''}).value));const lab=new Set(items.map(i=>i.label));
+ const ctx=vCtx(p);const r=safetyCheck(items.concat(regularItems(p)),ctx);
+ r.alerts=r.alerts.filter(a=>a.who.some(w=>lab.has(w)));r.unchecked=r.unchecked.filter(x=>lab.has(x));
+ el.innerHTML=items.length||ctx.preg||ctx.bf?safeHTML(r,ctx):covHTML()+`<div class="snote">${SAFE_NOTE}</div>`;}
+/* ================= PRESCRIPTION BUILDER ================= */
+const _renderRx0=null;
+let pendRx=null;
+function startRx(code){rxItems=(pendRx&&pendRx.code===String(code).toUpperCase())?pendRx.items:[];if(pendRx&&pendRx.code===String(code).toUpperCase())pendRx=null;rxAck=false;rxCtx=null;padX={hx:'',co:'',rbs:'',bp:'',hr:'',so2:'',labs:''};go('rx',code)}
+function renderRx(code){
+ const p=findPatient(code);
+ rxCode=code;if(!rxCtx||rxCtx.code!==code){const c=ctxFor(p);rxCtx={code:code,preg:c.preg,tri:c.tri,bf:c.bf,allergy:c.allergy};}rxCtx.allergy=allergyOf(p.hx);
+ setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">روشتة جديدة</div><div class="meta">${esc(p.name)} — ${p.age} سنة — ${CLINICS[p.clinic].name}</div></div>`);
+ app.innerHTML=`
+ ${rxFlagsHTML()}
+ <label class="fl">اختر دواء من القايمة</label>
+ <div class="dd"><input class="fi" id="dq" placeholder="اكتب أول حروف… مثال: gas أو concor" oninput="drugSearch(this.value)" autocomplete="off">
+  <div class="ddlist" id="dlist" style="display:none"></div></div>
+ <div id="dform"></div>
+ <div id="rxsafe"></div>
+ <div class="sec">أدوية الروشتة (${rxItems.length})</div>
+ <div id="rxlist">${rxListHTML()}</div>
+ <div class="sec">بيانات إضافية على الروشتة (اختياري)</div>
+ <div class="grid2">
+  <div><label class="fl">Hx</label><input class="fi" id="xhx" dir="ltr" value="${esc(padX.hx)}" placeholder="DM, HTN" oninput="padX.hx=this.value"></div>
+  <div><label class="fl">C/O</label><input class="fi" id="xco" dir="ltr" value="${esc(padX.co)}" placeholder="الشكوى" oninput="padX.co=this.value"></div>
+  <div><label class="fl">RBS</label><input class="fi" id="xrbs" dir="ltr" value="${esc(padX.rbs)}" placeholder="mg/dL" oninput="padX.rbs=this.value"></div>
+  <div><label class="fl">BP</label><input class="fi" id="xbp" dir="ltr" value="${esc(padX.bp)}" placeholder="120/80" oninput="padX.bp=this.value"></div>
+  <div><label class="fl">HR</label><input class="fi" id="xhr" dir="ltr" value="${esc(padX.hr)}" placeholder="bpm" oninput="padX.hr=this.value"></div>
+  <div><label class="fl">SO2</label><input class="fi" id="xso2" dir="ltr" value="${esc(padX.so2)}" placeholder="%" oninput="padX.so2=this.value"></div>
+ </div>
+ <label class="fl">التحاليل المطلوبة (كل تحليل في سطر)</label><textarea class="fi" id="xlabs" dir="ltr" placeholder="CBC&#10;HbA1c&#10;Lipid profile" oninput="padX.labs=this.value">${esc(padX.labs)}</textarea>
+ <div style="height:14px"></div>
+ <button class="btn p" style="width:100%" ${rxItems.length?'':'disabled'} onclick="previewPad('${p.code}')">👁 معاينة الروشتة على الباد وطباعتها</button>`;rxSafetyRefresh();}
+function drugSearch(q){
+ const l=document.getElementById('dlist');q=q.trim().toLowerCase();
+ if(!q){l.style.display='none';return}
+ const hits=drugHits(q);
+ l.innerHTML=hits.map(d=>`<div class="it" onclick="pickDrug(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsub(d))}</small></div>`).join('')||'<div class="it">لا يوجد في القايمة</div>';
+ l.style.display='block';}
+function pickDrug(i){
+ const d=DRUGS[i];document.getElementById('dlist').style.display='none';
+ document.getElementById('dq').value='';
+ document.getElementById('dform').innerHTML=`
+ <div class="visit"><div class="vd">${esc(d.n)}</div>
+ <div class="doserow"><input class="fi" id="dd" value="${esc(d.d)}" placeholder="الجرعة"><input class="fi" id="df" value="${esc(d.f)}" placeholder="المعدل"><input class="fi" id="dt" value="${esc(d.t)}" placeholder="المدة"></div>
+ <label class="fl" style="margin-top:8px">كام مرة في اليوم؟</label>
+ ${(()=>{const al=dAllowed(d),sel=FREQS.includes(d.f)?d.f:(al.length===1?al[0]:'');return freqChipsHTML(sel,'pickFreq',undefined,al)+`<input class="fi" id="dfr" value="${esc(sel)}" placeholder="أو اكتب بنفسك (بالعربي)" ${al.length?'type="hidden"':''}>`})()}
+ <label class="fl" style="margin-top:8px">${d.m?'العلاقة بالأكل (ثابتة للدواء ده)':'طريقة الإعطاء / امتى؟ (بالعربي — بتتطبع على الروشتة)'}</label>
+ ${d.m?`<div class="chiprow"><span class="chipbtn on" style="pointer-events:none">${esc(d.m)}</span></div><input class="fi" id="dn" type="hidden" value="${esc(d.m)}">`:`<div class="chiprow" id="dnchips">${['بعد الأكل','قبل الأكل','الصبح','بالليل','قبل النوم','على معدة فاضية','عند اللزوم'].map(c=>`<button class="chipbtn" onclick="noteChip(this,'${c}')">${c}</button>`).join('')}</div>
+ <input class="fi" id="dn" placeholder="مثال: بعد الأكل، الصبح والليل">`}
+ ${dUnv(d)}
+ ${pickWarnHTML(d)}
+ <div style="height:8px"></div><button class="btn s" style="width:100%" onclick="addDrug('${esc(d.n)}')">+ إضافة للروشتة</button></div>`;}
+function pickFreq(f){const i=document.getElementById('dfr');i.value=i.value===f?'':f;document.querySelectorAll('#dform .chiprow:first-of-type .chipbtn').forEach(b=>b.classList.toggle('on',b.textContent===i.value));}
+function noteChip(btn,c){
+ const inp=document.getElementById('dn');
+ let parts=inp.value.split('،').map(s=>s.trim()).filter(Boolean);
+ const i=parts.indexOf(c);
+ if(i>=0){parts.splice(i,1);btn.classList.remove('on')}else{parts.push(c);btn.classList.add('on')}
+ inp.value=parts.join('، ');}
+function addDrug(name){
+ rxItems.push({n:name,d:document.getElementById('dd').value,f:document.getElementById('df').value,t:document.getElementById('dt').value,freq:(document.getElementById('dfr')||{value:''}).value.trim(),note:(document.getElementById('dn')||{value:''}).value.trim()});rxAck=false;rxSafetyRefresh();
+ document.getElementById('dform').innerHTML='';
+ document.getElementById('rxlist').innerHTML=rxListHTML();
+ document.querySelector('.sec').textContent=`أدوية الروشتة (${rxItems.length})`;
+ document.querySelector('.btn.p').disabled=false;toast('اتضاف للروشتة');}
+function rxListHTML(){
+ if(!rxItems.length)return '<div class="empty">لسه مفيش أدوية — اختر من القايمة فوق</div>';
+ const _p=findPatient(rxCode);const _r=rxCtx?rxAlertsAll(_p):{alerts:[],unchecked:[]};
+ return rxItems.map((m,i)=>`<div class="rxitem"><div class="tx"><div class="a">${esc(m.n)}</div><div class="b">${esc(m.d)} · ${esc(m.f)} · ${esc(m.t)}</div>${fnote(m)?`<div class="b" dir="rtl" style="text-align:right;color:#0b6e5d;font-weight:700">${esc(fnote(m))}</div>`:''}${alertsOnly(_r.alerts.filter(a=>a.who.includes(m.n)))}${_r.unchecked.includes(m.n)?'<div class="sun">غير مفحوص (مفيش generic معروف)</div>':''}</div>
+ <button class="rm" onclick="rxItems.splice(${i},1);rxAck=false;document.getElementById('rxlist').innerHTML=rxListHTML();rxSafetyRefresh()">✕</button></div>`).join('');}
+/* ================= PREVIEW + PRINT ON THE PAD ================= */
+function previewPad(code){
+ const p=findPatient(code);rxCode=code;
+ setTop(`<button class="back" onclick="renderRx('${p.code}')">→</button><div class="ptitle"><div class="nm">معاينة الروشتة</div><div class="meta">${esc(p.name)} — ${CLINICS[p.clinic].name}</div></div>`);
+ padPrint.innerHTML=padFieldsHTML(p,rxItems,padX,'pt');
+ app.innerHTML=`
+ <div class="pad-outer"><div class="pad-canvas"><img class="padbg" src="${PADBG}" alt="">${padFieldsHTML(p,rxItems,padX,'pct')}</div></div>
+ <div style="height:10px"></div>
+ <button class="btn p" style="width:100%" onclick="doPrint()">🖨 طباعة على الباد / حفظ PDF</button>
+ <div style="height:8px"></div>
+ <button class="btn s" style="width:100%" onclick="renderRx('${p.code}')">← رجوع للتعديل</button>
+ <div style="height:8px"></div>
+ <div class="empty" style="padding:6px 0">المعاينة بخلفية الباد للتأكد من الأماكن فقط — عند الطباعة يتطبع النص بس من غير خلفية.<br>الطباعة متظبطة على مقاس الباد 17.5×25 سم — اختار حجم ورق 175×250 مم (أو أقرب مقاس) من إعدادات الطابعة وحط الباد فيها.</div>`;
+ window.scrollTo(0,0);}
+function doPrint(){document.body.classList.add('printing');window.print();setTimeout(()=>document.body.classList.remove('printing'),500);}
+/* ================= CLINICAL REPORT ================= */
+function buildReport(p){
+ const vs=p.visits,first=vs[0]||{};
+ const sec=[];const addS=(t,b)=>{if(b&&String(b).trim())sec.push(['',t,String(b).trim()])};
+ const hist=[];
+ if(p.chronic&&p.chronic.length)for(const c of p.chronic)hist.push(`- ${c.name} (since ${c.since})\n  Treatment: \u2066${c.treatment}\u2069\n  \u2066${c.control}\u2069`);
+ if(p.hx)hist.push('Other history: '+p.hx);
+ addS('MEDICAL HISTORY',hist.join('\n'));
+ if(p.meds)addS('LATEST MEDICINE PATIENT ON','\u2066'+p.meds+'\u2069');
+ const rxTxt=v=>Array.isArray(v.rx)?v.rx.join(' + '):(v.rx||'');
+ const visitSec=(v,title)=>{
+  const lines=[];const add=(l,val)=>{if(val&&String(val).trim()&&String(val).trim()!=='—')lines.push(`${l}: \u2066${String(val).trim()}\u2069`)};
+  add('Complaint',v.cc);add('Vital signs',v.vit);add('Examination',v.exam);
+  add('Lab results',v.labs);add('Imaging/Ultrasound',v.img);
+  add('Investigations requested',v.inv);add('Diagnosis',v.dx);
+  add('Plan',[rxTxt(v),v.notes].filter(x=>x&&String(x).trim()).join(' — '));
+  if(lines.length)addS(title,lines.join('\n'));};
+ visitSec(first,'FIRST VISIT — '+(fmtD(first.d)||''));
+ vs.slice(1).forEach((v,i)=>visitSec(v,`FOLLOW-UP ${i+1} — ${fmtD(v.d)}`));
+ return sec;}
+function reportText(p){
+ const first=p.visits[0]||{};
+ let t=`PATIENT CLINICAL REPORT\n\nPATIENT: ${p.name}\nCODE: ${p.code}    AGE: ${p.age}\nFIRST VISIT: ${fmtD(first.d)||'—'}\n`;
+ for(const [n,ti,b] of buildReport(p))t+=`\n❖ ${[n,ti].filter(Boolean).join(' | ')} ❖\n${b}\n`;
+ return t;}
+function reportHTML(p,brk,showClinic){
+ const first=p.visits[0]||{};
+ let h=`<div class="rep-doc"${brk?' style="page-break-after:always"':''}><div class="rep-title">PATIENT CLINICAL REPORT</div>
+ <div class="rep-head">${showClinic?`<div><b>CLINIC:</b> ${esc(CLINICS[p.clinic].name)}</div>`:''}<div><b>PATIENT:</b> ${esc(p.name)}</div><div><b>CODE:</b> ${esc(p.code)} &nbsp;&nbsp; <b>AGE:</b> ${p.age}</div><div><b>FIRST VISIT:</b> ${fmtD(first.d)||'—'}</div></div>`;
+ for(const [n,ti,b] of buildReport(p))h+=`<div class="rep-sec"><div class="rep-h">❖ ${[n,ti].filter(Boolean).join(' | ')} ❖</div><div class="rep-b">${esc(b)}</div></div>`;
+ return h+'</div>';}
+function renderReport(code){
+ const p=findPatient(code);if(!p)return renderHome();
+ setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">التقرير الإكلينيكي</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}</div></div>`);
+ reportPrint.innerHTML=reportHTML(p);
+ app.innerHTML=`<div class="rep-outer">${reportHTML(p)}</div>
+ <div style="height:10px"></div>
+ <button class="btn p" style="width:100%" onclick="doReportPrint()">🖨 طباعة التقرير / حفظ PDF</button>
+ <div style="height:8px"></div>
+ <button class="btn s" style="width:100%" onclick="copyReport('${p.code}')">📋 نسخ نص التقرير</button>
+ <div style="height:8px"></div>
+ <div class="empty" style="padding:6px 0">التقرير بيتجمع تلقائياً من التاريخ المرضي وكل الزيارات بنفس ترتيب أقسام التقارير المعتاد.</div>`;
+ window.scrollTo(0,0);}
+function doReportPrint(){document.body.classList.add('printing-report');window.print();setTimeout(()=>document.body.classList.remove('printing-report'),500);}
+function copyReport(code){const t=reportText(findPatient(code));const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast('تم نسخ التقرير')}catch(e){toast('تعذر النسخ')}ta.remove();}
+function backupHTML(){
+ const abu=allPatients().filter(p=>p.clinic==='abu'),san=allPatients().filter(p=>p.clinic==='san');
+ const grp=list=>list.map(p=>reportHTML(p,true,true)).join('');
+ const cover=`<div class="rep-doc" style="page-break-after:always"><div class="rep-title" style="margin-top:200pt">نسخة احتياطية كاملة — ملفات المرضى</div>
+ <div class="rep-head" style="direction:rtl;text-align:right"><div>عيادة أبوكبير: ${abu.length} مريض</div><div>عيادة سنتريس: ${san.length} مريض</div><div>تاريخ النسخة: ${fmtD(new Date().toISOString().slice(0,10))}</div><div>كل مريض في صفحة مستقلة، وكل عيادة في قسم لوحدها.</div></div></div>`;
+ const h1=`<div class="rep-doc" style="page-break-after:always"><div class="rep-title" style="margin-top:260pt">عيادة أبوكبير</div></div>`;
+ const h2=`<div class="rep-doc" style="page-break-after:always"><div class="rep-title" style="margin-top:260pt">عيادة سنتريس</div></div>`;
+ let out=cover+h1+grp(abu)+h2+grp(san);
+ out=out.replace(/ style="page-break-after:always"(?![\s\S]*style="page-break-after:always")/,'');
+ return out;}
+function doBackupPrint(){
+ reportPrint.innerHTML=backupHTML();
+ document.body.classList.add('printing-report');window.print();setTimeout(()=>document.body.classList.remove('printing-report'),500);}
+function doExportJSON(){
+ const data={exported_at:new Date().toISOString(),clinics:{abu:CLINICS.abu.name,san:CLINICS.san.name},patients:allPatients()};
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='clinic-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();toast('تم تنزيل ملف النسخة');}
+async function doDriveBackup(){
+ toast('⏳ بيتعمل نسخة على Drive…');
+ try{const msg=await server('apiBackupNow');toast(msg);}catch(e){errToast(e);}}
+/* ================= ROUTER (hash for deep links / testing) ================= */
+const DEMO_ITEMS=[{n:'Mellitofix Met 12.5/1000 tab',d:'1 tab',f:'twice daily with meals',t:'1 month',note:'بعد الأكل، الصبح وبالليل'},{n:'GLimet Forte 4/1000 tab',d:'1 tab',f:'once daily with breakfast',t:'1 month',note:'مع الإفطار'},{n:'Erastapex Co 20/5 mg tab',d:'1 tab',f:'once daily',t:'1 month',note:'الصبح على معدة فاضية'}];
+function demoPad(){rxItems=DEMO_ITEMS.slice();padX={hx:'DM, HTN',co:'Follow up',rbs:'148',bp:'150/95',hr:'82',so2:'98',labs:'HbA1c\nFasting lipid profile\nCMP'};}
+function init(){
+ const h=location.hash;
+ const mP=h.match(/p=(S?\d+)/i),mRx=h.match(/rx=(S?\d+)/i),mPr=h.match(/print=(S?\d+)/i),mPdf=h.match(/pdf=(S?\d+)/i),mRep=h.match(/report=(S?\d+)/i),mRepPdf=h.match(/reportpdf=(S?\d+)/i),mBk=h.match(/backup/i);
+ if(mBk){reportPrint.innerHTML=backupHTML();document.body.classList.add('printing-report');return}
+ if(mRepPdf){const p=findPatient(mRepPdf[1]);reportPrint.innerHTML=reportHTML(p);document.body.classList.add('printing-report');return}
+ if(mRep){go('report',mRep[1].toUpperCase());return}
+ if(mPdf){const p=findPatient(mPdf[1]);demoPad();padPrint.innerHTML=padFieldsHTML(p,rxItems,padX,'pt');document.body.classList.add('printing');return}
+ if(mPr){const p=findPatient(mPr[1]);demoPad();previewPad(p.code);return}
+ if(mRx){const p=findPatient(mRx[1]);rxItems=[{n:'Mellitofix Met 12.5/1000 tab',d:'1 tab',f:'twice daily with meals',t:'1 month',note:'بعد الأكل، الصبح وبالليل'},{n:'Erastapex Co 20/5 mg tab',d:'1 tab',f:'once daily',t:'1 month',note:'الصبح على معدة فاضية'}];go('rx',p.code);return}
+ const mV=h.match(/visit=(S?\d+)/i);
+ if(mV){go('visit',mV[1].toUpperCase());return}
+ if(/safetytest/i.test(h)){startRx('901');renderRx('901');rxCtx.preg=true;rxCtx.tri=2;rxCtx.bf=false;rxItems=[{n:'Marevan 5 mg tab',d:'',f:'',t:'',freq:'مرة يوميًا',note:'بعد الأكل'},{n:'Zocor 20 mg tab',d:'',f:'',t:'',freq:'مرتين يوميًا',note:''},{n:'Klacid 500 mg tab',d:'',f:'',t:'',freq:'كل ١٢ ساعة',note:'بعد الأكل'},{n:'Brufen 600 mg tab',d:'',f:'',t:'',freq:'٣ مرات يوميًا',note:''},{n:'Renitec 20 mg tab',d:'',f:'',t:'',freq:'',note:''}];renderRx('901');return}
+ if(/ectest/i.test(h)){const q=DB.patients.find(x=>String(x.code)==='901');q.code='X1';q.clinic='san';go('patient','X1');if(/step2/i.test(h)){go('editcode','X1');const i=document.getElementById('ncode');i.value='s 1250';ecCheck('X1');if(/step3/i.test(h)){ecSave('X1');ecSave('X1');}}return;}
+ if(/vrxpick/i.test(h)){try{go('visit','901');npvPick(DRUGS.findIndex(d=>d.n==='Glucophage 500 Mg tab'));npvPick(DRUGS.findIndex(d=>d.n==='Klacid 500 mg tab'));}catch(e){document.body.innerHTML='ERR '+e.message+' '+(e.stack||'').slice(0,400)}return}
+ if(/vrxtest/i.test(h)){go('visit','901');const i=document.getElementById('npvrxq');i.value='glucoph';npvDrugSearch('glucoph');if(/pick/i.test(h)){npvPick(DRUGS.findIndex(d=>d.n==='Glucophage 500 Mg tab'));npvPick(DRUGS.findIndex(d=>d.n==='Klacid 500 mg tab'));document.getElementById('npvrxlist').scrollIntoView({block:'start'})}return}
+ if(/drugprops/i.test(h)){startRx('901');renderRx('901');pickDrug(DRUGS.findIndex(d=>d.n==='Glucophage 500 Mg tab'));return}
+ if(/safepick/i.test(h)){startRx('901');renderRx('901');rxCtx.preg=true;rxCtx.tri=0;rxItems=[{n:'Marevan 5 mg tab',d:'',f:'',t:'',freq:'',note:''}];renderRx('901');pickDrug(DRUGS.findIndex(d=>d.n==='Klacid 500 mg tab'));return}
+ if(/padfreq/i.test(h)){startRx('901');renderRx('901');rxCtx.preg=false;rxAck=true;rxItems=[{n:'Mellitofix Met 12.5/1000 tab',d:'',f:'',t:'',freq:'مرتين يوميًا',note:'بعد الأكل'},{n:'Concor 5 Mg tab',d:'',f:'',t:'',freq:'مرة يوميًا',note:'الصبح'}];previewPad('901');return}
+ if(/npsafetest/i.test(h)){go('addpatient');document.getElementById('nppreg').checked=true;document.getElementById('nptri').value='1';document.getElementById('npallergy').value='حساسية بنسلين';npvRx=[{t:'Augmentin 1 Gm tab',note:'',freq:'مرتين يوميًا'},{t:'Renitec 20 mg tab',note:'',freq:''}];npvRxHTML();npSafetyRefresh();document.getElementById('npallergy').scrollIntoView();return}
+ if(/drugtest/i.test(h)){go('addpatient');const i=document.getElementById('npvrxq');i.value='mellitofix';npvDrugSearch('mellitofix');i.scrollIntoView({block:'center'});return}
+ if(/dupdemo/i.test(h)){go('addpatient');document.getElementById('npclinic').value='abu';document.getElementById('npcode').value='901';document.getElementById('npname').value='احمد عبدالعزيز محمود';npDupCheck();return}
+ if(/addpatientdemo/i.test(h)){go('addpatient');
+  const tick=(id,since,rx,ctrl)=>{const b=document.getElementById('nchk-'+id);b.checked=true;npChkToggle(id);
+   document.getElementById('nchq-'+id+'-since').value=since;
+   document.getElementById('nchq-'+id+'-rx').value=rx;
+   document.getElementById('nchq-'+id+'-ctrl').value=ctrl;};
+  tick('dm','2021','Mellitofix Met 12.5/1000 tab 1 tab twice daily with meals + GLimet Forte 4/1000 tab 1 tab once daily with breakfast','نعم، متسيطر عليه');
+  tick('htn','2023','Erastapex Co 20/5 mg tab 1 tab once daily','لأ، مش متسيطر');
+  document.getElementById('npnotes').value='دوخة عارضة مع مجهود من شهر';
+  document.getElementById('npvcc').value='عطش شديد وتبول متكرر من أسبوعين';
+  document.getElementById('npv-bp').value='150/95';document.getElementById('npv-hr').value='82';document.getElementById('npv-rbs').value='214';
+  document.getElementById('npvexam').value='Chest: clear. Abdomen: lax. Fundus: no obvious changes';
+  document.getElementById('npvlabs').value='HbA1c 8.9% (1/2026)';document.getElementById('npvimg').value='Abdominal US: fatty liver grade I';
+  document.getElementById('npvpl').value='1. Uncontrolled T2DM  2. HTN uncontrolled  3. Fatty liver';
+  document.getElementById('npvdx').value='T2DM uncontrolled + HTN stage 2';
+  document.getElementById('npvinv').value='CBC - lipid profile - urine albumin/creatinine';
+  invRefresh('npvinv');
+  invTick('npvinv','HbA1c',true);invTick('npvinv','Fundus examination',true);invTick('npvinv','Urine albumin/creatinine',true);
+  invShow('npvinv','dm');
+  document.getElementById('npvplan').value='زيادة جرعة علاج السكر، ضبط الضغط، دايت، متابعة بعد أسبوعين بالتحاليل';
+  npvRx=[{t:'GLimet Forte 4/1000 tab 1 tab twice daily with meals',note:'بعد الأكل'},{t:'Erastapex Co 20/5 mg tab 1 tab twice daily',note:'الصبح وبالليل'}];npvRxHTML();return}
+ if(/addpatient/i.test(h)){go('addpatient');return}
+ if(/editvisit/i.test(h)){go('editvisit','901|2');return}
+ const mE=h.match(/edithx=(S?\d+)/i);
+ if(mE){go('edithx',mE[1].toUpperCase());return}
+ if(mP){go('patient',mP[1].toUpperCase());return}
+ renderHome();}
+boot();
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
