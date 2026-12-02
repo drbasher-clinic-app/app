@@ -256,6 +256,34 @@ window.addEventListener('online',()=>{renderSync();syncQueue()});
 window.addEventListener('offline',renderSync);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncQueue()});
 setInterval(()=>{if(QUEUE.length)syncQueue()},30000);
+
+/* ---- auto refresh of the patient list (home screen only, never touches forms or unsent visits) ---- */
+let lastRefAt=0,refreshing=false;
+function updateRef(){const el=document.getElementById('lastref');if(!el)return;
+ const t=lastRefAt?new Date(lastRefAt).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}):'';
+ el.textContent=refreshing?'⏳ بيتحدث…':(fromCache?'⚠ من النسخة المحفوظة — اضغط للتحديث':(t?'آخر تحديث '+t+' · اضغط للتحديث':''))}
+async function refreshData(manual){
+ if(refreshing||syncing||!navigator.onLine||!getTok()||!API_URL)return;
+ if(!manual&&(document.hidden||view.name!=='home'))return;
+ refreshing=true;updateRef();
+ try{
+  const nd=await api('apiInit',[],15000);
+  if(!nd||!nd.patients)throw new Error('bad');
+  if(view.name!=='home'&&!manual){return}
+  DB=nd;DRUGS=DB.drugs;applyPendingAll();
+  try{await KV.set('db',DB);await KV.set('db_at',new Date().toISOString())}catch(e){}
+  fromCache=false;lastRefAt=Date.now();
+  if(view.name==='home'){const qi=document.getElementById('q');const q=qi?qi.value.trim().toLowerCase():'';
+   const list=allPatients().filter(p=>clinicFilter==='all'||p.clinic===clinicFilter).filter(p=>!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q));
+   const r=document.getElementById('results');if(r)r.innerHTML=listCards(list,q)}
+  renderSync();
+ }catch(e){if(manual)toast('مفيش اتصال بالسيرفر دلوقتي')}
+ finally{refreshing=false;updateRef()}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(()=>refreshData(false),800)});
+window.addEventListener('online',()=>setTimeout(()=>refreshData(false),1500));
+window.addEventListener('focus',()=>setTimeout(()=>refreshData(false),800));
+setInterval(()=>refreshData(false),75000);
 /* ---- status bar + pending list ---- */
 function renderSync(){
  let el=document.getElementById('syncbar');
@@ -314,7 +342,7 @@ async function boot(){
    if(!API_URL||!getTok())throw apiErr('setup',API_URL?'AUTH':'NOCFG');
    DB=await api('apiInit',[],15000);
    try{await KV.set('db',DB);await KV.set('db_at',new Date().toISOString())}catch(e){}
-   fromCache=false;
+   fromCache=false;lastRefAt=Date.now();
   }catch(e){
    if(e.message==='setup'||e.code==='NOCFG'||e.code==='AUTH'){showSetup(e);renderSync();return}
    if(cached){DB=cached;fromCache=true;const t=await KV.get('db_at');cacheAt=t?new Date(t).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}):''}
@@ -366,7 +394,7 @@ function padFieldsHTML(p,items,x,mode){
 function render(){fab.style.display='none';fab.innerHTML='';padPrint.innerHTML='';reportPrint.innerHTML='';
  if(view.name==='home')renderHome();
  else if(view.name==='patient')renderPatient(view.code);
- else if(view.name==='addpatient')renderAddPatient();
+ else if(view.name==='addpatient')renderAddPatient(view.code);
  else if(view.name==='visit')renderVisitForm(view.code);
  else if(view.name==='rx')renderRx(view.code);
  else if(view.name==='report')renderReport(view.code);
@@ -394,19 +422,22 @@ function renderHome(){
   ${isGAS?`<button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doDriveBackup()">☁️ نسخة احتياطية على Drive دلوقتي (غير النسخة الأسبوعية التلقائية)</button>`:''}
   <button class="btn s" style="width:100%;margin-top:6px" onclick="toggleMenu(false)">إغلاق</button>
  </div></div>
+ <div id="lastref" onclick="refreshData(true)" style="text-align:center;font-size:11px;color:#6b7c85;margin:2px 0 6px;cursor:pointer"></div>
  <div id="results">${listCards(list)}</div>`;
+ updateRef();
 }
 function toggleMenu(o){document.getElementById("sidemenu").classList.toggle("open",!!o)}
 
 /* ---- registration date (Cairo time) ---- */
 const CAIRO_FMT=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-function cairoStamp(s){s=String(s||'').trim();if(!s)return '';
+function cairoStamp(s){s=(s==null||typeof s==='object')?'':String(s).trim();if(!s)return '';
  if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s+'T00:00:00';
  if(/(Z|[+-]\d{2}:?\d{2})$/.test(s)){const d=new Date(s);if(isNaN(d))return '';const o={};CAIRO_FMT.formatToParts(d).forEach(x=>o[x.type]=x.value);return o.year+'-'+o.month+'-'+o.day+'T'+o.hour+':'+o.minute+':'+o.second}
- return s.slice(0,19)}
+ if(!/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?/.test(s))return '';
+ return (s.slice(0,10)+'T'+s.slice(11,19)+':00').slice(0,19)}
 function cairoNow(){return cairoStamp(new Date().toISOString())}
 function isNewToday(p){const c=cairoStamp(p.created);return !!c&&c.slice(0,10)===cairoNow().slice(0,10)}
-function regText(p){const c=cairoStamp(p.created);if(!c)return '';const d=c.slice(0,10).split('-');let t=d[2]+'/'+d[1]+'/'+d[0];
+function regText(p){const c=cairoStamp(p.created);if(!c||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(c))return '';const d=c.slice(0,10).split('-');let t=d[2]+'/'+d[1]+'/'+d[0];
  if(c.slice(11,16)!=='00:00'||c.length>10){const h=+c.slice(11,13),m=c.slice(14,16);if(c.slice(11,19)!=='00:00:00')t+=' '+(h%12||12)+':'+m+(h<12?' ص':' م')}
  return t}
 function regLine(p){const t=regText(p);return t?' · سُجّل '+t:''}
@@ -449,7 +480,8 @@ function go(name,code){
 window.addEventListener('popstate',e=>{const st=e.state;view=(st&&st.v)||{name:'home'};HSTACK=HSTACK.slice(0,((st&&st.d)||0)+1);HSTACK[(st&&st.d)||0]=view;render();window.scrollTo(0,0)});
 try{history.replaceState({v:{name:'home'},d:0},'')}catch(e){}
 /* ================= ADD PATIENT ================= */
-function renderAddPatient(){
+let NPC=null;
+function renderAddPatient(code){
  setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm">مريض جديد</div><div class="meta">الكود بيتحدد تلقائياً حسب العيادة</div></div>`);
  app.innerHTML=`
  <label class="fl">العيادة</label>
@@ -511,7 +543,8 @@ function renderAddPatient(){
   <input class="fi" id="nchq-${id}-rx" dir="ltr" oninput="npSafetyRefresh()" placeholder="العلاج (بيتملي من القايمة أو اكتبه بنفسك)">
   <select class="fi" id="nchq-${id}-ctrl"><option value="">متسيطر عليه؟</option><option>نعم، متسيطر عليه</option><option>لأ، مش متسيطر</option><option>جزئياً</option></select>
  </div>`).join('');
- npItems=[];npMedsHTML();npvRx=[];npvRxHTML();invInit('npvinv');}
+ npItems=[];npMedsHTML();npvRx=[];npvRxHTML();invInit('npvinv');
+ NPC=null;const ep=code?findPatient(code):null;if(ep)npCompleteSetup(ep);}
 let npvRx=[];
 function npvDrugSearch(q){
  const l=document.getElementById('npvrxl');q=q.trim().toLowerCase();
@@ -568,7 +601,17 @@ function nName(x){return String(x||'').toLowerCase().replace(/[\u064B-\u0652\u06
 function lev1(a,b){if(a===b)return true;if(Math.abs(a.length-b.length)>1)return false;let i=0;while(i<a.length&&a[i]===b[i])i++;if(a.length===b.length)return a.slice(i+1)===b.slice(i+1);if(a.length>b.length)[a,b]=[b,a];return a.slice(i)===b.slice(i+1)}
 function nSimilar(a,b){if(!a||!b)return false;if(a===b)return true;if(a.length>=6&&b.length>=6&&lev1(a,b))return true;const ta=a.split(' '),tb=b.split(' ');const [sh,lo]=ta.length<=tb.length?[ta,tb]:[tb,ta];if(sh.length>=2&&sh.every(w=>lo.some(x=>x===w||(w.length>=4&&lev1(w,x)))))return true;if(ta.length===tb.length&&ta.length>=2&&ta.every((w,i)=>w===tb[i]||(w.length>=4&&lev1(w,tb[i]))))return true;return false}
 function nCode(c){return String(c||'').trim().toUpperCase().replace(/^S(?=\d)/,'')}
+function npCompleteSetup(p){
+ NPC=p.code;
+ setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">استكمال ملف المريض</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}</div></div>`);
+ const set=(id,v)=>{const e=document.getElementById(id);if(e){e.value=v==null?'':v;e.disabled=true}};
+ set('npclinic',p.clinic);set('npcode',p.code);set('npname',p.name);set('npage',p.age);set('npaddr',p.addr);
+ const b=document.getElementById('npbtn');if(b)b.textContent='حفظ الملف والزيارة الأولى';
+ const d=document.getElementById('npdup');if(d)d.innerHTML='';
+ const f=document.getElementById('npcode');if(f&&f.previousElementSibling)f.previousElementSibling.textContent='الكود';
+}
 function npDupInfo(){
+ if(NPC)return {codeHit:null,nameHits:[],otherHits:[]};
  const clinic=document.getElementById('npclinic').value,code=document.getElementById('npcode').value.trim(),name=nName(document.getElementById('npname').value);
  const same=DB.patients.filter(p=>p.clinic===clinic),other=DB.patients.filter(p=>p.clinic!==clinic);
  const codeHit=code?same.find(p=>nCode(p.code)===nCode(code)):null;
@@ -614,7 +657,15 @@ async function saveNewPatient(){
  const v={d:todayStr(),cc:g('npvcc')||'—',vit:vitParts.join(', '),exam:g('npvexam'),labs:g('npvlabs'),img:g('npvimg'),
   inv:g('npvinv'),dx:g('npvdx')||'—',rx:rxArr.length?rxArr:['—'],notes:noteLines.join('\n')};
  const hasVisit=g('npvcc')||v.vit||v.exam||v.labs||v.img||v.inv||g('npvdx')||rxArr.length||noteLines.length;
+ if(NPC&&chronic.length&&!hasVisit){toast('لو اخترت أمراض مزمنة املا الزيارة الأولى كمان (على الأقل الشكوى) عشان تتحفظ');return}
  document.getElementById('npbtn').disabled=true;
+ if(NPC){try{
+  const code=NPC;let np=findPatient(code);
+  const upd={};if(p.hx)upd.hx=p.hx;if(p.meds)upd.meds=p.meds;
+  if(Object.keys(upd).length)np=await server('apiUpdatePatient',clinic,code,upd);
+  if(hasVisit)np=await server('apiAddVisit',clinic,code,{v:v,chronic:chronic});
+  replacePatient(np);NPC=null;toast(hasVisit?'اتحفظ الملف والزيارة الأولى':'اتحفظ الملف');go('patient',code);
+ }catch(e){errToast(e);document.getElementById('npbtn').disabled=false}return}
  try{
   if(isGAS){let np=await server('apiAddPatient',clinic,p);
    if(hasVisit)np=await server('apiAddVisit',clinic,np.code,{v:v,chronic:[]});
@@ -640,12 +691,15 @@ function renderPatient(code){
   (plans.length>1?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">الخطط السابقة (${plans.length-1})</summary>${plans.slice(1).map(x=>`<div class="row" id="plan-${x.k}" style="margin-top:6px"><b>${fD(x.d)}:</b>${pen(x.k)}<br>${esc(x.t)}</div>`).join('')}</details>`:'');}
  else if(allV.length){planBody=`<div class="row" id="plan-${allV[0].k}" style="color:#888">لا توجد خطة مسجلة بعد ${pen(allV[0].k)}</div>`;}
  else planBody=`<div class="row" style="color:#888">لا توجد زيارات بعد</div>`;
+ const firstCard=(!p.visits.length)?`<div class="visit" style="border:2px solid #c9a227;background:#fffaf0"><div class="row"><b>ملف جديد — لسه مفيش زيارة ولا تاريخ مرضي</b></div><div class="row" style="color:#666;font-size:13px">املا التاريخ المرضي والأمراض المزمنة والأدوية والزيارة الأولى مرة واحدة.</div><button class="btn p" style="width:100%;margin-top:6px" onclick="go('addpatient','${p.code}')">ابدأ الزيارة الأولى واستكمل الملف</button></div>`:'';
+ const chronicEmpty=(!p.visits.length&&!(p.chronic&&p.chronic.length))?`<div class="sec">الأمراض المزمنة</div><div class="visit"><div class="row" style="color:#888">لا يوجد مسجل</div></div>`:'';
+ const hxEmpty=(!p.visits.length&&!p.hx)?`<div class="sec">التاريخ المرضي</div><div class="visit"><div class="row" style="color:#888">لا يوجد مسجل</div></div>`:'';
  const planBlock=`<div class="sec">Plan — الخطة</div><div class="visit">${planBody}</div>`;
  const medsBlock=`<div class="sec">العلاج المنتظم</div><div class="visit"><div class="row" id="medsrow">${p.meds?`<b>العلاج الحالي:</b>`:`<span style="color:#888">لا يوجد علاج منتظم مسجل</span>`}<button class="btn s" style="padding:2px 10px;font-size:12px;margin-inline-start:8px" onclick="medsEdit('${p.code}')">✏️ تعديل</button>${p.meds?`<br><span dir="ltr">${esc(p.meds)}</span>`:''}</div></div>`;
  const hxBlock=(p.hx)?`<div class="sec">التاريخ المرضي</div><div class="visit">
   ${p.hx?`<div class="row"><b>طبي / جراحي:</b> ${esc(p.hx)}</div>`:''}
  </div>`:'';
- app.innerHTML=chronicBlock+planBlock+medsBlock+hxBlock+`<div class="sec">سجل الزيارات (${visits.length})</div>`+
+ app.innerHTML=firstCard+chronicBlock+chronicEmpty+planBlock+medsBlock+hxBlock+hxEmpty+`<div class="sec">سجل الزيارات (${visits.length})</div>`+
  (visits.map((v,i)=>`<div class="visit">
    <div class="vd">زيارة ${visits.length-i} — ${fD(v.d)} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:`<button class="btn s" style="padding:2px 10px;font-size:12px;margin-inline-start:8px" onclick="go('editvisit','${p.code}|${p.visits.indexOf(v)}')">✏️ تعديل الزيارة</button>`}</div>
    ${v.cc?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
