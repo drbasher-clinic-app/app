@@ -1,0 +1,9 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clinic test</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0f7d78"><link rel="icon" href="icon-192.png"></head>
+<body style="font-family:sans-serif;padding:20px"><h2>تجربة التطبيق (بدون بيانات)</h2><p id="s">...</p><p id="n"></p><button onclick="t()">اختبار تخزين على الجهاز</button><p id="ls"></p>
+<script>
+const s=document.getElementById('s');
+s.textContent='service worker: '+('serviceWorker' in navigator?'متاح':'غير متاح')+' | online: '+navigator.onLine;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(r=>{s.textContent+=' | مسجل'}).catch(e=>{s.textContent+=' | فشل '+e.message});
+addEventListener('online',()=>n.textContent='رجع النت');addEventListener('offline',()=>n.textContent='النت قطع');
+function t(){try{const k=(+localStorage.getItem('c')||0)+1;localStorage.setItem('c',k);ls.textContent='محفوظ على الجهاز: '+k}catch(e){ls.textContent='فشل '+e.message}}
+</script></body></html>
