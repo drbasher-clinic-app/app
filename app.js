@@ -278,6 +278,18 @@ function showPending(){
  document.getElementById('pr-retry').onclick=()=>{QUEUE.forEach(q=>{if(q.status==='error'){q.status='pending';q.err=''}});queueSave().then(syncQueue);toast('بيحاول يرفع…');ov.remove()};
  document.getElementById('pr-exp').onclick=async()=>{const txt=JSON.stringify(QUEUE,null,1);try{await navigator.clipboard.writeText(txt);toast('اتنسخ — الصقه في رسالة لنفسك')}catch(e){const ta=document.createElement('textarea');ta.value=txt;ta.style.cssText='width:100%;height:160px';ov.querySelector('.box').appendChild(ta);ta.select()}};
 }
+
+async function wipeDevice(){
+ const n=(typeof QUEUE!=='undefined'&&QUEUE.length)||0;
+ let m='هيتمسح الكود السري وكل بيانات المرضى من الموبايل ده. البيانات الأصلية على Google Sheets مش هتتأثر. تكمّل؟';
+ if(n)m='⚠ فيه '+n+' زيارة لسه مش مرفوعة على السيرفر وهتضيع لو مسحت. الأفضل تفتح النت وتستنى المزامنة الأول.\n\n'+m;
+ if(!confirm(m))return;
+ try{localStorage.removeItem(TOK_KEY);localStorage.removeItem(Q_KEY);localStorage.removeItem(Q_BAK)}catch(e){}
+ try{const k=[];for(let i=0;i<localStorage.length;i++){const x=localStorage.key(i);if(/^clinic/i.test(x))k.push(x)}k.forEach(x=>localStorage.removeItem(x))}catch(e){}
+ try{if(KV._db){(await KV._db).close()}}catch(e){}
+ try{await new Promise(r=>{const q=indexedDB.deleteDatabase('clinic-kv');q.onsuccess=q.onerror=q.onblocked=()=>r()})}catch(e){}
+ location.reload();
+}
 /* ---- setup screen (token typed once on the phone) ---- */
 function showSetup(e){
  setTop('<div class="tt">الإعداد</div>');
@@ -378,13 +390,36 @@ function renderHome(){
   <div style="font-weight:700;margin-bottom:12px">نسخ احتياطية</div>
   <button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doBackupPrint()">📦 نسخة PDF لكل المرضى</button>
   <button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doExportJSON()">⬇ نسخة JSON</button>
+  <button class="btn s" style="width:100%;margin-bottom:8px;color:#b00020" onclick="toggleMenu(false);wipeDevice()">🔒 خروج ومسح بيانات الجهاز</button>
   ${isGAS?`<button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doDriveBackup()">☁️ نسخة احتياطية على Drive دلوقتي (غير النسخة الأسبوعية التلقائية)</button>`:''}
   <button class="btn s" style="width:100%;margin-top:6px" onclick="toggleMenu(false)">إغلاق</button>
  </div></div>
  <div id="results">${listCards(list)}</div>`;
 }
 function toggleMenu(o){document.getElementById("sidemenu").classList.toggle("open",!!o)}
-function listCards(list){
+
+/* ---- registration date (Cairo time) ---- */
+const CAIRO_FMT=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+function cairoStamp(s){s=String(s||'').trim();if(!s)return '';
+ if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s+'T00:00:00';
+ if(/(Z|[+-]\d{2}:?\d{2})$/.test(s)){const d=new Date(s);if(isNaN(d))return '';const o={};CAIRO_FMT.formatToParts(d).forEach(x=>o[x.type]=x.value);return o.year+'-'+o.month+'-'+o.day+'T'+o.hour+':'+o.minute+':'+o.second}
+ return s.slice(0,19)}
+function cairoNow(){return cairoStamp(new Date().toISOString())}
+function isNewToday(p){const c=cairoStamp(p.created);return !!c&&c.slice(0,10)===cairoNow().slice(0,10)}
+function regText(p){const c=cairoStamp(p.created);if(!c)return '';const d=c.slice(0,10).split('-');let t=d[2]+'/'+d[1]+'/'+d[0];
+ if(c.slice(11,16)!=='00:00'||c.length>10){const h=+c.slice(11,13),m=c.slice(14,16);if(c.slice(11,19)!=='00:00:00')t+=' '+(h%12||12)+':'+m+(h<12?' ص':' م')}
+ return t}
+function regLine(p){const t=regText(p);return t?' · سُجّل '+t:''}
+function newestFirst(list){return list.map((p,i)=>[p,i]).sort((a,b)=>{const x=cairoStamp(a[0].created),y=cairoStamp(b[0].created);return x<y?1:x>y?-1:a[1]-b[1]}).map(z=>z[0])}
+function listCards(list,q){
+ list=newestFirst(list);
+ if(!list.length)return `<div class="empty">لا يوجد مريض بهذا البحث</div>`;
+ const card=p=>`<div class="pcard" onclick="go('patient','${p.code}')">
+  <div class="nm">${esc(p.name)}<span class="codechip">${esc(p.code)}</span>${isNewToday(p)?'<span class="codechip" style="background:#c9a227;color:#fff;margin-inline-start:6px">جديد</span>':''}</div>
+  <div class="meta">${p.age} سنة · ${CLINICS[p.clinic].name} · ${p.visits.length} زيارة${regLine(p)}</div></div>`;
+ const nw=q?[]:list.filter(isNewToday),rest=q?list:list.filter(p=>!isNewToday(p));
+ return (nw.length?`<div class="sec">جديد النهارده (${nw.length})</div>`+nw.map(card).join('')+(rest.length?`<div class="sec">باقي المرضى</div>`:''):'')+rest.map(card).join('');}
+function listCardsOld(list){
  if(!list.length)return `<div class="empty">لا يوجد مريض بهذا البحث</div>`;
  return list.map(p=>`<div class="pcard" onclick="go('patient','${p.code}')">
   <div class="nm">${esc(p.name)}<span class="codechip">${esc(p.code)}</span></div>
@@ -392,7 +427,7 @@ function listCards(list){
 function onSearch(v){
  const q=v.trim().toLowerCase();const list=allPatients().filter(p=>clinicFilter==='all'||p.clinic===clinicFilter)
   .filter(p=>!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q));
- document.getElementById('results').innerHTML=listCards(list);}
+ document.getElementById('results').innerHTML=listCards(list,q);}
 function setFilter(f){clinicFilter=f;renderHome();const q=document.getElementById('q');q.focus();}
 const FORMV=['visit','addpatient','edithx','editcode','editvisit'];
 let HSTACK=[{name:'home'}];
@@ -591,7 +626,7 @@ function renderPatient(code){
  const p=findPatient(code);if(!p)return renderHome();
  const c=CLINICS[p.clinic];
  setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm">${esc(p.name)}</div>
-  <div class="meta">كود <b style="direction:ltr">${esc(p.code)}</b> <button onclick="go('editcode','${p.code}')" style="background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:10px;padding:1px 9px;font:inherit;font-size:11px;margin-inline:4px">✏️ تعديل الكود</button> · ${p.age} سنة · ${c.name}<br>${esc(p.addr)}</div></div>`);
+  <div class="meta">كود <b style="direction:ltr">${esc(p.code)}</b> <button onclick="go('editcode','${p.code}')" style="background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:10px;padding:1px 9px;font:inherit;font-size:11px;margin-inline:4px">✏️ تعديل الكود</button> · ${p.age} سنة · ${c.name}${regLine(p)}<br>${esc(p.addr)}</div></div>`);
  const visits=[...p.visits].reverse();
  const rxTxt=v=>Array.isArray(v.rx)?v.rx.join(' + '):(v.rx||'');
  const chronicBlock=(p.chronic&&p.chronic.length)?`<div class="sec">الأمراض المزمنة</div><div class="visit">
