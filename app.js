@@ -282,7 +282,7 @@ async function eqLoad(){
  let b=[];try{b=JSON.parse(localStorage.getItem(E_BAK)||'[]')}catch(e){}
  const m=new Map();a.concat(b).forEach(x=>{if(x&&x.eid)m.set(x.eid,x)});
  EDITS=Array.from(m.values()).sort((x,y)=>x.ts-y.ts);}
-function enqEdit(it){EDITS=EDITS.filter(x=>x.key!==it.key);EDITS.push(it);eqSave();renderSync()}
+function enqEdit(it){const old=EDITS.find(x=>x.key===it.key);if(old&&old.base)it.base=old.base;EDITS=EDITS.filter(x=>x.key!==it.key);EDITS.push(it);eqSave();renderSync()}
 function applyEditToDB(it){
  const p=findPatient(it.code);if(!p||p.clinic!==it.clinic)return;
  if(it.kind==='patient'){if(it.fields.hx!=null)p.hx=it.fields.hx;if(it.fields.meds!=null)p.meds=it.fields.meds;}
@@ -291,18 +291,41 @@ function applyEditsAll(){EDITS.forEach(applyEditToDB)}
 async function eqFlush(){
  if(eqSyncing||!EDITS.length||!navigator.onLine||!getTok()||!API_URL)return;
  eqSyncing=true;renderSync();
+ /* جيب أحدث نسخة من السيرفر الأول عشان تعديل أقدم على الموبايل ميكتبش فوق تعديل أجدد على السيرفر */
+ let fresh=null;
+ try{fresh=await api('apiInit',[],20000)}catch(e){}
+ if(!fresh||!fresh.patients){eqSyncing=false;renderSync();return}
+ const sameP=(sp,f)=>Object.keys(f).every(k=>String(sp[k]==null?'':sp[k])===String(f[k]==null?'':f[k]));
+ const sameV=(sv,f)=>sv&&Object.keys(f).every(k=>JSON.stringify(sv[k]==null?'':sv[k])===JSON.stringify(f[k]==null?'':f[k]));
  try{
+  let dropped=0;
   for(const it of EDITS.slice()){
+   const sp=fresh.patients.find(x=>x.clinic===it.clinic&&String(x.code).toUpperCase()===String(it.code).toUpperCase());
+   if(!sp){EDITS=EDITS.filter(x=>x.eid!==it.eid);await eqSave();continue}   /* الملف اتحذف من السيرفر */
+   const sv=it.kind==='visit'?(sp.visits||[]).find(x=>x.id===it.vid):null;
+   const already=it.kind==='patient'?sameP(sp,it.fields):sameV(sv,it.fields);
+   let conflict=false;
+   if(it.kind==='patient'){
+    const up=cairoStamp(sp.updated),ut=up?Date.parse(up+'+02:00'):NaN;
+    if(!isNaN(ut)&&it.ts&&ut>it.ts+500)conflict=true;              /* تعديل السيرفر أجدد من تعديل الموبايل */
+    else if(isNaN(ut)&&it.base)conflict=!sameP(sp,it.base);        /* مفيش توقيت: قارن باللي شفناه قبل التعديل */
+   }else{
+    if(!sv)conflict=true;                                          /* الزيارة مش موجودة على السيرفر */
+    else if(it.base)conflict=!sameV(sv,it.base);
+   }
+   if(already){EDITS=EDITS.filter(x=>x.eid!==it.eid);await eqSave();continue}
+   if(conflict){dropped++;EDITS=EDITS.filter(x=>x.eid!==it.eid);await eqSave();replacePatient(sp);continue}
    try{
     const np=it.kind==='patient'?await api('apiUpdatePatient',[it.clinic,it.code,it.fields]):await api('apiUpdateVisit',[it.clinic,it.code,it.vid,it.fields]);
     EDITS=EDITS.filter(x=>x.eid!==it.eid);await eqSave();
-    if(np)replacePatient(np);
+    if(np){replacePatient(np);const fi=fresh.patients.findIndex(x=>x.clinic===np.clinic&&String(x.code).toUpperCase()===String(np.code).toUpperCase());if(fi>=0)fresh.patients[fi]=np}
    }catch(e){
     if(e.code==='OFFLINE'){break}
     if(e.code==='AUTH'){it.status='error';it.err=e.message;await eqSave();break}
     it.status='error';it.err=e.message;await eqSave();
    }
   }
+  if(dropped)toast('اتجاهل '+dropped+' تعديل محفوظ على الموبايل لأن السيرفر فيه نسخة أحدث');
  }finally{eqSyncing=false;renderSync()}
 }
 /* ---- one active autosave session ---- */
@@ -339,7 +362,7 @@ async function asCommit(sess,pref){
   if(show){undoShow(true);badge('✓ تم الحفظ','ok',true)}
  }catch(e){
   if(sess.applyLocal)try{sess.applyLocal(pf)}catch(_){}
-  enqEdit({eid:newEid(),key:sess.key,kind:sess.kind,clinic:sess.clinic,code:sess.code,vid:sess.vid||null,fields:pf,ts:Date.now(),status:e.code==='OFFLINE'?'pending':'error',err:e.code==='OFFLINE'?'':String(e.message||e)});
+  enqEdit({eid:newEid(),key:sess.key,kind:sess.kind,clinic:sess.clinic,code:sess.code,vid:sess.vid||null,fields:pf,base:(sess.toFields?sess.toFields(sess.base):sess.base),ts:Date.now(),status:e.code==='OFFLINE'?'pending':'error',err:e.code==='OFFLINE'?'':String(e.message||e)});
   sess.base=f;
   if(sess.pend){const p2=sess.pend;sess.pend=null;sess.busy=false;asCommit(sess,p2);return}
   sess.busy=false;
@@ -867,7 +890,8 @@ function renderPatient(code){
  setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm">${esc(p.name)}</div>
   <div class="meta">كود <b style="direction:ltr">${esc(p.code)}</b> <button onclick="go('editcode','${p.code}')" style="background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:10px;padding:1px 9px;font:inherit;font-size:11px;margin-inline:4px">✏️ تعديل الكود</button> · ${p.age} سنة · ${c.name}${regLine(p)}<br>${esc(p.addr)}</div></div>`);
  const visits=[...p.visits].reverse();
- const rxTxt=v=>Array.isArray(v.rx)?v.rx.join(' + '):(v.rx||'');
+ const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='—').join(' + ');
+ const hasV=x=>{const s=String(x==null?'':x).trim();return !!s&&s!=='—'};
  const chronicBlock=(p.chronic&&p.chronic.length)?`<div class="sec">الأمراض المزمنة</div><div class="visit">
   ${p.chronic.map(ch=>`<div class="row" data-bd="1" dir="ltr" style="text-align:left"><div><b>${esc(ch.name)}</b> — since ${esc(ch.since||'?')}</div><div>${esc(ch.treatment||'')}</div><div>${esc(ch.control||'')}</div></div>`).join('')}</div>`:'';
  const planOf=v=>{const m=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);return m?m[1].trim():''};
@@ -890,15 +914,15 @@ function renderPatient(code){
  app.innerHTML=firstCard+chronicBlock+chronicEmpty+planBlock+medsBlock+hxBlock+hxEmpty+`<div class="sec">سجل الزيارات (${visits.length})</div>`+
  (visits.map((v,i)=>`<div class="visit">
    <div class="vd">زيارة ${visits.length-i} — ${fD(v.d)} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:`<button class="btn s" style="padding:2px 10px;font-size:12px;margin-inline-start:8px" onclick="go('editvisit','${p.code}|${p.visits.indexOf(v)}')">✏️ تعديل الزيارة</button>`}</div>
-   ${v.cc?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
-   ${v.vit?`<div class="row"><b>العلامات الحيوية:</b> <span dir="ltr">${esc(v.vit)}</span></div>`:''}
-   ${v.exam?`<div class="row"><b>الفحص:</b> ${esc(v.exam)}</div>`:''}
-   ${v.img?`<div class="row"><b>الأشعة / السونار:</b> ${esc(v.img)}</div>`:''}
-   ${v.labs?`<div class="row"><b>التحاليل:</b> <span dir="ltr">${esc(v.labs)}</span></div>`:''}
-   ${v.dx?`<div class="row"><b>التشخيص:</b> ${esc(v.dx)}</div>`:''}
-   ${v.inv?`<div class="row"><b>فحوصات مطلوبة:</b> ${esc(v.inv)}</div>`:''}
+   ${hasV(v.cc)?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
+   ${hasV(v.vit)?`<div class="row"><b>العلامات الحيوية:</b> <span dir="ltr">${esc(v.vit)}</span></div>`:''}
+   ${hasV(v.exam)?`<div class="row"><b>الفحص:</b> ${esc(v.exam)}</div>`:''}
+   ${hasV(v.img)?`<div class="row"><b>الأشعة / السونار:</b> ${esc(v.img)}</div>`:''}
+   ${hasV(v.labs)?`<div class="row"><b>التحاليل:</b> <span dir="ltr">${esc(v.labs)}</span></div>`:''}
+   ${hasV(v.dx)?`<div class="row"><b>التشخيص:</b> ${esc(v.dx)}</div>`:''}
+   ${hasV(v.inv)?`<div class="row"><b>فحوصات مطلوبة:</b> ${esc(v.inv)}</div>`:''}
    ${rxTxt(v)?`<div class="row"><b>العلاج:</b> ${esc(rxTxt(v))}</div>`:''}
-   ${v.notes?`<div class="row"><b>ملاحظات:</b> ${esc(v.notes)}</div>`:''}
+   ${hasV(v.notes)?`<div class="row"><b>ملاحظات:</b> ${esc(v.notes)}</div>`:''}
   </div>`).join('')||'<div class="empty">لا توجد زيارات بعد</div>')+`<div style="text-align:center;margin:26px 0 100px"><button class="btn s" style="font-size:12px;color:#888;padding:4px 12px" onclick="fileMenu('${p.code}')">⚙ خيارات الملف</button></div>`;
  fab.style.display='flex';
  fab.innerHTML=`<button class="btn p" onclick="startRx('${p.code}')">🖨 روشتة جديدة</button>
@@ -1463,13 +1487,13 @@ function buildReport(p){
  if(p.hx)hist.push('Other history: '+p.hx);
  addS('MEDICAL HISTORY',hist.join('\n'));
  if(p.meds)addS('LATEST MEDICINE PATIENT ON','\u2066'+p.meds+'\u2069');
- const rxTxt=v=>Array.isArray(v.rx)?v.rx.join(' + '):(v.rx||'');
+ const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='—').join(' + ');
  const visitSec=(v,title)=>{
   const lines=[];const add=(l,val)=>{if(val&&String(val).trim()&&String(val).trim()!=='—')lines.push(`${l}: \u2066${String(val).trim()}\u2069`)};
   add('Complaint',v.cc);add('Vital signs',v.vit);add('Examination',v.exam);
   add('Lab results',v.labs);add('Imaging/Ultrasound',v.img);
   add('Investigations requested',v.inv);add('Diagnosis',v.dx);
-  add('Plan',[rxTxt(v),v.notes].filter(x=>x&&String(x).trim()).join(' — '));
+  add('Plan',[rxTxt(v),v.notes].filter(x=>x&&String(x).trim()&&String(x).trim()!=='—').join(' — '));
   if(lines.length)addS(title,lines.join('\n'));};
  visitSec(first,'FIRST VISIT — '+(fmtD(first.d)||''));
  vs.slice(1).forEach((v,i)=>visitSec(v,`FOLLOW-UP ${i+1} — ${fmtD(v.d)}`));
