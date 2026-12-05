@@ -752,7 +752,7 @@ function padFieldsHTML(p,items,x,mode){
  if(x.labs)h+=`<div class="f" dir="ltr" style="top:${Y(430)};left:${X(483)};width:${X(100)};font-size:${FS(8.5)};line-height:1.65">${esc(x.labs).replace(/\n/g,'<br>')}</div>`;
  let drugs=`<div class="f" style="top:${Y(242)};left:${X(52)};width:${X(415)}">`;
  items.forEach((m,i)=>{
-  drugs+=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:${FS(8)};margin-bottom:${FS(13)};line-height:1.4" dir="ltr"><div style="font-size:${FS(12.5)};font-weight:800;flex:0 1 auto">${i+1}. ${esc(m.n)}${(m.unc||rxUncName(m.n))?' <span style="font-size:0.72em;font-weight:600;opacity:.8">(غير مصنف)</span>':''}</div>${fnote(m)?`<div dir="rtl" style="text-align:right;font-size:${FS(11.5)};font-weight:800;color:#000;flex:1 1 0;min-width:0">${esc(fnote(m))}</div>`:''}</div>`;});
+  drugs+=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:${FS(8)};margin-bottom:${FS(13)};line-height:1.4" dir="ltr"><div style="font-size:${FS(12.5)};font-weight:800;flex:0 1 auto">${i+1}. ${esc(m.n)}</div>${fnote(m)?`<div dir="rtl" style="text-align:right;font-size:${FS(11.5)};font-weight:800;color:#000;flex:1 1 0;min-width:0">${esc(fnote(m))}</div>`:''}</div>`;});
  drugs+='</div>';
  return h+drugs;
 }
@@ -2055,4 +2055,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-  }
+}
