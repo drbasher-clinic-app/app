@@ -1087,8 +1087,9 @@ function renderPatient(code){
  const visits=[...p.visits].reverse();
  const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='—').join(' + ');
  const hasV=x=>{const s=String(x==null?'':x).trim();return !!s&&s!=='—'};
- const chronicBlock=(p.chronic&&p.chronic.length)?`<div class="sec">الأمراض المزمنة</div><div class="visit">
-  ${p.chronic.map(ch=>`<div class="row" data-bd="1" dir="ltr" style="text-align:left"><div><b>${esc(ch.name)}</b>${ch.since?` <span style="color:#888">منذ ${esc(ch.since)}</span>`:''}</div>${ch.treatment?`<div>${esc(ch.treatment)}</div>`:''}${ch.control?`<div>${esc(ch.control)}</div>`:''}</div>`).join('')}</div>`:'';
+ const chronicBlock=`<div id="chronicbox"><div class="sec">الأمراض المزمنة</div><div class="visit" onclick="chronicEdit('${p.code}')" style="cursor:pointer">
+  ${(p.chronic&&p.chronic.length)?p.chronic.map(ch=>`<div class="row" data-bd="1" dir="ltr" style="text-align:left"><div><b>${esc(ch.name)}</b>${ch.since?` <span style="color:#888">منذ ${esc(ch.since)}</span>`:''}</div>${ch.treatment?`<div>${esc(ch.treatment)}</div>`:''}${ch.control?`<div>${esc(ch.control)}</div>`:''}</div>`).join(''):'<div class="row" style="color:#888">مفيش أمراض مزمنة مسجلة — اضغط هنا تضيفها</div>'}
+  <div class="row" style="color:#0b6e5d;font-weight:700;font-size:13px">✏️ اضغط للتعديل</div></div></div>`;
  const planOf=v=>{const m=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);return m?m[1].trim():''};
  const allV=p.visits.map((v,k)=>({v:v,k:k})).reverse();
  const plans=allV.map(x=>({d:x.v.d,k:x.k,t:planOf(x.v)})).filter(x=>x.t);
@@ -1154,6 +1155,32 @@ function renderVisitForm(code){
 let vCodeCur='';
 function vPregLine(p){const f=hxFlags(p.hx);const a=[];if(f.preg)a.push('🤰 حمل'+(f.tri?' (ثلث '+f.tri+')':''));if(f.bf)a.push('🍼 رضاعة');return a.length?'مسجّل: '+a.join(' · '):''}
 function vReasonChg(){const n=document.getElementById('vr-new').checked;document.getElementById('vcc-l').textContent=n?'الشكوى الجديدة':'الشكوى الجديدة (لو في)';}
+let CHSAVE={timer:null};
+function chronicEdit(code){
+ const p=findPatient(code);if(!p)return;
+ const box=document.getElementById('chronicbox');if(!box)return;
+ box.innerHTML=`<div class="sec">الأمراض المزمنة</div><div class="visit">
+  <div id="chkGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
+  <div id="chkQs"></div>
+  <div class="empty" style="padding:6px 0">التعديل بيتحفظ لوحده — مفيش زرار حفظ</div>
+  <div class="row" onclick="go('patient','${esc(p.code)}')" style="cursor:pointer;color:#0b6e5d;font-weight:700">✓ خلاص، اقفل</div></div>`;
+ renderChronicChecklist(p);
+ box.querySelectorAll('input,select').forEach(el=>{
+  if(el.__ch)return;el.__ch=1;
+  el.addEventListener('change',()=>chronicSaveSoon(code,0));
+  el.addEventListener('input',()=>chronicSaveSoon(code,900));});
+}
+function chronicSaveSoon(code,ms){clearTimeout(CHSAVE.timer);CHSAVE.timer=setTimeout(()=>chronicSave(code),ms||900)}
+async function chronicSave(code){
+ const p=findPatient(code);if(!p)return;
+ const list=collectChronic();
+ if(JSON.stringify(list)===JSON.stringify(p.chronic||[]))return;
+ try{const np=await server('apiUpdatePatient',p.clinic,String(code).toUpperCase(),{chronic:list});if(np)replacePatient(np);toast('اتحفظ')}
+ catch(e){
+  enqEdit({eid:newEid(),key:'patient:'+p.clinic+':'+String(code).toUpperCase()+':chronic',kind:'patient',clinic:p.clinic,code:String(code).toUpperCase(),vid:null,fields:{chronic:list},base:{},ts:Date.now(),status:'pending',err:''});
+  toast('هيتحفظ لما النت يرجع');
+ }
+}
 function renderChronicChecklist(p){
  const g=document.getElementById('chkGrid'),q=document.getElementById('chkQs');
  const has=en=>(p.chronic||[]).find(c=>c.name===en);
@@ -2055,4 +2082,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-}
+   }
