@@ -461,11 +461,11 @@ async function eqFlush(){
    const sv=it.kind==='visit'?(sp.visits||[]).find(x=>x.id===it.vid):null;
    const already=it.kind==='patient'?sameP(sp,it.fields):sameV(sv,it.fields);
    let conflict=false;
-   if(it.kind==='patient'){
+   if(it.kind==='patient'&&!it.force){
     const up=cairoStamp(sp.updated),ut=up?Date.parse(up+'+02:00'):NaN;
     if(!isNaN(ut)&&it.ts&&ut>it.ts+500)conflict=true;              /* تعديل السيرفر أجدد من تعديل الموبايل */
     else if(isNaN(ut)&&it.base)conflict=!sameP(sp,it.base);        /* مفيش توقيت: قارن باللي شفناه قبل التعديل */
-   }else{
+   }else if(it.kind!=='patient'){
     if(!sv)conflict=true;                                          /* الزيارة مش موجودة على السيرفر */
     else if(it.base)conflict=!sameV(sv,it.base);
    }
@@ -1170,12 +1170,22 @@ function chronicEdit(code){
   el.addEventListener('change',()=>chronicSaveSoon(code,0));
   el.addEventListener('input',()=>chronicSaveSoon(code,900));});
 }
+function chronEq(a,b){
+ if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
+ const k=x=>[x&&x.name||'',x&&x.since||'',x&&x.treatment||'',x&&x.control||''].join('\u0001');
+ const A=a.map(k).sort(),B=b.map(k).sort();
+ return A.every((v,i)=>v===B[i]);}
 function chronicSaveSoon(code,ms){clearTimeout(CHSAVE.timer);CHSAVE.timer=setTimeout(()=>chronicSave(code),ms||900)}
 async function chronicSave(code){
  const p=findPatient(code);if(!p)return;
  const list=collectChronic();
  if(JSON.stringify(list)===JSON.stringify(p.chronic||[]))return;
- try{const np=await server('apiUpdatePatient',p.clinic,String(code).toUpperCase(),{chronic:list});if(np)replacePatient(np);toast('اتحفظ')}
+ try{const np=await server('apiUpdatePatient',p.clinic,String(code).toUpperCase(),{chronic:list});
+  if(np&&chronEq(np.chronic,list)){replacePatient(np);toast('اتحفظ')}
+  else{
+   replacePatient(Object.assign({},np||p,{chronic:list}));
+   enqEdit({eid:newEid(),key:'patient:'+p.clinic+':'+String(code).toUpperCase()+':chronic',kind:'patient',clinic:p.clinic,code:String(code).toUpperCase(),vid:null,fields:{chronic:list},base:{},ts:Date.now(),status:'pending',err:'',force:true});
+   toast('السيرفر رجّع نسخة قديمة — الـCode.gs محتاج Deploy جديد. تعديلك محفوظ هنا وهيتحفظ لما يتحدث')}}
  catch(e){
   enqEdit({eid:newEid(),key:'patient:'+p.clinic+':'+String(code).toUpperCase()+':chronic',kind:'patient',clinic:p.clinic,code:String(code).toUpperCase(),vid:null,fields:{chronic:list},base:{},ts:Date.now(),status:'pending',err:''});
   toast('هيتحفظ لما النت يرجع');
@@ -2082,4 +2092,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-   }
+      }
