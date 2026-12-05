@@ -1878,4 +1878,46 @@ function init(){
  if(mP){go('patient',mP[1].toUpperCase());return}
  renderHome();}
 boot();
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+/* ===== new version: one automatic reload at launch only, never during his work ===== */
+const BOOT_AT=Date.now();
+const BOOT_HAD_CTRL=('serviceWorker' in navigator)&&!!navigator.serviceWorker.controller;
+function nvTyped(){
+ try{
+  const es=document.querySelectorAll('#app input,#app textarea,#app select');
+  for(let i=0;i<es.length;i++){const e=es[i];if(e&&String(e.value==null?'':e.value).trim())return true}
+  return false;
+ }catch(e){return true}
+}
+function nvSafe(){
+ try{
+  if(Date.now()-BOOT_AT>15000)return false;                          /* only in the first seconds after launch */
+  if(view&&view.name!=='home')return false;                          /* never inside a form */
+  const a=document.activeElement;
+  if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||''))return false;/* never while a field is focused */
+  if(nvTyped())return false;                                         /* nothing typed anywhere */
+  if(typeof AS!=='undefined'&&AS&&(AS.dirty||AS.busy||AS.pend))return false;
+  if(typeof QUEUE!=='undefined'&&QUEUE&&QUEUE.length)return false;   /* anything still to upload */
+  if(typeof EDITS!=='undefined'&&EDITS&&EDITS.length)return false;   /* edits waiting to sync */
+  if(typeof DRAFTS!=='undefined'&&DRAFTS&&Object.keys(DRAFTS).length)return false; /* unsaved drafts */
+  if(typeof VAUTO!=='undefined'&&VAUTO&&VAUTO.cvid)return false;
+  if(typeof NAUTO!=='undefined'&&NAUTO&&(NAUTO.code||NAUTO.vcvid))return false;
+  return true;
+ }catch(e){return false}                                            /* any doubt at all: do not reload */
+}
+function nvBar(){
+ if(document.getElementById('nvbar'))return;
+ const d=document.createElement('div');d.id='nvbar';
+ d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:9999;padding:10px 14px;background:#0b3b33;color:#fff;font-size:13px;text-align:center;cursor:pointer;box-shadow:0 -2px 8px rgba(0,0,0,.2)';
+ d.textContent='🔄 فيه نسخة جديدة — اضغط للتحديث';
+ d.onclick=function(){try{sessionStorage.removeItem('cln_reloaded')}catch(e){}location.reload()};
+ document.body.appendChild(d);
+}
+function nvMaybeReload(){
+ try{if(sessionStorage.getItem('cln_reloaded')==='1'){nvBar();return}}catch(e){}
+ if(nvSafe()){try{sessionStorage.setItem('cln_reloaded','1')}catch(e){}location.reload();return}
+ nvBar();
+}
+if('serviceWorker' in navigator){
+ window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
+          }
