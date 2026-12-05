@@ -253,8 +253,49 @@ function fitDrop(el){
   el.style.maxHeight=Math.max(96,Math.min(230,room))+'px';
  }catch(e){}
 }
-function dsub(d){const g=(d.c||'').split(' | ')[0].replace(/ \[default, review\]/,'');const fl=/default, review/.test(d.c||'')?'default, review':'';return [g,d.d,d.f,d.t,fl].filter(Boolean).join(' · ');}
+function dsub(d){const g=(d.c||'').split(' | ')[0].replace(/ \[default, review\]/,'');const fl=/default, review/.test(d.c||'')?'default, review':'';return [g||'غير مصنف',d.d,d.f,d.t,fl].filter(Boolean).join(' · ');}
 /* ================= OFFLINE / API LAYER (PWA) ================= */
+/* ===== a drug he types that is not in the list ===== */
+let ADDQ='';
+let DRUGQ=(function(){try{return JSON.parse(localStorage.getItem('clinic_drugq_v1')||'[]')}catch(e){return[]}})();
+function drugqSave(){try{localStorage.setItem('clinic_drugq_v1',JSON.stringify(DRUGQ))}catch(e){}}
+function addDrugQueued(name){const k=nName(name);if(k&&!DRUGQ.some(x=>nName(x)===k))DRUGQ.push(String(name).trim());drugqSave()}
+async function flushDrugq(){
+ if(!DRUGQ.length||!isGAS)return;
+ const left=[];
+ for(const nm of DRUGQ){try{await addDrugToList(nm)}catch(e){left.push(nm)}}
+ DRUGQ=left;drugqSave();}
+function drugSimilar(q){
+ const k=nName(q);if(!k)return [];
+ const out=[];
+ for(const d of DRUGS){if(!d||!d.n)continue;if(nSimilar(k,nName(d.n))){out.push(d);if(out.length>=3)break}}
+ return out;}
+function drugByRxStr(t){
+ const k=String(t||'').replace(/\s+/g,' ').trim();if(!k)return null;
+ for(const d of DRUGS){if(!d)continue;const x=(d.n+' '+(d.d||'')+' '+(d.f||'')).replace(/\s+/g,' ').trim();if(x===k)return d}
+ return null;}
+function rxUnc(t){const d=drugByRxStr(t);return !!(d&&!d.c)}
+function newDrugHTML(q,pickFn,addFn){
+ ADDQ=String(q||'').trim();
+ const sim=drugSimilar(ADDQ);
+ let h='';
+ if(sim.length){
+  h+='<div class="it" style="background:#fff7ed;color:#7c2d12;font-weight:700">⚠ في اسم قريب في القايمة — هو نفسه؟</div>';
+  h+=sim.map(d=>`<div class="it" onclick="${pickFn}(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsub(d))}</small></div>`).join('');
+  h+=`<div class="it" onclick="${addFn}()">➕ لأ، ضيف «${esc(ADDQ)}» كدوا جديد</div>`;
+ }else{
+  h+=`<div class="it" onclick="${addFn}()">➕ ضيف «${esc(ADDQ)}» كدوا جديد</div>`;
+ }
+ return h;}
+async function addDrugToList(name){
+ const nm=String(name||'').trim();if(!nm)throw new Error('اسم فاضي');
+ if(!isGAS){const d={n:nm,d:'',f:'',t:'',c:'',a:'',m:'',u:'added-from-rx'};DRUGS.push(d);DRUGIDX=null;return d}
+ const r=await server('apiAddDrug',{name:nm});
+ if(!r||!r.n)throw new Error('مش قادر يضيف الدوا');
+ const d={n:r.n,d:r.d||'',f:r.f||'',t:r.t||'',c:r.c||'',a:r.a||'',m:r.m||'',u:r.u||'added-from-rx'};
+ const i=DRUGS.findIndex(x=>x.n===d.n);
+ if(i<0){DRUGS.push(d);DRUGIDX=null;return d}
+ DRUGS[i]=d;DRUGIDX=null;return DRUGS[i];}
 const isGAS=true;
 const API_URL=(window.CLINIC_API_URL||'').trim();
 const TOK_KEY='clinic_tok',Q_KEY='clinic_queue_v1',Q_BAK='clinic_queue_bak_v1';
@@ -309,7 +350,7 @@ async function syncQueue(){
    try{
     let np=q.visitDone?null:await api('apiAddVisit',[q.clinic,q.code,{v:q.v,chronic:q.chronic||[],cvid:q.cvid}]);
     if(np){q.visitDone=true;q.status='pending';q.err='';await queueSave();
-     try{const nv=(np.visits||[]).filter(x=>x.id&&x.d===q.v.d&&x.cc===q.v.cc).pop();if(nv)SYNCVID[q.cvid]=nv.id}catch(_){}}
+     try{const nv=(np.visits||[]).filter(x=>x.id&&x.d===q.v.d&&x.cc===q.v.cc).pop();if(nv){SYNCVID[q.cvid]=nv.id;syncvidSave()}}catch(_){}}
     if(q.flags){
      const cur=np||findPatient(q.code);
      const hx=setHxFlags((cur&&cur.hx)||'',q.flags);
@@ -867,17 +908,37 @@ function npvDrugSearch(q){
  if(!q){l.style.display='none';return}
  if(!DRUGS.length){l.innerHTML='<div class="it">⏳ القايمة لسه بتتحمل — استنى ثانية وجرّب تاني</div>';fitDrop(l);l.style.display='block';return}
  const hits=drugHits(q);
- l.innerHTML=hits.map(d=>`<div class="it" onclick="npvPick(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsub(d))}</small></div>`).join('')||'<div class="it">مش في القايمة — ضيفه في تاب Drugs</div>';
+ if(hits.length){l.innerHTML=hits.map(d=>`<div class="it" onclick="npvPick(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsub(d))}</small></div>`).join('');}
+ else{l.innerHTML=newDrugHTML(q,'npvPick','npvAddNew');}
  fitDrop(l);l.style.display='block';}
+async function npvAddNew(){
+ const name=ADDQ;if(!name)return;
+ const l=document.getElementById('npvrxl');
+ try{
+  if(l){l.innerHTML='<div class="it">⏳ بيضيف «'+esc(name)+'»…</div>';l.style.display='block';}
+  const d=await addDrugToList(name);
+  const i=DRUGS.indexOf(d);
+  if(i>=0)npvPick(i);else npvPickRaw(d);
+  toast('اتضاف للقايمة: '+d.n);
+ }catch(e){
+  addDrugQueued(name);
+  npvPickRaw({n:name,d:'',f:'',c:'',a:'',m:'',u:'added-from-rx'});
+  toast('الدوا اتسجل في الزيارة — هيتضاف للقايمة لما النت يرجع');
+ }
+ if(l)l.style.display='none';}
+function npvPickRaw(d){
+ const s=d.n+' '+(d.d||'')+' '+(d.f||'');
+ if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
+ npvRxHTML();}
 function npvPick(i){
  const d=DRUGS[i],s=d.n+' '+d.d+' '+d.f;
- if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),al:al,fixm:!!d.m,unv:dUnv(d)});}
+ if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
  document.getElementById('npvrxq').value='';document.getElementById('npvrxl').style.display='none';
  npvRxHTML();}
 function npvRxHTML(){
  const el=document.getElementById('npvrxlist');if(!el)return;
  el.innerHTML=npvRx.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div></div>
-  <button class="rm" onclick="npvRx.splice(${i},1);npvRxHTML()">✕</button></div>
+  <button class="rm" onclick="npvRx.splice(${i},1);npvRxHTML()">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}
   <div style="margin-top:6px;font-size:12px;color:var(--mut)">كام مرة؟</div>${freqChipsHTML(m.freq,'npvFreqSet',i,m.al)}
   ${m.fixm?`<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none">${esc(m.note)}</span></div>`:`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" list="npvnotes" placeholder="طريقة الإعطاء / امتى — بالعربي (اختياري)" value="${esc(m.note)}" oninput="npvRx[${i}].note=this.value">`}${m.unv||''}</div>`).join('');
  setTimeout(npSafetyRefresh,0);
@@ -1150,7 +1211,7 @@ function visitInlineEdit(code,k){
  const el=document.getElementById('vcard-'+k);if(!el)return;
  const pm=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);
  const rest=String(v.notes||'').split('\n').filter(l=>!/^\s*Plan:/i.test(l)).join('\n');
- EDRX=(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='\u2014').map(x=>({t:x,al:[],freq:''}));
+ EDRX=(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='\u2014').map(x=>({t:x,al:[],freq:'',unc:rxUnc(x)}));
  const T=(id,lb,val,ltr)=>`<label class="fl">${lb}</label><textarea class="fi" id="${id}" ${ltr?'dir="ltr"':''}>${esc(val||'')}</textarea>`;
  el.innerHTML=`<div class="vd">\u0632\u064a\u0627\u0631\u0629 ${fD(v.d)}</div>
   <label class="fl">\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0632\u064a\u0627\u0631\u0629</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="evd" value="${esc(fmtD(v.d))}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
@@ -1177,7 +1238,7 @@ function visitInlineEdit(code,k){
    return {d:parseD(g('evd')),cc:g('evcc')||'\u2014',vit:g('evvit'),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'\u2014',rx:r.length?r:['\u2014'],notes:[pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n')}},
   write:f=>{const S=(id,val)=>{const e=document.getElementById(id);if(e)e.value=val==null?'':val};
    S('evd',fmtD(f.d));S('evcc',f.cc);S('evvit',f.vit);S('evexam',f.exam);S('evimg',f.img);S('evlabs',f.labs);S('evinv',f.inv);S('evdx',f.dx);
-   EDRX=(Array.isArray(f.rx)?f.rx:[f.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='\u2014').map(x=>({t:x,al:[],freq:''}));edRxHTML();
+   EDRX=(Array.isArray(f.rx)?f.rx:[f.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='\u2014').map(x=>({t:x,al:[],freq:'',unc:rxUnc(x)}));edRxHTML();
    const m2=String(f.notes||'').match(/^\s*Plan:\s*(.+)$/mi);S('evplan',m2?m2[1].trim():'');
    S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*Plan:/i.test(l)).join('\n'))},
   applyLocal:pf=>{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)},
@@ -1189,16 +1250,36 @@ function edDrugSearch(q){
  if(!q){l.style.display='none';return}
  if(!DRUGS.length){l.innerHTML='<div class="it">\u23f3 \u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u0644\u0633\u0647 \u0628\u062a\u062a\u062d\u0645\u0644 \u2014 \u0627\u0633\u062a\u0646\u0649 \u062b\u0627\u0646\u064a\u0629 \u0648\u062c\u0631\u0651\u0628 \u062a\u0627\u0646\u064a</div>';fitDrop(l);l.style.display='block';return}
  const hits=drugHits(q);
- l.innerHTML=hits.map(d=>`<div class="it" onclick="edPick(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsub(d))}</small></div>`).join('')||'<div class="it">\u0645\u0634 \u0641\u064a \u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u2014 \u0636\u064a\u0641\u0647 \u0641\u064a \u062a\u0627\u0628 Drugs</div>';
+ if(hits.length){l.innerHTML=hits.map(d=>`<div class="it" onclick="edPick(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsub(d))}</small></div>`).join('');}
+ else{l.innerHTML=newDrugHTML(q,'edPick','edAddNew');}
  fitDrop(l);l.style.display='block';}
+async function edAddNew(){
+ const name=ADDQ;if(!name)return;
+ const l=document.getElementById('edrxl');
+ try{
+  if(l){l.innerHTML='<div class="it">⏳ بيضيف «'+esc(name)+'»…</div>';l.style.display='block';}
+  const d=await addDrugToList(name);
+  const i2=DRUGS.indexOf(d);
+  if(i2>=0)edPick(i2);else edPickRaw(d);
+  toast('اتضاف للقايمة: '+d.n);
+ }catch(e){
+  addDrugQueued(name);
+  edPickRaw({n:name,d:'',f:'',c:'',a:'',m:'',u:'added-from-rx'});
+  toast('الدوا اتسجل في الزيارة — هيتضاف للقايمة لما النت يرجع');
+ }
+ if(l)l.style.display='none';}
+function edPickRaw(d){
+ const s=d.n+' '+(d.d||'')+' '+(d.f||'');
+ if(!EDRX.some(x=>x.t===s)){const al=dAllowed(d);EDRX.push({t:s,al:al,freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),unc:!d.c});}
+ edRxHTML();asChanged();}
 function edPick(i){
  const d=DRUGS[i];if(!d)return;const s=d.n+' '+d.d+' '+d.f;
- if(!EDRX.some(x=>x.t===s)){const al=dAllowed(d);EDRX.push({t:s,al:al,freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:'')});}
+ if(!EDRX.some(x=>x.t===s)){const al=dAllowed(d);EDRX.push({t:s,al:al,freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),unc:!d.c});}
  const q=document.getElementById('edrxq'),l=document.getElementById('edrxl');
  if(q)q.value='';if(l)l.style.display='none';edRxHTML();asChanged();}
 function edRxHTML(){
  const el=document.getElementById('edrxlist');if(!el)return;
- el.innerHTML=EDRX.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div></div><button class="rm" onclick="edRxDel(${i})">\u2715</button></div>${(m.al&&m.al.length)?`<div style="margin-top:6px;font-size:12px;color:var(--mut)">\u0643\u0627\u0645 \u0645\u0631\u0629\u061f</div>${freqChipsHTML(m.freq,'edFreqSet',i,m.al)}`:''}</div>`).join('');}
+ el.innerHTML=EDRX.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div></div><button class="rm" onclick="edRxDel(${i})">\u2715</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}${(m.al&&m.al.length)?`<div style="margin-top:6px;font-size:12px;color:var(--mut)">\u0643\u0627\u0645 \u0645\u0631\u0629\u061f</div>${freqChipsHTML(m.freq,'edFreqSet',i,m.al)}`:''}</div>`).join('');}
 function edFreqSet(i,f){if(!EDRX[i])return;EDRX[i].freq=EDRX[i].freq===f?'':f;edRxHTML();asChanged();}
 function edRxDel(i){EDRX.splice(i,1);edRxHTML();asChanged();}
 /* ================= EDIT VISIT ================= */
@@ -1649,7 +1730,8 @@ function doPrint(){document.body.classList.add('printing');window.print();setTim
 /* ================= AUTOSAVE FOR A NEW VISIT AND A NEW PATIENT (no save button) =================
    The mapping below mirrors saveVisit() and saveNewPatient(); e2e_autonew.js checks the two paths
    produce the same row, so drift shows up as a failing test. */
-const SYNCVID={};
+const SYNCVID=(function(){try{return JSON.parse(localStorage.getItem('clinic_syncvid_v1')||'{}')}catch(e){return{}}})();
+function syncvidSave(){try{const k=Object.keys(SYNCVID);if(k.length>200)k.slice(0,k.length-200).forEach(x=>delete SYNCVID[x]);localStorage.setItem('clinic_syncvid_v1',JSON.stringify(SYNCVID))}catch(e){}}
 let VAUTO={code:null,cvid:null,last:'',timer:null};
 let NAUTO={code:null,last:'',timer:null,vcvid:null,vlast:''};
 function visitFormData(code){
@@ -1747,9 +1829,21 @@ async function npAutoCommit(){
   const vsig=JSON.stringify(d.v);
   if(vsig!==NAUTO.vlast){
    const q=QUEUE.find(x=>x.cvid===NAUTO.vcvid);
-   if(!q){NAUTO.vcvid=newCvid();QUEUE.push({cvid:NAUTO.vcvid,clinic:d.clinic,code:String(NAUTO.code).toUpperCase(),v:d.v,chronic:[],flags:null,ts:Date.now(),status:'pending'})}
-   else q.v=d.v;
-   NAUTO.vlast=vsig;await queueSave();renderSync();syncQueue();
+   if(q){q.v=d.v;NAUTO.vlast=vsig;await queueSave();renderSync();syncQueue();}
+   else{
+    const vid=NAUTO.vcvid?SYNCVID[NAUTO.vcvid]:null;
+    if(vid){                                                    /* already uploaded once: update that visit, never add a second row */
+     NAUTO.vlast=vsig;
+     const fields={cc:d.v.cc,vit:d.v.vit,exam:d.v.exam,labs:d.v.labs,img:d.v.img,inv:d.v.inv,dx:d.v.dx,rx:d.v.rx,notes:d.v.notes};
+     try{const np2=await server('apiUpdateVisit',d.clinic,String(NAUTO.code).toUpperCase(),vid,fields);if(np2)replacePatient(np2);asLine('✓ اتحفظ '+asTime())}
+     catch(e){asLine('⏳ هيتحفظ لما النت يرجع','off');
+      enqEdit({eid:newEid(),key:'visit:'+d.clinic+':'+String(NAUTO.code).toUpperCase()+':'+vid+':auto',kind:'visit',clinic:d.clinic,code:String(NAUTO.code).toUpperCase(),vid:vid,fields:fields,base:{},ts:Date.now(),status:'pending',err:''})}
+    }else{
+     NAUTO.vcvid=newCvid();NAUTO.vlast=vsig;
+     QUEUE.push({cvid:NAUTO.vcvid,clinic:d.clinic,code:String(NAUTO.code).toUpperCase(),v:d.v,chronic:[],flags:null,ts:Date.now(),status:'pending'});
+     await queueSave();renderSync();syncQueue();
+    }
+   }
   }
  }
 }
@@ -1878,6 +1972,7 @@ function init(){
  if(mP){go('patient',mP[1].toUpperCase());return}
  renderHome();}
 boot();
+setTimeout(flushDrugq,4000);
 /* ===== new version: one automatic reload at launch only, never during his work ===== */
 const BOOT_AT=Date.now();
 const BOOT_HAD_CTRL=('serviceWorker' in navigator)&&!!navigator.serviceWorker.controller;
@@ -1920,4 +2015,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-          }
+                                                                                                                                                            }
