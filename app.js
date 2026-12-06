@@ -373,7 +373,10 @@ async function syncQueue(){
    try{
     let np=q.visitDone?null:await api('apiAddVisit',[q.clinic,q.code,{v:q.v,chronic:q.chronic||[],cvid:q.cvid}]);
     if(np){q.visitDone=true;q.status='pending';q.err='';await queueSave();
-     try{const nv=(np.visits||[]).filter(x=>x.id&&x.d===q.v.d&&x.cc===q.v.cc).pop();if(nv){SYNCVID[q.cvid]=nv.id;syncvidSave()}}catch(_){}}
+     try{const all=(np.visits||[]).filter(x=>x.id);
+      let nv=all.filter(x=>x.d===q.v.d&&x.cc===q.v.cc).pop();          /* exact match when nothing changed */
+      if(!nv)nv=all[all.length-1];                                      /* otherwise the newest row is the one just created */
+      if(nv){SYNCVID[q.cvid]=nv.id;syncvidSave()}}catch(_){}}
     if(q.flags){
      const cur=np||findPatient(q.code);
      const hx=setHxFlags((cur&&cur.hx)||'',q.flags);
@@ -768,6 +771,35 @@ function render(){asFlush();fab.style.display='none';fab.innerHTML='';padPrint.i
  else if(view.name==='editcode')renderEditCode(view.code);
  else if(view.name==='editvisit')renderEditVisit(view.code);
 }
+/* ---- تسجيلات واردة من تليجرام (تاب Intake) ---- */
+function intakeSeenAt(){return +(localStorage.getItem('intake_seen')||0)}
+function intakeRows(){
+ const seen=intakeSeenAt();
+ return (DB.intake||[]).filter(r=>{const c=cairoStamp(r.t);const t=c?Date.parse(c+'+02:00'):NaN;return isNaN(t)?true:t>seen});
+}
+function intakeLabel(r){
+ const code=r.ref||r.code||'';
+ if(r.result==='created')return 'اتسجل — كود '+code;
+ if(r.result==='dup_same')return 'مسجل قبل كده — كود '+code;
+ if(r.result==='dup_name')return 'الاسم متسجل قبل كده — كود '+code;
+ if(r.result==='code_taken')return 'الكود '+(r.code||'')+' كان مستخدم — اتحفظ بكود '+code;
+ return '⚠ '+(r.note||'تسجيل فيه مشكلة');
+}
+function intakeSection(){
+ const rows=intakeRows();if(!rows.length)return '';
+ const one=r=>{
+  const p=(r.ref&&findPatient(r.ref))||null;
+  const cl=r.clinic==='san'?'سنتريس':'أبوكبير';
+  const t=cairoStamp(r.t);
+  return `<div class="it" ${p?`onclick="go('patient','${esc(p.code)}')" style="cursor:pointer"`:''}>
+   <div style="font-weight:700">${esc(r.name||'')}${p?'':' <span style="font-weight:400;color:#b00020">(الملف مش موجود)</span>'}</div>
+   <div style="font-size:12.5px;color:#556">${cl}${r.code?' · الكود اللي جاي '+esc(r.code):''} · ${esc(intakeLabel(r))}${t?' · '+esc(regText({created:t})):''}</div></div>`;};
+ return `<div class="box" style="margin:0 0 10px;border:1px solid #c9a227;background:#fffdf5">
+  <div class="sec" style="margin-top:0">تسجيلات واردة (${rows.length})</div>
+  ${rows.slice(0,8).map(one).join('')}
+  <button class="btn s" style="width:100%;margin-top:6px;font-size:12.5px" onclick="intakeDone()">تم — إخفاء</button></div>`;
+}
+function intakeDone(){try{localStorage.setItem('intake_seen',String(Date.now()))}catch(e){}if(view&&view.name==='home')renderHome();}
 function renderHome(){
  if(typeof startProbe==='function')startProbe();
  setTop(`<h1>عيادات د. محمد عماد</h1><div class="sub">ملفات المرضى والروشتات — أبوكبير وسنتريس · البيانات محفوظة على Google Sheets</div>${DB.testMode?'<span class="demo">وضع تجريبي (TEST MODE)</span>':''}`);
@@ -790,6 +822,7 @@ function renderHome(){
   <button class="btn s" style="width:100%;margin-top:6px" onclick="toggleMenu(false)">إغلاق</button>
  </div></div>
  <div id="lastref" onclick="refreshData(true)" style="text-align:center;font-size:11px;color:#6b7c85;margin:2px 0 6px;cursor:pointer"></div>
+ ${intakeSection()}
  <div id="results">${listCards(list)}</div>`;
  updateRef();
 }
@@ -1915,11 +1948,11 @@ async function npAutoCommit(){
      try{const np2=await server('apiUpdateVisit',d.clinic,String(NAUTO.code).toUpperCase(),vid,fields);if(np2)replacePatient(np2);asLine('✓ اتحفظ '+asTime())}
      catch(e){asLine('⏳ هيتحفظ لما النت يرجع','off');
       enqEdit({eid:newEid(),key:'visit:'+d.clinic+':'+String(NAUTO.code).toUpperCase()+':'+vid+':auto',kind:'visit',clinic:d.clinic,code:String(NAUTO.code).toUpperCase(),vid:vid,fields:fields,base:{},ts:Date.now(),status:'pending',err:''})}
-    }else{
+    }else if(!NAUTO.vcvid){                                        /* first visit of this form: create exactly once */
      NAUTO.vcvid=newCvid();NAUTO.vlast=vsig;
      QUEUE.push({cvid:NAUTO.vcvid,clinic:d.clinic,code:String(NAUTO.code).toUpperCase(),v:d.v,chronic:[],flags:null,ts:Date.now(),status:'pending'});
      await queueSave();renderSync();syncQueue();
-    }
+    }else{asLine('⏳ في انتظار رفع الزيارة…')}                     /* upload still in flight: never add a second row */
    }
   }
  }
@@ -2092,4 +2125,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-      }
+       }
