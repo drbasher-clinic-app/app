@@ -1112,10 +1112,33 @@ async function saveNewPatient(){
   else{p.clinic=clinic;p.visits=[];if(!p.code){const mx=Math.max(0,...allPatients().filter(x=>x.clinic===clinic).map(x=>parseInt(x.code.replace(/^S/i,''),10)||0));p.code=(clinic==='san'?'S':'')+(mx+1);}if(hasVisit)p.visits.push(v);DB.patients.push(p);drClear('addpatient:new');toast('اتحفظ — كود '+p.code);go('patient',p.code);}
  }catch(e){errToast(e);const nb=document.getElementById('npbtn');if(nb)nb.disabled=false;}}
 /* ================= PATIENT FILE ================= */
+/* ===== edit the patient's name in place ===== */
+function nameEdit(code){
+ const p=findPatient(code);if(!p)return;
+ const el=document.getElementById('nmname');if(!el)return;
+ el.onclick=null;
+ el.innerHTML=`<input id="nmtxt" dir="auto" value="${esc(p.name||'')}" style="font-size:17px;font-weight:800;padding:4px 6px;border-radius:8px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.12);color:inherit;width:100%;max-width:230px">
+  <div style="font-size:11.5px;font-weight:400;opacity:.9;margin-top:3px">الاسم بيتحفظ لوحده. فاضي مش هيتحفظ.</div>
+  <div id="nmerr" style="font-size:11.5px;font-weight:700;color:#ffe08a;margin-top:2px"></div>
+  <button class="btn s" id="asundo" style="display:none;margin-top:6px;font-size:12px" onclick="asUndo()">↩ تراجع</button>`;
+ const inp=document.getElementById('nmtxt');
+ inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(_){}
+ asSet({key:'patient:'+p.clinic+':'+p.code.toUpperCase()+':name',kind:'patient',clinic:p.clinic,code:p.code.toUpperCase(),vid:null,
+  snap:{name:p.name||''},base:{name:p.name||''},
+  read:()=>({name:String((document.getElementById('nmtxt')||{}).value||'').replace(/\s+/g,' ').trim()}),
+  write:f=>{const e=document.getElementById('nmtxt');if(e)e.value=f.name},
+  guard:f=>{const m=document.getElementById('nmerr');
+   if(!f.name){if(m)m.textContent='الاسم مينفعش يبقى فاضي — سيبته زي ما هو';return false}
+   if(m)m.textContent='';return true},
+  applyLocal:pf=>{const q=findPatient(code);if(q)q.name=pf.name},
+  commit:async pf=>{if(isGAS)return await server('apiUpdatePatient',p.clinic,String(code).toUpperCase(),{name:pf.name});
+   const q=findPatient(code);if(q)q.name=pf.name}});
+ inp.addEventListener('input',asChanged);
+}
 function renderPatient(code){
  const p=findPatient(code);if(!p)return renderHome();
  const c=CLINICS[p.clinic];
- setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm">${esc(p.name)}</div>
+ setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm" id="nmname" onclick="nameEdit('${p.code}')" style="cursor:pointer">${esc(p.name)}<span style="font-size:11px;opacity:.65;font-weight:400"> ✏️</span></div>
   <div class="meta">كود <b dir="ltr" onclick="go('editcode','${p.code}')" style="direction:ltr;cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.55);padding-bottom:1px">${esc(p.code)}</b> · ${p.age} سنة · ${c.name}${regLine(p)}<br>${esc(p.addr)}</div></div>`);
  const visits=[...p.visits].reverse();
  const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='—').join(' + ');
@@ -2125,4 +2148,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-       }
+}
