@@ -773,9 +773,12 @@ function render(){asFlush();fab.style.display='none';fab.innerHTML='';padPrint.i
 }
 /* ---- تسجيلات واردة من تليجرام (تاب Intake) ---- */
 function intakeSeenAt(){return +(localStorage.getItem('intake_seen')||0)}
+const INTAKE_ATTN={dup_same:1,dup_name:1,code_taken:1,error:1};   /* البانر للحالات اللي محتاجة قرار بس — التسجيل النضيف مش محتاج قرار */
 function intakeRows(){
  const seen=intakeSeenAt();
- return (DB.intake||[]).filter(r=>{const c=cairoStamp(r.t);const t=c?Date.parse(c+'+02:00'):NaN;return isNaN(t)?true:t>seen});
+ return (DB.intake||[]).filter(r=>{
+  if(!INTAKE_ATTN[String(r.result||'')]) return false;
+  const c=cairoStamp(r.t);const t=c?Date.parse(c+'+02:00'):NaN;return isNaN(t)?true:t>seen});
 }
 function intakeLabel(r){
  const code=r.ref||r.code||'';
@@ -795,7 +798,7 @@ function intakeSection(){
    <div style="font-weight:700">${esc(r.name||'')}${p?'':' <span style="font-weight:400;color:#b00020">(الملف مش موجود)</span>'}</div>
    <div style="font-size:12.5px;color:#556">${cl}${r.code?' · الكود اللي جاي '+esc(r.code):''} · ${esc(intakeLabel(r))}${t?' · '+esc(regText({created:t})):''}</div></div>`;};
  return `<div class="box" style="margin:0 0 10px;border:1px solid #c9a227;background:#fffdf5">
-  <div class="sec" style="margin-top:0">تسجيلات واردة (${rows.length})</div>
+  <div class="sec" style="margin-top:0">تسجيلات محتاجة قرار (${rows.length})</div>
   ${rows.slice(0,8).map(one).join('')}
   <button class="btn s" style="width:100%;margin-top:6px;font-size:12.5px" onclick="intakeDone()">تم — إخفاء</button></div>`;
 }
@@ -840,7 +843,7 @@ function isNewToday(p){const c=cairoStamp(p.created);return !!c&&c.slice(0,10)==
 function regText(p){const c=cairoStamp(p.created);if(!c||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(c))return '';const d=c.slice(0,10).split('-');let t=d[2]+'/'+d[1]+'/'+d[0];
  if(c.slice(11,16)!=='00:00'||c.length>10){const h=+c.slice(11,13),m=c.slice(14,16);if(c.slice(11,19)!=='00:00:00')t+=' '+(h%12||12)+':'+m+(h<12?' ص':' م')}
  return t}
-function regLine(p){const t=regText(p);return t?' · سُجّل '+t:''}
+function regLine(p){const t=regText(p);return t?' · اتسجل '+t:''}
 function newestFirst(list){return list.map((p,i)=>[p,i]).sort((a,b)=>{const x=cairoStamp(a[0].created),y=cairoStamp(b[0].created);return x<y?1:x>y?-1:a[1]-b[1]}).map(z=>z[0])}
 
 /* ---- Arabic-insensitive search (search only, data is never changed) ---- */
@@ -2148,4 +2151,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-}
+  }
