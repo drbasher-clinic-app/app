@@ -376,6 +376,7 @@ async function addDrugToList(name){
 const isGAS=true;
 const API_URL=(window.CLINIC_API_URL||'').trim();
 const TOK_KEY='clinic_tok',Q_KEY='clinic_queue_v1',Q_BAK='clinic_queue_bak_v1';
+let API_CODE='';                    /* كود السيرفر المنشور — بيحدد لو أرشفة الزيارة متاحة */
 function getTok(){try{return localStorage.getItem(TOK_KEY)||''}catch(e){return ''}}
 function apiErr(msg,code){const e=new Error(msg);e.code=code;return e}
 /* small IndexedDB key-value store */
@@ -657,7 +658,7 @@ const PROBE_MS=20000;let fpTimer=null,lastFp='',noVerApi=false;
 async function probeTick(){
  if(noVerApi||document.hidden||!navigator.onLine||!getTok()||!API_URL||refreshing||syncing)return;
  try{
-  const fp=await api('apiVersion',[],8000);const s=JSON.stringify(fp);
+  const fp=await api('apiVersion',[],8000);if(fp&&fp.code)API_CODE=String(fp.code);const s=JSON.stringify(fp);
   if(!lastFp){lastFp=s;return}
   if(s!==lastFp){lastFp=s;refreshData(true)}
  }catch(e){if(e&&e.code==='SERVER')noVerApi=true}
@@ -740,6 +741,42 @@ function deleteFlow(code){
  };
  setTimeout(()=>inp.focus(),100);
 }
+/* ---- أرشفة زيارة واحدة: بتتشال من التطبيق وبتتحفظ في تاب «أرشيف» في شيت العيادة ---- */
+function apiVisitArchive(){
+ const n=parseInt(String(API_CODE||'').replace(/[^0-9]/g,''),10);
+ return n>=13;
+}
+function visitArchive(code,k){
+ const p=findPatient(code);if(!p)return;
+ const v=p.visits[k];if(!v)return;
+ if(v.pending){                                       /* لسه مرفعتش: مفيش صف في الشيت أصلاً */
+  if(!confirm('الزيارة دي لسه مرفعتش للسيرفر — هتتشال من الموبايل بس. متأكد؟'))return;
+  QUEUE=QUEUE.filter(q=>q.cvid!==v.cvid);queueSave();
+  p.visits=p.visits.filter(x=>x!==v);render();toast('اتشالت من الموبايل');return;
+ }
+ if(!navigator.onLine){toast('الحذف محتاج نت');return}
+ const only=p.visits.length===1;
+ const ov=document.createElement('div');ov.id='arov';
+ ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:70;display:flex;align-items:center;justify-content:center;padding:14px';
+ ov.innerHTML=`<div style="background:#fff;width:100%;max-width:440px;border-radius:14px;padding:16px">
+  <div style="font-weight:800;color:#b00020;margin-bottom:8px">🗑 حذف زيارة</div>
+  <div style="font-size:14px;line-height:1.8">زيارة <b>${esc(fmtD(v.d))}</b> — <b>${esc(p.name)}</b> (كود <span dir="ltr">${esc(p.code)}</span>)<br>
+  هتتشال من التطبيق ومن التقارير، وبتتحفظ في تاب «أرشيف» في شيت ${esc(CLINICS[p.clinic].name)} وتقدر ترجّعها من هناك.${only?'<br><b>دي الزيارة الوحيدة في الملف — الملف هيفضل موجود من غير زيارات.</b>':''}</div>
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="btn s" style="flex:1" id="ar-x">إلغاء</button><button class="btn p" style="flex:1;background:#b00020" id="ar-go">أرشفة الزيارة</button></div></div>`;
+ document.body.appendChild(ov);
+ document.getElementById('ar-x').onclick=()=>ov.remove();
+ const btn=document.getElementById('ar-go');
+ btn.onclick=async()=>{
+  btn.disabled=true;btn.textContent='بتتشال…';
+  try{
+   const np=await server('apiArchiveVisit',p.clinic,p.code,v.id);
+   if(np)replacePatient(np);else p.visits=p.visits.filter(x=>x!==v);
+   EDITS=EDITS.filter(x=>!String(x.key||'').startsWith('visit:'+p.clinic+':'+String(p.code).toUpperCase()+':'+v.id));eqSave();
+   try{await KV.set('db',DB)}catch(e){}
+   ov.remove();toast('اتأرشفت الزيارة — موجودة في تاب الأرشيف');render();
+  }catch(e){btn.disabled=false;btn.textContent='أرشفة الزيارة';errToast(e)}
+ };
+}
 /* ---- setup screen (token typed once on the phone) ---- */
 function showSetup(e){
  setTop('<div class="tt">الإعداد</div>');
@@ -764,6 +801,7 @@ async function boot(){
   try{
    if(!API_URL||!getTok())throw apiErr('setup',API_URL?'AUTH':'NOCFG');
    DB=await api('apiInit',[],15000);
+   try{const vr=await api('apiVersion',[],8000);API_CODE=String((vr&&vr.code)||'')}catch(e){}
    try{await KV.set('db',DB);await KV.set('db_at',new Date().toISOString())}catch(e){}
    fromCache=false;lastRefAt=Date.now();
   }catch(e){
@@ -1229,6 +1267,7 @@ function renderPatient(code){
    ${hasV(v.inv)?`<div class="row"><b>فحوصات مطلوبة:</b> ${esc(v.inv)}</div>`:''}
    ${rxTxt(v)?`<div class="row"><b>العلاج:</b> ${esc(rxTxt(v))}</div>`:''}
    ${hasV(v.notes)?`<div class="row"><b>ملاحظات:</b> ${esc(v.notes)}</div>`:''}
+   ${apiVisitArchive()?`<div class="row" style="padding-top:0"><a onclick="visitArchive('${p.code}',${p.visits.indexOf(v)})" style="color:#b00020;font-size:12px;cursor:pointer">🗑 حذف الزيارة</a></div>`:''}
   </div>`).join('')||'<div class="empty">لا توجد زيارات بعد</div>')+`<div style="text-align:center;margin:26px 0 100px"><button class="btn s" style="font-size:12px;color:#888;padding:4px 12px" onclick="fileMenu('${p.code}')">⚙ خيارات الملف</button></div>`;
  fab.style.display='flex';
  fab.innerHTML=`<button class="btn p" onclick="startRx('${p.code}')">🖨 روشتة جديدة</button>
@@ -2205,4 +2244,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-                 }
+  }
