@@ -48,7 +48,8 @@ let invState={};
 function invInit(tid){
  invState[tid]={manual:false};
  const host=document.getElementById(tid+'-pick');if(!host)return;
- host.innerHTML=`<select class="fi" id="${tid}-invsel" onchange="invState['${tid}'].manual=true;invShow('${tid}',this.value)"></select>
+ host.innerHTML=`<div class="chk-grid" id="${tid}-invfreq"></div>
+ <select class="fi" id="${tid}-invsel" onchange="invState['${tid}'].manual=true;invShow('${tid}',this.value)"></select>
  <input class="fi" id="${tid}-invsrch" style="margin-top:6px" dir="ltr" placeholder="🔍 ابحث في كل التحاليل (مثال: ANA, celiac, vitamin D)" oninput="invSearch('${tid}',this.value)">
  <div class="chk-grid" id="${tid}-invpanel" style="margin-top:6px"></div>
  <div class="empty" style="padding:2px 0 4px">اختار تحليل يتحط في الخانة فوق، شيل العلامة يتمسح. وتقدر تكتب أي تحليل بنفسك برضه.</div>`;
@@ -101,12 +102,55 @@ function invSearch(tid,q){
  const curName=(()=>{const g=INVEST_GROUPS.find(x=>x[0]===sel.value);return g?g[1]:''})();
  const head='<div class="empty" style="padding:0 0 6px;font-size:12px;text-align:start">🔎 بتبحث في كل الأقسام'+
   (secOn&&curName?' — القسم المفتوح ('+esc(curName)+') مش بيحدد النتايج':'')+'</div>';
+ invFreqRender(tid);
  panel.innerHTML=head+(rows.slice(0,80).map(x=>`<label class="chk"><input type="checkbox" ${cur.includes(' '+x.t.toLowerCase()+' ')?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${esc(x.t)}"> ${esc(x.t)} <small style="color:#888">· ${esc(x.s)}</small></label>`).join('')||'<div class="empty">مفيش نتيجة — اكتب التحليل في الخانة فوق</div>');}
+/* ---- الأكثر طلبًا: من زياراته هو، آخر ١٢ شهر، بنفس كتابته ---- */
+let INV_FREQ_DB=null,INV_FREQ_CACHE=null;
+function invFreqPass(cut){
+ const map=new Map();
+ (DB&&DB.patients||[]).forEach(function(p){(p.visits||[]).forEach(function(v){
+  const s=String(v.inv||'');if(!s.trim())return;
+  if(cut){const t=Date.parse(String(v.d||'').slice(0,10)+'T00:00:00+02:00');if(!isNaN(t)&&t<cut)return;}
+  s.split(/[,\u060C\/]| - |\+/).forEach(function(raw){
+   const lab=raw.trim();if(!lab||lab.length>60)return;
+   const k=nName(lab);if(!k||k.length<2)return;
+   let e=map.get(k);if(!e){e={k:k,n:0,v:{}};map.set(k,e);}
+   e.n++;const lk=lab.toLowerCase();e.v[lk]=e.v[lk]||{lab:lab,c:0};e.v[lk].c++;
+  });});});
+ const out=[];
+ map.forEach(function(e){
+  if(e.n<2)return;
+  let best=null;for(const lk in e.v){if(!best||e.v[lk].c>best.c)best=e.v[lk];}
+  out.push({k:e.k,label:best.lab,n:e.n});
+ });
+ out.sort(function(a,b){return b.n-a.n||a.label.length-b.label.length;});
+ return out;
+}
+function invFreq(){
+ if(INV_FREQ_DB===DB&&INV_FREQ_CACHE)return INV_FREQ_CACHE;
+ let out=invFreqPass(Date.now()-365*864e5).slice(0,10);
+ if(out.length<10){
+  const have={};out.forEach(function(x){have[x.k]=1;});
+  invFreqPass(0).forEach(function(x){if(out.length<10&&!have[x.k])out.push(x);});
+ }
+ INV_FREQ_DB=DB;INV_FREQ_CACHE=out;return out;
+}
+function invFreqRender(tid){
+ const el=document.getElementById(tid+'-invfreq');if(!el)return;
+ el.innerHTML=invFreqHTML(tid);}
+function invFreqHTML(tid){
+ const f=invFreq();if(!f.length)return '';
+ const inp=document.getElementById(tid);
+ const have=inp?String(inp.value).split(/[,\u060C\/]| - |\+/).map(function(x){return nName(x);}):[];
+ return '<div class="sec" style="grid-column:1/-1;margin:2px 0 2px">الأكثر طلبًا</div>'+
+  f.map(function(x){return `<label class="chk"><input type="checkbox" ${have.indexOf(x.k)>=0?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${esc(x.label)}"> ${esc(x.label)} <small style="color:#888">· ${x.n}</small></label>`;}).join('');
+}
 function invShow(tid,gid){
  const sr=document.getElementById(tid+'-invsrch');if(sr)sr.value='';
  const g=INVEST_GROUPS.find(x=>x[0]===gid);if(!g)return;
  const inp=document.getElementById(tid);
  const cur=' '+inp.value.toLowerCase()+' ';
+ invFreqRender(tid);
  document.getElementById(tid+'-invpanel').innerHTML=g[2].map(t=>`<label class="chk"><input type="checkbox" ${cur.includes(t.toLowerCase())?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${t}"> ${t}</label>`).join('');}
 function invTick(tid,test,on){
  const inp=document.getElementById(tid);
@@ -114,7 +158,7 @@ function invTick(tid,test,on){
  const i=parts.findIndex(p=>p.toLowerCase()===test.toLowerCase());
  if(on&&i<0)parts.push(test);
  if(!on&&i>=0)parts.splice(i,1);
- inp.value=parts.join(' - ');}
+ inp.value=parts.join(' - ');invFreqRender(tid);}
 const DEMO_DRUGS=[
  {n:'Gastreg 200 mg tab',d:'1 tab',f:'3 times daily before meals',t:'2 weeks',c:'GI'},
  {n:'Colona tab',d:'1 tab',f:'3 times daily',t:'2 weeks',c:'GI'},
@@ -2151,4 +2195,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-  }
+}
