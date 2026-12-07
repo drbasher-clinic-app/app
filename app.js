@@ -153,7 +153,7 @@ function invFreqHTML(tid){
  const inp=document.getElementById(tid);
  const have=inp?String(inp.value).split(/[,\u060C\/]| - |\+/).map(function(x){return nName(x);}):[];
  return '<div class="sec" style="grid-column:1/-1;margin:2px 0 2px">الأكثر طلبًا</div>'+
-  f.map(function(x){return `<label class="chk"><input type="checkbox" ${have.indexOf(x.k)>=0?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${esc(x.label)}"> ${esc(x.label)} <small style="color:#888">· ${x.n}</small></label>`;}).join('');
+  f.map(function(x){return `<label class="chk"><input type="checkbox" ${have.indexOf(x.k)>=0?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${esc(x.label)}"> ${esc(x.label)}</label>`;}).join('');
 }
 function invShow(tid,gid){
  const sr=document.getElementById(tid+'-invsrch');if(sr)sr.value='';
@@ -2244,4 +2244,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-  }
+}
