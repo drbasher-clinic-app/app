@@ -48,7 +48,10 @@ let invState={};
 function invInit(tid,clinic){
  invState[tid]={manual:false,clinic:clinic||null};
  const host=document.getElementById(tid+'-pick');if(!host)return;
- host.innerHTML=`<button type="button" class="btn s" style="width:100%;margin-top:6px" onclick="invOpen('${tid}')">🔬 اختيار التحاليل</button>`;
+ /* الأكثر طلبًا ظاهرة هنا على طول — من غير بوب أب ولا زرار */
+ host.innerHTML=`<div class="chk-grid" id="${tid}-usual" style="margin-top:6px"></div>
+ <button type="button" class="btn s" style="width:100%;margin-top:6px" onclick="invOpen('${tid}')">🔬 باقي التحاليل</button>`;
+ invFreqRender(tid);
 }
 /* البلوك مش ثابت في الفورم: بيتفتح في نافذة منبثقة لما يدوس الزرار */
 function invOpen(tid){
@@ -59,7 +62,6 @@ function invOpen(tid){
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
    <div style="font-weight:800">التحاليل المطلوبة</div>
    <button type="button" class="btn s" style="padding:4px 18px;width:auto;flex:0 0 auto" onclick="invClose('${tid}')">تم</button></div>
-  <div class="chk-grid" id="${tid}-invfreq"></div>
   <select class="fi" id="${tid}-invsel" onchange="invState['${tid}'].manual=true;invShow('${tid}',this.value)"></select>
   <input class="fi" id="${tid}-invsrch" style="margin-top:6px" dir="ltr" placeholder="🔍 ابحث في كل التحاليل (مثال: ANA, celiac, vitamin D)" oninput="invSearch('${tid}',this.value)">
   <div class="chk-grid" id="${tid}-invpanel" style="margin-top:6px"></div>
@@ -80,7 +82,8 @@ function invSuggestIds(){
  return out;}
 function invRefresh(tid){
  const st=invState[tid];if(!st)return;
- const sel=document.getElementById(tid+'-invsel');if(!sel)return;
+ invFreqRender(tid);
+ const sel=document.getElementById(tid+'-invsel');if(!sel)return;      /* البوب أب مش مفتوح: خلاص */
  const sug=invSuggestIds();
  const ordered=[...INVEST_GROUPS].sort((a,b)=>(sug.includes(b[0])?1:0)-(sug.includes(a[0])?1:0));
  sel.innerHTML=ordered.map(([gid,ar])=>`<option value="${gid}">${sug.includes(gid)?'⭐ ':''}${ar}</option>`).join('');
@@ -90,7 +93,7 @@ function invSearch(tid,q){
  const raw=q.trim();
  const sel=document.getElementById(tid+'-invsel');
  const panel=document.getElementById(tid+'-invpanel');
- if(!raw){invShow(tid,sel.value);return}                 /* empty box: the section view, exactly as before */
+ if(!raw){const s0=document.getElementById(tid+'-invsel');if(s0)invShow(tid,s0.value);return}
  if(!INVEST_GROUPS.length){panel.innerHTML='<div class="empty">⏳ قايمة التحاليل لسه بتتحمل — استنى ثانية</div>';return}
  const t=nName(raw);const toks=t.split(' ').filter(Boolean);
  const cur=' '+document.getElementById(tid).value.toLowerCase()+' ';
@@ -161,14 +164,13 @@ function invFreqClinic(tid){
  return clinicFilter!=='all'?clinicFilter:'';
 }
 function invFreqRender(tid){
- const el=document.getElementById(tid+'-invfreq');if(!el)return;
+ const el=document.getElementById(tid+'-usual');if(!el)return;
  el.innerHTML=invFreqHTML(tid);}
 function invFreqHTML(tid){
  const f=invFreq(invFreqClinic(tid));if(!f.length)return '';
  const inp=document.getElementById(tid);
  const have=inp?String(inp.value).split(/[,\u060C\/]| - |\+/).map(function(x){return nName(x);}):[];
- return '<div class="sec" style="grid-column:1/-1;margin:2px 0 2px">الأكثر طلبًا</div>'+
-  f.map(function(x){return `<label class="chk"><input type="checkbox" ${have.indexOf(x.k)>=0?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${esc(x.label)}"> ${esc(x.label)}</label>`;}).join('');
+ return f.map(function(x){return `<label class="chk"><input type="checkbox" ${have.indexOf(x.k)>=0?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${esc(x.label)}"> ${esc(x.label)}</label>`;}).join('');
 }
 function invShow(tid,gid){
  const sr=document.getElementById(tid+'-invsrch');if(sr)sr.value='';
@@ -183,7 +185,9 @@ function invTick(tid,test,on){
  const i=parts.findIndex(p=>p.toLowerCase()===test.toLowerCase());
  if(on&&i<0)parts.push(test);
  if(!on&&i>=0)parts.splice(i,1);
- inp.value=parts.join(' - ');invFreqRender(tid);}
+ inp.value=parts.join(' - ');invFreqRender(tid);
+ const sel=document.getElementById(tid+'-invsel');
+ if(sel){const sr=document.getElementById(tid+'-invsrch');if(sr&&sr.value.trim())invSearch(tid,sr.value);else invShow(tid,sel.value);}}
 const DEMO_DRUGS=[
  {n:'Gastreg 200 mg tab',d:'1 tab',f:'3 times daily before meals',t:'2 weeks',c:'GI'},
  {n:'Colona tab',d:'1 tab',f:'3 times daily',t:'2 weeks',c:'GI'},
@@ -2369,4 +2373,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-      }
+}
