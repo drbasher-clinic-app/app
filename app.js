@@ -48,12 +48,27 @@ let invState={};
 function invInit(tid,clinic){
  invState[tid]={manual:false,clinic:clinic||null};
  const host=document.getElementById(tid+'-pick');if(!host)return;
- host.innerHTML=`<div class="chk-grid" id="${tid}-invfreq"></div>
- <select class="fi" id="${tid}-invsel" onchange="invState['${tid}'].manual=true;invShow('${tid}',this.value)"></select>
- <input class="fi" id="${tid}-invsrch" style="margin-top:6px" dir="ltr" placeholder="🔍 ابحث في كل التحاليل (مثال: ANA, celiac, vitamin D)" oninput="invSearch('${tid}',this.value)">
- <div class="chk-grid" id="${tid}-invpanel" style="margin-top:6px"></div>
- <div class="empty" style="padding:2px 0 4px">اختار تحليل يتحط في الخانة فوق، شيل العلامة يتمسح. وتقدر تكتب أي تحليل بنفسك برضه.</div>`;
+ host.innerHTML=`<button type="button" class="btn s" style="width:100%;margin-top:6px" onclick="invOpen('${tid}')">🔬 اختيار التحاليل</button>`;
+}
+/* البلوك مش ثابت في الفورم: بيتفتح في نافذة منبثقة لما يدوس الزرار */
+function invOpen(tid){
+ if(document.getElementById(tid+'-invov'))return;
+ const ov=document.createElement('div');ov.id=tid+'-invov';
+ ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70;display:flex;align-items:flex-end;justify-content:center';
+ ov.innerHTML=`<div style="background:#fff;width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+   <div style="font-weight:800">التحاليل المطلوبة</div>
+   <button type="button" class="btn s" style="padding:4px 18px;width:auto;flex:0 0 auto" onclick="invClose('${tid}')">تم</button></div>
+  <div class="chk-grid" id="${tid}-invfreq"></div>
+  <select class="fi" id="${tid}-invsel" onchange="invState['${tid}'].manual=true;invShow('${tid}',this.value)"></select>
+  <input class="fi" id="${tid}-invsrch" style="margin-top:6px" dir="ltr" placeholder="🔍 ابحث في كل التحاليل (مثال: ANA, celiac, vitamin D)" oninput="invSearch('${tid}',this.value)">
+  <div class="chk-grid" id="${tid}-invpanel" style="margin-top:6px"></div>
+  <div class="empty" style="padding:2px 0 4px">اختار تحليل يتحط في الخانة، شيل العلامة يتمسح. وتقدر تكتب أي تحليل بنفسك برضه.</div>
+  <div style="height:6px"></div></div>`;
+ ov.onclick=e=>{if(e.target===ov)invClose(tid)};
+ document.body.appendChild(ov);
  invRefresh(tid);}
+function invClose(tid){const ov=document.getElementById(tid+'-invov');if(ov)ov.remove();}
 function invSuggestIds(){
  const out=[];
  for(const cid of Object.keys(CHRONIC2INV)){
@@ -853,6 +868,7 @@ function padFieldsHTML(p,items,x,mode){
 }
 /* ================= VIEWS ================= */
 function render(){asFlush();fab.style.display='none';fab.innerHTML='';padPrint.innerHTML='';reportPrint.innerHTML='';
+ document.querySelectorAll('[id$="-invov"]').forEach(function(e){e.remove()});   /* نافذة التحاليل بتتقفل مع تغيير الشاشة */
  if(view.name==='home')renderHome();
  else if(view.name==='patient')renderPatient(view.code);
  else if(view.name==='addpatient')renderAddPatient(view.code);
@@ -866,10 +882,14 @@ function render(){asFlush();fab.style.display='none';fab.innerHTML='';padPrint.i
 /* ---- تسجيلات واردة من تليجرام (تاب Intake) ---- */
 function intakeSeenAt(){return +(localStorage.getItem('intake_seen')||0)}
 const INTAKE_ATTN={dup_same:1,dup_name:1,code_taken:1,error:1};   /* البانر للحالات اللي محتاجة قرار بس — التسجيل النضيف مش محتاج قرار */
+/* اللي اتشاف بالظبط بيتسجل بمفتاحه، مش بالوقت: كده الإخفاء بيثبت حتى لو ساعة الموبايل مش مظبوطة */
+function intakeKey(r){return [cairoStamp(r.t)||String(r.t||''),r.clinic||'',String(r.code||''),String(r.ref||''),String(r.result||'')].join('|')}
+function intakeDoneKeys(){try{const a=JSON.parse(localStorage.getItem('intake_seen_keys')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
 function intakeRows(){
- const seen=intakeSeenAt();
+ const seen=intakeSeenAt(),done=new Set(intakeDoneKeys());
  return (DB.intake||[]).filter(r=>{
   if(!INTAKE_ATTN[String(r.result||'')]) return false;
+  if(done.has(intakeKey(r))) return false;
   const c=cairoStamp(r.t);const t=c?Date.parse(c+'+02:00'):NaN;return isNaN(t)?true:t>seen});
 }
 function intakeLabel(r){
@@ -894,7 +914,13 @@ function intakeSection(){
   ${rows.slice(0,8).map(one).join('')}
   <button class="btn s" style="width:100%;margin-top:6px;font-size:12.5px" onclick="intakeDone()">تم — إخفاء</button></div>`;
 }
-function intakeDone(){try{localStorage.setItem('intake_seen',String(Date.now()))}catch(e){}if(view&&view.name==='home')renderHome();}
+function intakeDone(){
+ const rows=intakeRows();
+ let keys=intakeDoneKeys().concat(rows.map(intakeKey));
+ if(keys.length>400)keys=keys.slice(-400);
+ try{localStorage.setItem('intake_seen_keys',JSON.stringify(keys))}catch(e){}
+ try{localStorage.setItem('intake_seen',String(Date.now()))}catch(e){}
+ if(view&&view.name==='home')renderHome();}
 function renderHome(){
  if(typeof startProbe==='function')startProbe();
  setTop(`<h1>عيادات د. محمد عماد</h1><div class="sub">ملفات المرضى والروشتات — أبوكبير وسنتريس · البيانات محفوظة على Google Sheets</div>${DB.testMode?'<span class="demo">وضع تجريبي (TEST MODE)</span>':''}`);
