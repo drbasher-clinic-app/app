@@ -452,6 +452,10 @@ async function syncQueue(){
      const hx=setHxFlags((cur&&cur.hx)||'',q.flags);
      np=await api('apiUpdatePatient',[q.clinic,q.code,{hx:hx,meds:(cur&&cur.meds)||''}]);
     }
+    if(q.meds){
+     const cur=np||findPatient(q.code);
+     np=(await api('apiUpdatePatient',[q.clinic,q.code,{meds:q.meds}]))||cur;
+    }
     QUEUE=QUEUE.filter(x=>x.cvid!==q.cvid);await queueSave();
     if(np)replacePatient(np);
    }catch(e){
@@ -611,6 +615,39 @@ function planNotes(oldNotes,t){
  for(const l of lines){if(/^\s*Plan:/i.test(l)){if(!done&&t){out.push('Plan: '+t)}done=true}else out.push(l)}
  if(!done&&t)out.unshift('Plan: '+t);
  return out.join('\n')}
+function medsOf(v){const m=String((v&&v.notes)||'').match(/^\s*Meds:\s*(.+)$/mi);return m?m[1].trim():''}
+function medsNotes(oldNotes,t){
+ let lines=String(oldNotes||'').split('\n'),done=false,out=[];
+ for(const l of lines){if(/^\s*Meds:/i.test(l)){if(!done&&t){out.push('Meds: '+t)}done=true}else out.push(l)}
+ if(!done&&t)out.unshift('Meds: '+t);
+ return out.join('\n')}
+/* regular vs temporary on a picked drug: a suffix on the rx line, never a new sheet column */
+function rxKindOf(txt){
+ const s=String(txt||'');const m=s.match(/^(.*?)\s+\u2014\s+(\u0645\u0646\u062a\u0638\u0645|\u0645\u0624\u0642\u062a)(?:\s+(.*))?$/);
+ if(!m)return {t:s.trim(),reg:false,tmp:false,dur:''};
+ return {t:m[1].trim(),reg:m[2]==='\u0645\u0646\u062a\u0638\u0645',tmp:m[2]==='\u0645\u0624\u0642\u062a',dur:String(m[3]||'').trim()}}
+function rxKindTxt(x){
+ if(!x)return '';
+ if(x.reg)return ' \u2014 \u0645\u0646\u062a\u0638\u0645';
+ if(x.tmp)return ' \u2014 \u0645\u0624\u0642\u062a'+(String(x.dur||'').trim()?' '+String(x.dur).trim():'');
+ return ''}
+function mergeMeds(base,names){
+ const parts=String(base||'').split(/\s*\+|\n/).map(x=>x.trim()).filter(Boolean);
+ for(const nm of (names||[])){
+  const k=nName(nm);if(!k||k.length<3)continue;
+  if(!parts.some(pp=>{const q=nName(pp);return q.indexOf(k)>=0||(q.length>4&&k.indexOf(q)>=0)}))parts.push(nm);}
+ return parts.join(' + ')}
+/* regular meds: source of truth is the patient row (meds column), each visit keeps the copy it saw */
+async function medsSync(clinic,code,text,np){
+ if(text==null)return np;
+ const q=findPatient(code);const cur=String((q&&q.meds)||'').trim();const nv=String(text||'').trim();
+ if(nv===cur)return np;
+ if(q)q.meds=nv;
+ if(!isGAS)return np||q;
+ try{return (await server('apiUpdatePatient',clinic,String(code).toUpperCase(),{meds:nv}))||np}
+ catch(e){if(q)q.meds=cur;
+  if(e.code==='OFFLINE'){enqEdit({eid:newEid(),key:'patient:'+clinic+':'+String(code).toUpperCase()+':meds',kind:'patient',clinic:clinic,code:String(code).toUpperCase(),vid:null,fields:{meds:nv},base:{meds:cur},ts:Date.now(),status:'pending',err:''});}
+  return np}}
 /* ================= LOCAL DRAFTS (group C creation forms, on the phone only) ================= */
 let DRAFTS=(()=>{try{return JSON.parse(localStorage.getItem('clinic_drafts_v1')||'{}')}catch(e){return{}}})();
 function drSave(){try{localStorage.setItem('clinic_drafts_v1',JSON.stringify(DRAFTS))}catch(e){}}
@@ -807,7 +844,18 @@ function replacePatient(np){np=withPending(np);const i=DB.patients.findIndex(p=>
 function mergeChronic(p,list){
  if(!list||!list.length)return;
  p.chronic=p.chronic||[];
- for(const nc of list){const i=p.chronic.findIndex(c=>c.name===nc.name);if(i>=0)p.chronic[i]=nc;else p.chronic.push(nc);}}
+ const today=todayStr();
+ for(const nc of list){
+  const i=p.chronic.findIndex(c=>c.name===nc.name&&!c.stop);
+  if(i<0){p.chronic.push(Object.assign({start:nc.since||today,stop:''},nc));continue}
+  const cur=p.chronic[i];
+  if(String(cur.treatment||'').trim()!==String(nc.treatment||'').trim()){
+   cur.stop=today;                                        /* القديم بيتقفل بتاريخ النهاردة، مش بيتمسح */
+   p.chronic.push(Object.assign({start:today,stop:''},nc));
+  }else{
+   if(nc.control!==undefined)cur.control=nc.control;
+   if(!cur.start)cur.start=cur.since||'';
+  }}}
 async function boot(){
  try{
   await queueLoad();
@@ -1112,10 +1160,15 @@ function npvPick(i){
  if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
  document.getElementById('npvrxq').value='';document.getElementById('npvrxl').style.display='none';
  npvRxHTML();}
+function npvKind(i,k){const m=npvRx[i];if(!m)return;
+ if(k==='reg'){m.reg=!m.reg;if(m.reg)m.tmp=false}else{m.tmp=!m.tmp;if(m.tmp)m.reg=false}
+ npvRxHTML()}
 function npvRxHTML(){
  const el=document.getElementById('npvrxlist');if(!el)return;
  el.innerHTML=npvRx.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div></div>
   <button class="rm" onclick="npvRx.splice(${i},1);npvRxHTML()">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}
+  <div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" onclick="npvKind(${i},'reg')">منتظم</button><button type="button" class="chipbtn ${m.tmp?'on':''}" onclick="npvKind(${i},'tmp')">مؤقت</button></div>
+  ${m.tmp?`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" placeholder="المدة — مثال: 5 أيام" value="${esc(m.dur||'')}" oninput="npvRx[${i}].dur=this.value">`:''}
   <div style="margin-top:6px;font-size:12px;color:var(--mut)">كام مرة؟</div>${freqChipsHTML(m.freq,'npvFreqSet',i,m.al)}
   ${m.fixm?`<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none">${esc(m.note)}</span></div>`:`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" list="npvnotes" placeholder="طريقة الإعطاء / امتى — بالعربي (اختياري)" value="${esc(m.note)}" oninput="npvRx[${i}].note=this.value">`}${m.unv||''}</div>`).join('');
  setTimeout(npSafetyRefresh,0);
@@ -1213,7 +1266,8 @@ async function saveNewPatient(){
  const noteLines=[];
  const pl=g('npvpl');if(pl)noteLines.push('Problem list: '+pl);
  const plan=g('npvplan').replace(/\s*\n+\s*/g,' / ');if(plan)noteLines.push('Plan: '+plan);
- const rxArr=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')});
+ if(String(p.meds||'').trim())noteLines.push('Meds: '+String(p.meds).trim());
+ const rxArr=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')+rxKindTxt(x)});
  const v={d:todayStr(),cc:g('npvcc')||'—',vit:vitParts.join(', '),exam:g('npvexam'),labs:g('npvlabs'),img:g('npvimg'),
   inv:g('npvinv'),dx:g('npvdx')||'—',rx:rxArr.length?rxArr:['—'],notes:noteLines.join('\n')};
  const hasVisit=g('npvcc')||v.vit||v.exam||v.labs||v.img||v.inv||g('npvdx')||rxArr.length||noteLines.length;
@@ -1264,8 +1318,11 @@ function renderPatient(code){
  const visits=[...p.visits].reverse();
  const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='—').join(' + ');
  const hasV=x=>{const s=String(x==null?'':x).trim();return !!s&&s!=='—'};
+ const chAll=(p.chronic||[]);
+ const chCur=chAll.filter(c=>!c.stop),chOld=chAll.filter(c=>c.stop);
  const chronicBlock=`<div id="chronicbox"><div class="sec">الأمراض المزمنة</div><div class="visit" onclick="chronicEdit('${p.code}')" style="cursor:pointer">
-  ${(p.chronic&&p.chronic.length)?p.chronic.map(ch=>`<div class="row" data-bd="1" dir="ltr" style="text-align:left"><div><b>${esc(ch.name)}</b>${ch.since?` <span style="color:#888">منذ ${esc(ch.since)}</span>`:''}</div>${ch.treatment?`<div>${esc(ch.treatment)}</div>`:''}${ch.control?`<div>${esc(ch.control)}</div>`:''}</div>`).join(''):'<div class="row" style="color:#888">مفيش أمراض مزمنة مسجلة — اضغط هنا تضيفها</div>'}
+  ${chCur.length?chCur.map(ch=>`<div class="row" data-bd="1" dir="ltr" style="text-align:left"><div><b>${esc(ch.name)}</b> <span style="color:#0b6e5d;font-weight:700">(الحالي)</span>${ch.start?` <span style="color:#888">من ${esc(ch.start)}</span>`:(ch.since?` <span style="color:#888">منذ ${esc(ch.since)}</span>`:'')}</div>${ch.treatment?`<div>${esc(ch.treatment)}</div>`:''}${ch.control?`<div style="color:#888">${esc(ch.control)}</div>`:''}</div>`).join(''):'<div class="row" style="color:#888">مفيش أمراض مزمنة مسجلة — اضغط هنا تضيفها</div>'}
+  ${chOld.length?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">العلاج السابق (${chOld.length})</summary>${chOld.map(ch=>`<div class="row" data-bd="1" dir="ltr" style="text-align:left;color:#555"><div><b>${esc(ch.name)}</b> <span style="color:#888">${esc(ch.start||ch.since||'؟')} → ${esc(ch.stop)}</span></div>${ch.treatment?`<div>${esc(ch.treatment)}</div>`:''}</div>`).join('')}</details>`:''}
   <div class="row" style="color:#0b6e5d;font-weight:700;font-size:13px">✏️ اضغط للتعديل</div></div></div>`;
  const planOf=v=>{const m=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);return m?m[1].trim():''};
  const allV=p.visits.map((v,k)=>({v:v,k:k})).reverse();
@@ -1277,7 +1334,11 @@ function renderPatient(code){
  else planBody=`<div class="row" style="color:#888">لا توجد زيارات بعد</div>`;
  const firstCard=(!p.visits.length)?`<div class="visit" style="border:2px solid #c9a227;background:#fffaf0"><div class="row"><b>ملف جديد — لسه مفيش زيارة ولا تاريخ مرضي</b></div><div class="row" style="color:#666;font-size:13px">املا التاريخ المرضي والأمراض المزمنة والأدوية والزيارة الأولى مرة واحدة.</div><button class="btn p" style="width:100%;margin-top:6px" onclick="go('addpatient','${p.code}')">ابدأ الزيارة الأولى واستكمل الملف</button></div>`:'';
  const planBlock=plans.length?`<div class="sec">Plan — الخطة</div><div class="visit">${planBody}</div>`:'';
- const medsBlock=p.meds?`<div class="sec">العلاج المنتظم</div><div class="visit"><div class="row" id="medsrow" onclick="medsEdit('${p.code}')" style="cursor:pointer"><b>العلاج الحالي:</b><br><span dir="ltr">${esc(p.meds)}</span></div></div>`:'';
+ const medsAll=allV.map(x=>({d:x.v.d,k:x.k,t:medsOf(x.v)})).filter(x=>x.t&&x.t!==String(p.meds||'').trim());
+ const medsBlock=`<div class="sec">العلاج المنتظم</div><div class="visit">
+  <div class="row" id="medsrow" onclick="medsEdit('${p.code}')" style="cursor:pointer"><b>العلاج الحالي:</b><br>${p.meds?`<span dir="ltr">${esc(p.meds)}</span>`:'<span style="color:#888">مفيش علاج منتظم مسجل — اضغط هنا تكتبه</span>'}</div>
+  ${medsAll.length?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">العلاج في الزيارات السابقة (${medsAll.length})</summary>${medsAll.map(x=>`<div class="row" style="margin-top:6px"><b>${fD(x.d)}:</b><br><span dir="ltr">${esc(x.t)}</span></div>`).join('')}</details>`:''}
+ </div>`;
  const hxBlock=(p.hx)?`<div class="sec">التاريخ المرضي</div><div class="visit">
   ${p.hx?`<div class="row" onclick="go('edithx','${p.code}')" style="cursor:pointer"><b>طبي / جراحي:</b> ${esc(p.hx)}</div>`:''}
  </div>`:'';
@@ -1326,6 +1387,8 @@ function renderVisitForm(code){
   <div class="ddlist" id="npvrxl" style="display:none"></div></div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="vsafe"></div>
+ <label class="fl">العلاج المنتظم (نفس اللي في ملف المريض)</label><textarea class="fi" id="vmeds" dir="ltr" placeholder="Mellitofix Met 12.5/1000 1*2 + Erastapex Co 20/5 1*1">${esc(p.meds||'')}</textarea>
+ <div class="empty" style="padding:0 0 4px">لو غيّرته هنا بيتحدّث في ملف المريض، والنسخة القديمة بتفضل محفوظة في زيارة اليوم.</div>
  <label class="fl">Plan — الخطة (بتظهر في ملف المريض)</label><textarea class="fi" id="vplan" placeholder="مثال: تعديل جرعة، دايت، متابعة بعد أسبوعين"></textarea>
  <div style="height:12px"></div>`;
  npvRx=[];vCodeCur=p.code;npvRxHTML();invInit('vinv',p.clinic);vSafetyRefresh(p.code);
@@ -1354,9 +1417,25 @@ function chronEq(a,b){
  const A=a.map(k).sort(),B=b.map(k).sort();
  return A.every((v,i)=>v===B[i]);}
 function chronicSaveSoon(code,ms){clearTimeout(CHSAVE.timer);CHSAVE.timer=setTimeout(()=>chronicSave(code),ms||900)}
+function chronicTimeline(old,wanted){
+ const today=todayStr();
+ const out=(old||[]).map(x=>Object.assign({},x));
+ for(const c of out){if(!c.stop&&!wanted.some(w=>w.name===c.name))c.stop=today;}      /* اتشال من الشيك بوكس = اتقفل بتاريخ النهاردة */
+ for(const w of wanted){
+  const cur=out.filter(x=>x.name===w.name&&!x.stop).pop();
+  if(!cur){out.push({name:w.name,since:w.since,start:w.since||today,treatment:w.treatment,control:w.control,stop:''});continue}
+  if(String(cur.treatment||'').trim()!==String(w.treatment||'').trim()){
+   cur.stop=today;
+   out.push({name:w.name,since:w.since||cur.since||'',start:today,treatment:w.treatment,control:w.control,stop:''});
+  }else{
+   if(w.control!==undefined&&w.control!==cur.control)cur.control=w.control;
+   if(w.since&&!cur.since)cur.since=w.since;
+   if(!cur.start)cur.start=cur.since||'';
+  }}
+ return out}
 async function chronicSave(code){
  const p=findPatient(code);if(!p)return;
- const list=collectChronic();
+ const list=chronicTimeline(p.chronic||[],collectChronic());
  if(JSON.stringify(list)===JSON.stringify(p.chronic||[]))return;
  try{const np=await server('apiUpdatePatient',p.clinic,String(code).toUpperCase(),{chronic:list});
   if(np&&chronEq(np.chronic,list)){replacePatient(np);toast('اتحفظ')}
@@ -1371,7 +1450,7 @@ async function chronicSave(code){
 }
 function renderChronicChecklist(p){
  const g=document.getElementById('chkGrid'),q=document.getElementById('chkQs');
- const has=en=>(p.chronic||[]).find(c=>c.name===en);
+ const has=en=>{const l=(p.chronic||[]).filter(c=>c.name===en&&!c.stop);return l.length?l[l.length-1]:null};
  g.innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>`<label class="chk"><input type="checkbox" id="chk-${id}" ${has(en)?'checked':''} onchange="chronicToggle('${id}')"> ${ar}</label>`).join('');
  q.innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>{const ex=has(en);return `<div class="chronic-q" id="chq-${id}" style="display:${ex?'grid':'none'}">
   <div class="qt">${ar} (${en})</div>
@@ -1395,13 +1474,17 @@ async function saveVisit(code){
  const p=findPatient(code);
  const vdIso=parseD(document.getElementById('vd').value);if(!vdIso){toast('اكتب التاريخ بالأرقام: 02-12-2026');return}
  const v={d:vdIso,cc:(()=>{const r=document.querySelector('input[name=vreason]:checked').value,c=g('vcc');return c?r+' — '+c:r})(),vit:g('vvit'),exam:g('vexam'),img:g('vimg'),labs:g('vlabs'),inv:g('vinv'),
-  dx:g('vdx')||'—',rx:(()=>{const a=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')});return a.length?a:['—']})(),notes:[g('vplan')?'Plan: '+g('vplan').replace(/\s*\n+\s*/g,' / '):'',''].filter(Boolean).join('\n')};
+  dx:g('vdx')||'—',rx:(()=>{const a=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')+rxKindTxt(x)});return a.length?a:['—']})(),notes:medsNotes([g('vplan')?'Plan: '+g('vplan').replace(/\s*\n+\s*/g,' / '):'',''].filter(Boolean).join('\n'),(document.getElementById('vmeds')||{}).value?document.getElementById('vmeds').value.trim():'')};
+ let vmedsNow=(document.getElementById('vmeds')||{}).value?document.getElementById('vmeds').value.trim():String(p.meds||'').trim();
+ const regNames=npvRx.filter(x=>x.reg).map(x=>x.t);
+ if(regNames.length){vmedsNow=mergeMeds(vmedsNow,regNames);const me0=document.getElementById('vmeds');if(me0)me0.value=vmedsNow;v.notes=medsNotes(v.notes,vmedsNow);}
  const chronic=[];
  const nf={preg:document.getElementById('vpreg').checked,tri:+document.getElementById('vtri').value||0,bf:document.getElementById('vbf').checked};if(!nf.preg)nf.tri=0;
  const of=hxFlags(p.hx);const flagsChanged=of.preg!==nf.preg||of.bf!==nf.bf||(nf.preg&&of.tri!==nf.tri);
  const vb=document.getElementById('vbtn');if(vb)vb.disabled=true;
  try{
-  {const item={cvid:newCvid(),clinic:p.clinic,code:String(code).toUpperCase(),v:v,chronic:chronic,flags:flagsChanged?nf:null,ts:Date.now(),status:'pending'};
+  {const item={cvid:newCvid(),clinic:p.clinic,code:String(code).toUpperCase(),v:v,chronic:chronic,flags:flagsChanged?nf:null,meds:vmedsNow!==String(p.meds||'').trim()?vmedsNow:null,ts:Date.now(),status:'pending'};
+   if(item.meds)p.meds=vmedsNow;
    QUEUE.push(item);await queueSave();          /* saved on the phone BEFORE any network call */
    withPending(p);
    if(navigator.onLine&&getTok()){await Promise.race([syncQueue(),new Promise(r=>setTimeout(r,12000))]);}
@@ -1448,8 +1531,9 @@ function visitInlineEdit(code,k){
  const p=findPatient(code);if(!p)return;const v=p.visits[k];if(!v)return;
  const el=document.getElementById('vcard-'+k);if(!el)return;
  const pm=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);
- const rest=String(v.notes||'').split('\n').filter(l=>!/^\s*Plan:/i.test(l)).join('\n');
- EDRX=(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='\u2014').map(x=>({t:x,al:[],freq:'',unc:rxUnc(x)}));
+ const rest=String(v.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds):/i.test(l)).join('\n');
+ const vm0=medsOf(v)||String(p.meds||'');
+ EDRX=(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='\u2014').map(x=>{const kk=rxKindOf(x);return {t:kk.t,al:[],freq:'',reg:kk.reg,tmp:kk.tmp,dur:kk.dur,unc:rxUnc(kk.t)}});
  const T=(id,lb,val,ltr)=>`<label class="fl">${lb}</label><textarea class="fi" id="${id}" ${ltr?'dir="ltr"':''}>${esc(val||'')}</textarea>`;
  el.innerHTML=`<div class="vd">\u0632\u064a\u0627\u0631\u0629 ${fD(v.d)}</div>
   <label class="fl">\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0632\u064a\u0627\u0631\u0629</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="evd" value="${esc(fmtD(v.d))}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
@@ -1461,7 +1545,7 @@ function visitInlineEdit(code,k){
   <div class="dd"><input class="fi" id="edrxq" placeholder="\u0627\u0643\u062a\u0628 \u0623\u0648\u0644 \u062d\u0631\u0648\u0641 \u0627\u0644\u062f\u0648\u0627\u0621 \u0648\u0627\u062e\u062a\u0627\u0631\u0647\u2026" oninput="edDrugSearch(this.value)" autocomplete="off">
    <div class="ddlist" id="edrxl" style="display:none"></div></div>
   <div id="edrxlist" style="margin-top:6px"></div>
-  ${T('evplan','Plan \u2014 \u0627\u0644\u062e\u0637\u0629',pm?pm[1].trim():'')}${T('evn','\u0645\u0644\u0627\u062d\u0638\u0627\u062a',rest)}
+  ${T('evmeds','\u0627\u0644\u0639\u0644\u0627\u062c \u0627\u0644\u0645\u0646\u062a\u0638\u0645 (\u0628\u064a\u062a\u062d\u062f\u0651\u062b \u0641\u064a \u0645\u0644\u0641 \u0627\u0644\u0645\u0631\u064a\u0636)',vm0,1)}${T('evplan','Plan \u2014 \u0627\u0644\u062e\u0637\u0629',pm?pm[1].trim():'')}${T('evn','\u0645\u0644\u0627\u062d\u0638\u0627\u062a',rest)}
   <div class="empty" style="padding:6px 0 0">\u0627\u0644\u062a\u0639\u062f\u064a\u0644\u0627\u062a \u0628\u062a\u062a\u062d\u0641\u0638 \u0644\u0648\u062d\u062f\u0647\u0627 \u0623\u062b\u0646\u0627\u0621 \u0627\u0644\u0643\u062a\u0627\u0628\u0629.</div>
   <button class="btn s" id="asundo" style="display:none;width:100%;margin-top:8px" onclick="asUndo()">\u21a9 \u062a\u0631\u0627\u062c\u0639</button>`;
  edRxHTML();invInit('evinv',p.clinic);
@@ -1472,16 +1556,20 @@ function visitInlineEdit(code,k){
   valid:()=>!!parseD(document.getElementById('evd').value),
   badmsg:'\u23f3 \u0627\u0643\u062a\u0628 \u0627\u0644\u062a\u0627\u0631\u064a\u062e \u0635\u062d \u0627\u0644\u0623\u0648\u0644 (DD-MM-YYYY)',
   read:()=>{const g=id=>document.getElementById(id).value.trim();const pl=g('evplan').replace(/\s*\n+\s*/g,' / ');
-   const r=EDRX.map(x=>x.t+(x.freq?' \u2014 '+x.freq:''));
-   return {d:parseD(g('evd')),cc:g('evcc')||'\u2014',vit:g('evvit'),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'\u2014',rx:r.length?r:['\u2014'],notes:[pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n')}},
+   const r=EDRX.map(x=>x.t+(x.freq?' \u2014 '+x.freq:'')+rxKindTxt(x));
+   const md=mergeMeds(g('evmeds'),EDRX.filter(x=>x.reg).map(x=>x.t));
+   return {d:parseD(g('evd')),cc:g('evcc')||'\u2014',vit:g('evvit'),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'\u2014',rx:r.length?r:['\u2014'],notes:medsNotes([pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n'),md)}},
   write:f=>{const S=(id,val)=>{const e=document.getElementById(id);if(e)e.value=val==null?'':val};
    S('evd',fmtD(f.d));S('evcc',f.cc);S('evvit',f.vit);S('evexam',f.exam);S('evimg',f.img);S('evlabs',f.labs);S('evinv',f.inv);S('evdx',f.dx);
-   EDRX=(Array.isArray(f.rx)?f.rx:[f.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='\u2014').map(x=>({t:x,al:[],freq:'',unc:rxUnc(x)}));edRxHTML();
+   EDRX=(Array.isArray(f.rx)?f.rx:[f.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='\u2014').map(x=>{const kk=rxKindOf(x);return {t:kk.t,al:[],freq:'',reg:kk.reg,tmp:kk.tmp,dur:kk.dur,unc:rxUnc(kk.t)}});edRxHTML();
    const m2=String(f.notes||'').match(/^\s*Plan:\s*(.+)$/mi);S('evplan',m2?m2[1].trim():'');
-   S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*Plan:/i.test(l)).join('\n'))},
+   S('evmeds',medsOf(f)||String(p.meds||''));
+   S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds):/i.test(l)).join('\n'))},
   applyLocal:pf=>{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)},
-  commit:async pf=>{if(isGAS)return await server('apiUpdateVisit',p.clinic,code,vid,pf);const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)}});
- ['evd','evcc','evvit','evexam','evimg','evlabs','evinv','evdx','evplan','evn'].forEach(id=>{const e=document.getElementById(id);if(e)e.addEventListener('input',asChanged)});
+  commit:async pf=>{let r;if(isGAS)r=await server('apiUpdateVisit',p.clinic,code,vid,pf);else{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)}
+   const me=document.getElementById('evmeds');const newest=(p.visits[p.visits.length-1]||{}).id===vid;
+   return await medsSync(p.clinic,code,newest?(medsOf(pf)||(me?me.value.trim():'')):null,r)}});
+ ['evd','evcc','evvit','evexam','evimg','evlabs','evinv','evdx','evmeds','evplan','evn'].forEach(id=>{const e=document.getElementById(id);if(e)e.addEventListener('input',asChanged)});
  const f0=document.getElementById('edrxq');if(f0)f0.focus();}
 function edDrugSearch(q){
  const l=document.getElementById('edrxl');if(!l)return;q=q.trim();
@@ -1517,21 +1605,27 @@ function edPick(i){
  if(q)q.value='';if(l)l.style.display='none';edRxHTML();asChanged();}
 function edRxHTML(){
  const el=document.getElementById('edrxlist');if(!el)return;
- el.innerHTML=EDRX.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div></div><button class="rm" onclick="edRxDel(${i})">\u2715</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}${(m.al&&m.al.length)?`<div style="margin-top:6px;font-size:12px;color:var(--mut)">\u0643\u0627\u0645 \u0645\u0631\u0629\u061f</div>${freqChipsHTML(m.freq,'edFreqSet',i,m.al)}`:''}</div>`).join('');}
+ el.innerHTML=EDRX.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div></div><button class="rm" onclick="edRxDel(${i})">\u2715</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}${(m.al&&m.al.length)?`<div style="margin-top:6px;font-size:12px;color:var(--mut)">\u0643\u0627\u0645 \u0645\u0631\u0629\u061f</div>${freqChipsHTML(m.freq,'edFreqSet',i,m.al)}`:''}
+ <div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" onclick="edKind(${i},'reg')">\u0645\u0646\u062a\u0638\u0645</button><button type="button" class="chipbtn ${m.tmp?'on':''}" onclick="edKind(${i},'tmp')">\u0645\u0624\u0642\u062a</button></div>
+ ${m.tmp?`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" placeholder="\u0627\u0644\u0645\u062f\u0629 \u2014 \u0645\u062b\u0627\u0644: 5 \u0623\u064a\u0627\u0645" value="${esc(m.dur||'')}" oninput="if(EDRX[${i}])EDRX[${i}].dur=this.value;asChanged()">`:''}</div>`).join('');}
+function edKind(i,k){const m=EDRX[i];if(!m)return;
+ if(k==='reg'){m.reg=!m.reg;if(m.reg)m.tmp=false}else{m.tmp=!m.tmp;if(m.tmp)m.reg=false}
+ edRxHTML();asChanged()}
 function edFreqSet(i,f){if(!EDRX[i])return;EDRX[i].freq=EDRX[i].freq===f?'':f;edRxHTML();asChanged();}
 function edRxDel(i){EDRX.splice(i,1);edRxHTML();asChanged();}
 /* ================= EDIT VISIT ================= */
 function renderEditVisit(arg){
  const [code,ks]=String(arg).split('|');const k=+ks;const p=findPatient(code),v=p.visits[k];
  const pm=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);
- const rest=String(v.notes||'').split('\n').filter(l=>!/^\s*Plan:/i.test(l)).join('\n');
+ const rest=String(v.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds):/i.test(l)).join('\n');
+ const vm0=medsOf(v)||String(p.meds||'');
  const rx=(Array.isArray(v.rx)?v.rx:[v.rx||'']).join('\n');
  setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">تعديل زيارة</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}</div></div>`);
  const T=(id,lb,val,ltr)=>`<label class="fl">${lb}</label><textarea class="fi" id="${id}" ${ltr?'dir="ltr"':''}>${esc(val||'')}</textarea>`;
  app.innerHTML=`<div class="empty" style="padding:2px 0 8px;color:#0b6e5d">التعديلات بتتحفظ لوحدها أثناء الكتابة. تقدر ترجّع الزيارة الأصلية من الزرار اللي تحت لحد ما تخرج من الصفحة دي.</div>
  <label class="fl">تاريخ الزيارة</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="evd" value="${esc(fmtD(v.d))}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
  ${T('evcc','الشكوى',v.cc)}${T('evvit','العلامات الحيوية',v.vit,1)}${T('evexam','الفحص',v.exam)}${T('evimg','الأشعة / السونار',v.img)}${T('evlabs','التحاليل',v.labs,1)}${T('evinv','فحوصات مطلوبة',v.inv)}${T('evdx','التشخيص',v.dx,1)}
- ${T('evrx','الروشتة (كل دواء في سطر)',rx,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}
+ ${T('evrx','الروشتة (كل دواء في سطر)',rx,1)}${T('evmeds','العلاج المنتظم (بيتحدّث في ملف المريض)',vm0,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}
  <div style="height:6px"></div>
  <button class="btn s" id="asundo" style="display:none;width:100%;margin-bottom:8px" onclick="asUndo()">رجّع الزيارة الأصلية</button>
  <button class="btn p" style="width:100%" onclick="go('patient','${p.code}')">تم</button>`;
@@ -1543,15 +1637,19 @@ function renderEditVisit(arg){
   badmsg:'⏳ اكتب التاريخ صح الأول (DD-MM-YYYY)',
   read:()=>{const g=id=>document.getElementById(id).value.trim();const pl=g('evplan').replace(/\s*\n+\s*/g,' / ');
    const r=g('evrx').split('\n').map(x=>x.trim()).filter(Boolean);
-   return {d:parseD(g('evd')),cc:g('evcc')||'—',vit:g('evvit'),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'—',rx:r.length?r:['—'],notes:[pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n')}},
+   const md=mergeMeds(g('evmeds'),EDRX.filter(x=>x.reg).map(x=>x.t));
+   return {d:parseD(g('evd')),cc:g('evcc')||'—',vit:g('evvit'),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'—',rx:r.length?r:['—'],notes:medsNotes([pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n'),md)}},
   write:f=>{const S=(id,val)=>{document.getElementById(id).value=val==null?'':val};
    S('evd',fmtD(f.d));S('evcc',f.cc);S('evvit',f.vit);S('evexam',f.exam);S('evimg',f.img);S('evlabs',f.labs);S('evinv',f.inv);S('evdx',f.dx);
    S('evrx',(Array.isArray(f.rx)?f.rx:[f.rx||'']).join('\n'));
    const m2=String(f.notes||'').match(/^\s*Plan:\s*(.+)$/mi);S('evplan',m2?m2[1].trim():'');
-   S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*Plan:/i.test(l)).join('\n'))},
+   S('evmeds',medsOf(f)||String(p.meds||''));
+   S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds):/i.test(l)).join('\n'))},
   applyLocal:pf=>{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)},
-  commit:async pf=>{if(isGAS)return await server('apiUpdateVisit',p.clinic,code,vid,pf);const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)}});
- ['evd','evcc','evvit','evexam','evimg','evlabs','evinv','evdx','evrx','evplan','evn'].forEach(id=>document.getElementById(id).addEventListener('input',asChanged));}
+  commit:async pf=>{let r;if(isGAS)r=await server('apiUpdateVisit',p.clinic,code,vid,pf);else{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)}
+   const me=document.getElementById('evmeds');const newest=(p.visits[p.visits.length-1]||{}).id===vid;
+   return await medsSync(p.clinic,code,newest?(medsOf(pf)||(me?me.value.trim():'')):null,r)}});
+ ['evd','evcc','evvit','evexam','evimg','evlabs','evinv','evdx','evrx','evmeds','evplan','evn'].forEach(id=>document.getElementById(id).addEventListener('input',asChanged));}
 /* ================= EDIT HISTORY ================= */
 function renderEditHx(code){
  const p=findPatient(code);
@@ -2049,7 +2147,8 @@ function npFormData(){
  const vo=g('npv-vother');if(vo)vitParts.push(vo);
  const noteLines=[];const pl=g('npvpl');if(pl)noteLines.push('Problem list: '+pl);
  const plan=g('npvplan').replace(/\s*\n+\s*/g,' / ');if(plan)noteLines.push('Plan: '+plan);
- const rxArr=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')});
+ if(String(medsParts.join(' + ')).trim())noteLines.push('Meds: '+medsParts.join(' + ').trim());
+ const rxArr=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')+rxKindTxt(x)});
  const v={d:todayStr(),cc:g('npvcc')||'—',vit:vitParts.join(', '),exam:g('npvexam'),labs:g('npvlabs'),img:g('npvimg'),inv:g('npvinv'),dx:g('npvdx')||'—',rx:rxArr.length?rxArr:['—'],notes:noteLines.join('\n')};
  const hasVisit=!!(g('npvcc')||v.vit||v.exam||v.labs||v.img||v.inv||g('npvdx')||rxArr.length||noteLines.length);
  return {clinic:clinic,name:g('npname'),code:g('npcode'),age:g('npage'),addr:g('npaddr'),hx:hxLines.join('\n'),meds:medsParts.join(' + '),chronic:chronic,v:v,hasVisit:hasVisit};
@@ -2270,4 +2369,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-}
+      }
