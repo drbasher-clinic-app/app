@@ -1292,6 +1292,95 @@ async function saveNewPatient(){
  }catch(e){errToast(e);const nb=document.getElementById('npbtn');if(nb)nb.disabled=false;}}
 /* ================= PATIENT FILE ================= */
 /* ===== edit the patient's name in place ===== */
+let CURCODE='';
+/* ---- التاريخ المرضي: كل بند بيتعدل في مكانه، وزر إضافة بند جديد (من إمتى / العلاج إيه) ---- */
+function hxSave(code,hx){
+ const p=findPatient(code);if(!p)return;
+ const before=p.hx||'';
+ const q=findPatient(code);if(q)q.hx=hx;
+ (async()=>{try{if(isGAS)await server('apiUpdatePatient',p.clinic,String(code).toUpperCase(),{hx:hx});toast('اتحفظ')}
+  catch(e){enqEdit({eid:newEid(),key:'patient:'+p.clinic+':'+String(code).toUpperCase()+':hx',kind:'patient',clinic:p.clinic,code:String(code).toUpperCase(),vid:null,fields:{hx:hx},base:{hx:before},ts:Date.now(),status:'pending',err:''});toast('هيتحفظ لما النت يرجع')}})();
+}
+function hxLineEdit(code,i){
+ const p=findPatient(code);if(!p)return;
+ const box=document.getElementById('hxbox');if(!box)return;
+ const rows=[...box.children].filter(x=>x.classList.contains('row'));
+ const row=rows[i];if(!row)return;
+ const lines=String(p.hx||'').split('\n').filter(x=>x.trim());
+ const cur=lines[i]||'';
+ row.onclick=null;
+ row.innerHTML=`<textarea class="fi" id="hxedit" style="min-height:62px">${esc(cur)}</textarea>
+  <div style="font-size:11.5px;color:var(--mut);padding:2px 0">بيتحفظ لوحده — سيب السطر فاضي عشان تشيله</div>`;
+ const ta=document.getElementById('hxedit');ta.focus();try{ta.setSelectionRange(ta.value.length,ta.value.length)}catch(_){}
+ let done=false;
+ const commit=()=>{
+  if(done)return;done=true;
+  const v=ta.value.trim();
+  if(v===cur){go('patient',code);return}
+  const ls=String((findPatient(code)||{}).hx||'').split('\n').filter(x=>x.trim());
+  ls[i]=v;
+  hxSave(code,ls.filter(x=>x&&x.trim()).join('\n'));
+  go('patient',code);};
+ ta.addEventListener('blur',()=>setTimeout(commit,120));
+ ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();commit()}});
+}
+function hxAdd(code){
+ const p=findPatient(code);if(!p)return;
+ const box=document.getElementById('hxadd');if(!box)return;
+ if(box.dataset.open==='1'){box.innerHTML='';box.dataset.open='';return}
+ box.dataset.open='1';
+ box.innerHTML=`<div style="margin-top:8px;border-top:1px dashed var(--line);padding-top:8px">
+  <label class="fl">نوع البند</label>
+  <select class="fi" id="hxk">
+   <option value="Problem">مشكلة / تشخيص</option>
+   <option value="Surgery">عملية سابقة</option>
+   <option value="Drug allergy">حساسية دوائية</option>
+   <option value="Family history">تاريخ عائلي</option>
+   <option value="Other">بند حر</option></select>
+  <label class="fl" style="margin-top:6px">من إمتى؟</label>
+  <input class="fi" id="hxs" placeholder="مثال: 2021" dir="auto">
+  <label class="fl" style="margin-top:6px">التفاصيل / العلاج إيه</label>
+  <textarea class="fi" id="hxt" style="min-height:56px" placeholder="مثال: قسطرة قلب، بياخد Aspirin 81"></textarea>
+  <div style="height:8px"></div>
+  <button class="btn p" style="width:100%" onclick="hxAddSave('${p.code}')">إضافة للتاريخ المرضي</button>
+  <div style="height:6px"></div>
+  <button class="btn s" style="width:100%" onclick="hxAdd('${p.code}')">إلغاء</button></div>`;
+ const t=document.getElementById('hxt');if(t)t.focus();
+}
+function hxAddSave(code){
+ const p=findPatient(code);if(!p)return;
+ const k=(document.getElementById('hxk')||{}).value||'';
+ const since=((document.getElementById('hxs')||{}).value||'').trim();
+ const txt=((document.getElementById('hxt')||{}).value||'').trim();
+ if(!txt){toast('اكتب التفاصيل الأول');return}
+ const line=(k&&k!=='Other'?k+': ':'')+txt+(since?' (since '+since+')':'');
+ const hx=[String(p.hx||'').trim(),line].filter(Boolean).join('\n');
+ hxSave(code,hx);
+ go('patient',code);
+}
+function numEdit(code,field,elId,placeholder,msg){
+ const p=findPatient(code);if(!p)return;
+ const el=document.getElementById(elId);if(!el)return;
+ el.onclick=null;
+ el.innerHTML=`<input id="${elId}-in" dir="auto" inputmode="${field==='age'?'numeric':'text'}" value="${esc(p[field]||'')}" placeholder="${placeholder}" style="font-size:15px;font-weight:700;padding:3px 6px;border-radius:8px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.14);color:inherit;width:100%;max-width:200px">
+  <div style="font-size:11px;font-weight:400;opacity:.9;margin-top:2px">${msg}</div>`;
+ const inp=document.getElementById(elId+'-in');inp.focus();
+ try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(_){}
+ const commit=async()=>{
+  const v=String(inp.value||'').trim();
+  if(field==='age'){if(v&&!/^\d{1,3}$/.test(v)){toast('السن بالأرقام بس');return}
+   if(v&&(+v<0||+v>120)){toast('السن مش منطقي');return}}
+  if(v===String(p[field]||'')){go('patient',code);return}
+  const pf={};pf[field]=v;
+  const q=findPatient(code);if(q)q[field]=v;
+  try{if(isGAS)await server('apiUpdatePatient',p.clinic,String(code).toUpperCase(),pf);toast('اتحفظ')}
+  catch(e){enqEdit({eid:newEid(),key:'patient:'+p.clinic+':'+String(code).toUpperCase()+':'+field,kind:'patient',clinic:p.clinic,code:String(code).toUpperCase(),vid:null,fields:pf,base:{},ts:Date.now(),status:'pending',err:''});toast('هيتحفظ لما النت يرجع')}
+  go('patient',code);};
+ inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();commit()}});
+ inp.addEventListener('blur',()=>{setTimeout(commit,150)});
+}
+function ageEdit(code){numEdit(code,'age','npage','السن','السن بيتحفظ لوحده')}
+function addrEdit(code){numEdit(code,'addr','npaddr','العنوان','العنوان بيتحفظ لوحده')}
 function nameEdit(code){
  const p=findPatient(code);if(!p)return;
  const el=document.getElementById('nmname');if(!el)return;
@@ -1317,8 +1406,9 @@ function nameEdit(code){
 function renderPatient(code){
  const p=findPatient(code);if(!p)return renderHome();
  const c=CLINICS[p.clinic];
+ CURCODE=p.code;
  setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm" id="nmname" onclick="nameEdit('${p.code}')" style="cursor:pointer">${esc(p.name)}<span style="font-size:11px;opacity:.65;font-weight:400"> ✏️</span></div>
-  <div class="meta">كود <b dir="ltr" onclick="go('editcode','${p.code}')" style="direction:ltr;cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.55);padding-bottom:1px">${esc(p.code)}</b> · ${p.age} سنة · ${c.name}${regLine(p)}<br>${esc(p.addr)}</div></div>`);
+  <div class="meta">كود <b dir="ltr" onclick="go('editcode','${p.code}')" style="direction:ltr;cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.55);padding-bottom:1px">${esc(p.code)}</b> · <b id="npage" onclick="ageEdit('${p.code}')" style="cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.55);padding-bottom:1px">${p.age?esc(p.age)+' سنة':'السن؟'}</b> · ${c.name}${regLine(p)}<br><span id="npaddr" onclick="addrEdit('${p.code}')" style="cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.4)">${esc(p.addr||'العنوان؟')}</span></div></div>`);
  const visits=[...p.visits].reverse();
  const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='—').join(' + ');
  const hasV=x=>{const s=String(x==null?'':x).trim();return !!s&&s!=='—'};
@@ -1343,9 +1433,13 @@ function renderPatient(code){
   <div class="row" id="medsrow" onclick="medsEdit('${p.code}')" style="cursor:pointer"><b>العلاج الحالي:</b><br>${p.meds?`<span dir="ltr">${esc(p.meds)}</span>`:'<span style="color:#888">مفيش علاج منتظم مسجل — اضغط هنا تكتبه</span>'}</div>
   ${medsAll.length?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">العلاج في الزيارات السابقة (${medsAll.length})</summary>${medsAll.map(x=>`<div class="row" style="margin-top:6px"><b>${fD(x.d)}:</b><br><span dir="ltr">${esc(x.t)}</span></div>`).join('')}</details>`:''}
  </div>`;
- const hxBlock=(p.hx)?`<div class="sec">التاريخ المرضي</div><div class="visit">
-  ${p.hx?`<div class="row" onclick="go('edithx','${p.code}')" style="cursor:pointer"><b>طبي / جراحي:</b> ${esc(p.hx)}</div>`:''}
- </div>`:'';
+ const hxLines=String(p.hx||'').split('\n').filter(x=>x.trim());
+ const hxBlock=`<div class="sec">التاريخ المرضي</div><div class="visit" id="hxbox">
+  ${hxLines.length?hxLines.map((l,i)=>{const k=l.indexOf(':');const lab=k>0?l.slice(0,k).trim():'';const body=k>0?l.slice(k+1).trim():l.trim();
+    return `<div class="row" onclick="hxLineEdit('${p.code}',${i})" style="cursor:pointer">${lab?`<b>${esc(lab)}:</b> `:''}${esc(body)}</div>`;}).join(''):'<div class="row" style="color:#888">مفيش تاريخ مرضي مسجل</div>'}
+  <div class="row" onclick="hxAdd('${p.code}')" style="cursor:pointer;color:#0b6e5d;font-weight:700;font-size:13px">＋ إضافة بند (من إمتى / العلاج إيه)</div>
+  <div id="hxadd"></div>
+ </div>`;
  app.innerHTML=firstCard+chronicBlock+planBlock+medsBlock+hxBlock+`<div class="sec">سجل الزيارات (${visits.length})</div>`+
  (visits.map((v,i)=>`<div class="visit" id="vcard-${p.visits.indexOf(v)}">
    <div class="vd" onclick="visitInlineEdit('${p.code}',${p.visits.indexOf(v)})" style="cursor:pointer">زيارة ${visits.length-i} — ${fD(v.d)} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
@@ -1485,6 +1579,10 @@ async function saveVisit(code){
  const chronic=[];
  const nf={preg:document.getElementById('vpreg').checked,tri:+document.getElementById('vtri').value||0,bf:document.getElementById('vbf').checked};if(!nf.preg)nf.tri=0;
  const of=hxFlags(p.hx);const flagsChanged=of.preg!==nf.preg||of.bf!==nf.bf||(nf.preg&&of.tri!==nf.tri);
+ {const _al=safetyCheck(npvRx.map(m=>textItem(m.t)).concat(regularItems(p)),vCtx(p));
+  const _lab=new Set(npvRx.map(m=>m.t));
+  const _mine=_al.alerts.filter(a=>a.who.some(w=>_lab.has(w)));
+  if(_mine.length&&!confirm('⚠ تنبيهات على أدوية الزيارة دي:\n\n'+_mine.map(a=>(a.sev==='h'?'⛔ ':'• ')+a.ar).join('\n')+'\n\nتحفظ كده برضه؟')){return}}
  const vb=document.getElementById('vbtn');if(vb)vb.disabled=true;
  try{
   {const item={cvid:newCvid(),clinic:p.clinic,code:String(code).toUpperCase(),v:v,chronic:chronic,flags:flagsChanged?nf:null,meds:vmedsNow!==String(p.meds||'').trim()?vmedsNow:null,ts:Date.now(),status:'pending'};
@@ -1882,6 +1980,16 @@ function setHxFlags(hx,f){const lines=(hx||'').split('\n').filter(l=>!/^(Pregnan
  if(f.bf)lines.push('Breastfeeding: yes');
  return lines.join('\n').trim();}
 function allergyOf(hx){return (hx||'').split('\n').filter(l=>/allerg|حساس/i.test(l)).join(' ; ').replace(/^.*?Drug allergy:\s*/i,'');}
+const AGE_RULES=[ // [ingredient regex, min age, arabic]  — بيتفعّل بس لما السن مسجل وأقل من ١٨
+[/^(aspirin|acetylsalicylic|aluminium aspirin)/,16,'الأسبرين مش بيتعطى تحت ١٦ سنة (خطر Reye syndrome)'],
+[/^(ciprofloxacin|levofloxacin|moxifloxacin|ofloxacin|norfloxacin|gatifloxacin)/,18,'الكينولون مش الخيار تحت ١٨ سنة (غضاريف ومفاصل) — استخدم بديل'],
+[/^(tetracycline|oxytetracycline|doxycycline|minocycline)/,12,'التتراسيكلين بيصبغ الأسنان تحت ١٢ سنة'],
+[/^(diclofenac|ketorolac|piroxicam|meloxicam|tenoxicam|indomethacin|etodolac|lornoxicam|naproxen)/,15,'مضاد الالتهاب ده مش معتمد تحت ١٥ سنة — استخدم بديل مناسب للسن'],
+[/^(ibuprofen)/,6,'الإيبوبروفين مش بيتعطى تحت ٦ شهور/٦ سنين حسب الجرعة — راجع السن والجرعة'],
+[/^(codeine|tramadol)/,12,'الكودايين/الترامادول ممنوعين تحت ١٢ سنة (تثبيط تنفسي)'],
+[/^(loperamide)/,12,'اللوبراميد مش بيتعطى تحت ١٢ سنة'],
+[/^(atorvastatin|rosuvastatin|simvastatin|lovastatin|pravastatin)/,10,'الستاتين مش معتمد تحت ١٠ سنين إلا لحالات متخصصة'],
+[/^(tamsulosin|finasteride|dutasteride|sildenafil|tadalafil|vardenafil)/,18,'الدوا ده للكبار بس']];
 function safetyCheck(items,ctx,focus){
  const out=[],seen=new Set();
  const add=(k,o)=>{if(seen.has(k))return;seen.add(k);out.push(o)};
@@ -1921,13 +2029,17 @@ function safetyCheck(items,ctx,focus){
    if(!hit){const w=it.ings.map(g=>g.split(/[\s\-(]/)[0]).find(w=>w.length>=5&&al.includes(w));if(w)hit={lab:w,sev:'h'};}
    if(!hit&&nm.length>=4&&al.includes(nm))hit={lab:nm,sev:'h'};
    if(hit)add('alg|'+it.label,{kind:'alg',sev:hit.sev,who:[it.label],ar:'المريض عنده حساسية مسجلة ('+hit.lab+'). الدوا ده يخصها.'});}}
+ // pediatric age limits
+ const ag=parseInt(ctx.age,10);
+ if(ag>0&&ag<18){for(const it of items){for(const [re,min,ar] of AGE_RULES){if(it.ings.some(g=>re.test(g))){
+   add('age|'+it.label+'|'+re.source.slice(0,10),{kind:'age',sev:(ag<min-2?'h':'m'),who:[it.label],ar:ar+' — السن المسجل '+ag+' سنة (الحد الأدنى '+min+').'});break}}}}
  const unchecked=items.filter(it=>!it.known).map(it=>it.label);
  let res=out.sort((a,b)=>(a.sev==='h'?0:1)-(b.sev==='h'?0:1));
  if(focus)res=res.filter(a=>a.who.includes(focus));
  return{alerts:res,unchecked:focus?unchecked.filter(x=>x===focus):unchecked};}
 function safeHTML(r,ctx,opts){opts=opts||{};
- const ic={int:'🔗',preg:'🤰',lact:'🍼',alg:'⛔'};
- const kt={int:'تداخل',preg:'حمل',lact:'رضاعة',alg:'حساسية'};
+ const ic={int:'🔗',preg:'🤰',lact:'🍼',alg:'⛔',age:'🧒'};
+ const kt={int:'تداخل',preg:'حمل',lact:'رضاعة',alg:'حساسية',age:'السن'};
  let h='<div class="safebox">';
  const flags=[ctx.preg?'🤰 حمل'+(ctx.tri?' (Trimester '+ctx.tri+')':''):'',ctx.bf?'🍼 رضاعة':''].filter(Boolean).join(' · ');
  if(flags)h+=`<div class="sflag">${flags}</div>`;
@@ -1949,7 +2061,7 @@ function triSet(id,n,fn){const h=document.getElementById(id);h.value=(+h.value==
  document.querySelectorAll('#'+id+'-chips .chipbtn').forEach((b,i)=>b.classList.toggle('on',+h.value===i+1));
  document.getElementById(id+'-warn').style.display=h.value?'none':'block';new Function(fn)();}
 function triShow(id,on){const w=document.getElementById(id+'-wrap');if(w)w.style.display=on?'block':'none';}
-function ctxFor(p){const f=hxFlags(p.hx);return{preg:f.preg,tri:f.tri,bf:f.bf,allergy:allergyOf(p.hx)};}
+function ctxFor(p){const f=hxFlags(p.hx);return{preg:f.preg,tri:f.tri,bf:f.bf,allergy:allergyOf(p.hx),age:p.age||''};}
 function regularItems(p){let it=textItems(p.meds);for(const c of (p.chronic||[]))it=it.concat(textItems(c.treatment));it.forEach(x=>x.reg=true);return it;}
 function covHTML(){return `<details class="scov"><summary>إيه اللي بيفحصه التنبيه وإيه اللي مش مغطى؟</summary><div>${esc(SAFE_COVER)}</div></details>`;}
 let rxCtx=null,rxAck=false,rxCode='';
@@ -1960,7 +2072,7 @@ function rxFlagsHTML(){return `<div class="safebox" style="margin-top:0"><div st
 function rxFlagChg(){rxCtx.preg=document.getElementById('rxpreg').checked;rxCtx.bf=document.getElementById('rxbf').checked;rxCtx.tri=document.getElementById('rxpreg').checked?(+document.getElementById('rxtri').value||0):0;
  triShow('rxtri',rxCtx.preg);rxAck=false;rxSafetyRefresh();}
 function rxAlertsAll(p){const ctx=Object.assign({},rxCtx);return safetyCheck(rxItems.map(m=>drugItem(m.n)).concat(regularItems(p)),ctx);}
-function alertsOnly(list){const ic={int:'🔗',preg:'🤰',lact:'🍼',alg:'⛔'};return list.map(a=>`<div class="sa ${a.sev}" style="margin:4px 0"><div class="sw" dir="ltr" style="font-size:12px">${ic[a.kind]} ${a.who.map(esc).join(' + ')}</div><div class="sr">${esc(a.ar)}</div></div>`).join('');}
+function alertsOnly(list){const ic={int:'🔗',preg:'🤰',lact:'🍼',alg:'⛔',age:'🧒'};return list.map(a=>`<div class="sa ${a.sev}" style="margin:4px 0"><div class="sw" dir="ltr" style="font-size:12px">${ic[a.kind]} ${a.who.map(esc).join(' + ')}</div><div class="sr">${esc(a.ar)}</div></div>`).join('');}
 function rxSafetyRefresh(){const l=document.getElementById('rxlist');if(l)l.innerHTML=rxListHTML();const e=document.getElementById('rxsafe');if(e)e.innerHTML=rxItems.length?`<div class="snote">${SAFE_NOTE}</div>`:'';}
 function rxSafetyRefreshOld(){const el=document.getElementById('rxsafe');if(!el)return;const p=findPatient(rxCode);
  const r=rxAlertsAll(p);
@@ -1969,7 +2081,7 @@ function rxSafetyRefreshOld(){const el=document.getElementById('rxsafe');if(!el)
  el.innerHTML=rxItems.length?safeHTML(r,rxCtx):'';}
 function pickWarnHTML(d){const p=findPatient(rxCode);const items=[drugItem(d.n)].concat(rxItems.map(m=>drugItem(m.n))).concat(regularItems(p));
  const r=safetyCheck(items,rxCtx,d.n);return safeHTML(r,rxCtx,{focus:true});}
-function npCtx(){const g=id=>document.getElementById(id);return{preg:!!(g('nppreg')&&g('nppreg').checked),tri:g('nptri')?+g('nptri').value||0:0,bf:!!(g('npbf')&&g('npbf').checked),allergy:g('npallergy')?g('npallergy').value:''};}
+function npCtx(){const g=id=>document.getElementById(id);return{preg:!!(g('nppreg')&&g('nppreg').checked),tri:g('nptri')?+g('nptri').value||0:0,bf:!!(g('npbf')&&g('npbf').checked),allergy:g('npallergy')?g('npallergy').value:'',age:g('npage')?g('npage').value:''};}
 function npSafetyRefresh(){if(document.getElementById('vsafe')&&!document.getElementById('npsafe')){vSafetyRefresh(vCodeCur);return}const el=document.getElementById('npsafe');if(!el)return;const g=id=>(document.getElementById(id)||{value:''}).value;
  triShow('nptri',(document.getElementById('nppreg')||{}).checked);
  let items=npvRx.map(m=>drugItem(m.t.split(/ \d/)[0].trim().length?m.t:m.t));
@@ -1977,7 +2089,7 @@ function npSafetyRefresh(){if(document.getElementById('vsafe')&&!document.getEle
  items=items.concat(npItems.map(n=>drugItem(n))).concat(textItems(g('npmedsfree')));
  for(const [id] of CHRONIC_DEFS){const e=document.getElementById('nchq-'+id+'-rx');const b=document.getElementById('nchk-'+id);if(e&&b&&b.checked)items=items.concat(textItems(e.value));}
  const ctx=npCtx();el.innerHTML=items.length||ctx.preg||ctx.bf?safeHTML(safetyCheck(items,ctx),ctx):covHTML()+`<div class="snote">${SAFE_NOTE}</div>`;}
-function vCtx(p){const g=id=>document.getElementById(id);return{preg:!!(g('vpreg')&&g('vpreg').checked),tri:g('vtri')?+g('vtri').value||0:0,bf:!!(g('vbf')&&g('vbf').checked),allergy:allergyOf(p.hx)};}
+function vCtx(p){const g=id=>document.getElementById(id);return{preg:!!(g('vpreg')&&g('vpreg').checked),tri:g('vtri')?+g('vtri').value||0:0,bf:!!(g('vbf')&&g('vbf').checked),allergy:allergyOf(p.hx),age:(p&&p.age)||''};}
 function vSafetyRefresh(code){const el=document.getElementById('vsafe');if(!el)return;const p=findPatient(code);
  triShow('vtri',(document.getElementById('vpreg')||{}).checked);
  const items=npvRx.map(m=>textItem(m.t));const lab=new Set(items.map(i=>i.label));
@@ -1990,7 +2102,7 @@ let pendRx=null;
 function startRx(code){rxItems=(pendRx&&pendRx.code===String(code).toUpperCase())?pendRx.items:[];if(pendRx&&pendRx.code===String(code).toUpperCase())pendRx=null;rxAck=false;rxCtx=null;padX={hx:'',co:'',rbs:'',bp:'',hr:'',so2:'',labs:''};go('rx',code)}
 function renderRx(code){
  const p=findPatient(code);
- rxCode=code;if(!rxCtx||rxCtx.code!==code){const c=ctxFor(p);rxCtx={code:code,preg:c.preg,tri:c.tri,bf:c.bf,allergy:c.allergy};}rxCtx.allergy=allergyOf(p.hx);
+ rxCode=code;if(!rxCtx||rxCtx.code!==code){const c=ctxFor(p);rxCtx={code:code,preg:c.preg,tri:c.tri,bf:c.bf,allergy:c.allergy,age:c.age};}rxCtx.allergy=allergyOf(p.hx);
  setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">روشتة جديدة</div><div class="meta">${esc(p.name)} — ${p.age} سنة — ${CLINICS[p.clinic].name}</div></div>`);
  app.innerHTML=`
  ${rxFlagsHTML()}
@@ -2373,4 +2485,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-}
+  }
