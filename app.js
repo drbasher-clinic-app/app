@@ -1068,12 +1068,13 @@ try{history.replaceState({v:{name:'home'},d:0},'')}catch(e){}
 let NPC=null;
 function renderAddPatient(code){
  npAutoReset();
- setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm">مريض جديد</div><div class="meta">الكود بيتحدد تلقائياً حسب العيادة</div></div>`);
+ setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm">مريض جديد</div><div class="meta">الكود بتكتبه بنفسك — مفيش ترقيم تلقائي</div></div>`);
  asDock();
  app.innerHTML=`
  <label class="fl">العيادة</label>
  <select class="fi" id="npclinic" onchange="npDupCheck();invFreqRender('npvinv')"><option value="abu">عيادة أبوكبير</option><option value="san">عيادة سنتريس</option></select>
- <label class="fl">الكود (سيبه فاضي يتعمل تلقائي)</label><input class="fi" id="npcode" dir="ltr" placeholder="مثال: 905 أو S905" oninput="npDupCheck()">
+ <label class="fl">الكود (مطلوب — بتكتبه بنفسك)</label><input class="fi" id="npcode" dir="ltr" placeholder="${codePh()}" oninput="npDupCheck()">
+ <div class="empty" style="padding:2px 0 0;font-size:11.5px">مفيش ترقيم تلقائي. لو الكود مستخدم قبل كده، التطبيق هيقولك قبل ما يحفظ.</div>
  <label class="fl">الاسم</label><input class="fi" id="npname" placeholder="اسم المريض" oninput="npDupCheck()"><div id="npdup"></div>
  <label class="fl">السن</label><input class="fi" id="npage" type="number" dir="ltr" placeholder="مثال: 45">
  <label class="fl">العنوان</label><input class="fi" id="npaddr" placeholder="القرية / الشارع">
@@ -1234,13 +1235,19 @@ function npDupInfo(){
  const otherHits=name?other.filter(p=>nName(p.name)===name):[];
  return {codeHit,nameHits,otherHits};}
 let npDupAck=false;
-function npConfirmNew(){npDupAck=true;npDupCheck();npAutoSoon();toast('تمام — مريض جديد');}
+function npConfirmNew(){
+ const f=document.getElementById('npcode');const c=(f&&f.value||'').trim();
+ if(!c){toast('اكتب الكود اللي انت عايزه الأول — مفيش ترقيم تلقائي');if(f)f.focus();return}
+ npDupAck=true;npDupCheck();npAutoSoon();toast('تمام — عيان جديد بالكود '+c)}
+function codePh(){const c=(document.getElementById('npclinic')||{}).value||'abu';return c==='san'?'مثال: S1296':'مثال: 752'}
 function npDupCheck(){
  const el=document.getElementById('npdup');if(!el)return;const r=npDupInfo();
- const row=p=>`<div style="margin-top:4px">• ${esc(p.name)} — كود <b dir="ltr">${esc(p.code)}</b> · ${esc(p.age||'؟')} سنة · ${esc(p.addr||'—')}</div>`;
+ const row=p=>`<div style="margin-top:6px">• ${esc(p.name)} — كود <b dir="ltr">${esc(p.code)}</b> · ${esc(p.age||'؟')} سنة · ${esc(p.addr||'—')}<br><button class="btn s" style="margin-top:4px;font-size:12.5px" onclick="go('patient','${esc(p.code)}')">افتح الملف ده</button></div>`;
  let h='';
- if(r.codeHit)h+=`<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⛔ الكود ده موجود بالفعل في العيادة دي ومينفعش يتكرر:</b>${row(r.codeHit)}</div>`;
- if(r.nameHits.length)h+=`<div style="background:#fff7ed;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⚠️ اسم مطابق أو شبهه في نفس العيادة — اتأكد إنه مش نفس المريض:</b>${r.nameHits.slice(0,5).map(row).join('')}${npDupAck?'':'<button class="btn s" style="margin-top:8px;font-size:12.5px" onclick="npConfirmNew()">أيوه، ده مريض جديد</button>'}</div>`;
+ if(r.codeHit)h+=`<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⛔ الكود ده مستخدم بالفعل في العيادة دي — غيّره:</b>${row(r.codeHit)}</div>`;
+ if(r.nameHits.length)h+=`<div style="background:#fff7ed;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⚠️ العميل ده له كود قبل كده في نفس العيادة:</b>${r.nameHits.slice(0,5).map(row).join('')}
+  <div style="margin-top:10px;font-size:12.5px">لو ده عيان جديد فعلًا (مش نفس الشخص): اكتب الكود اللي انت عايزه فوق، وبعدها اضغط الزرار.</div>
+  ${npDupAck?'<div style="margin-top:6px;color:#166534;font-weight:700">✓ مسجل إنه عيان جديد — كمّل عادي</div>':'<button class="btn s" style="margin-top:6px;font-size:12.5px" onclick="npConfirmNew()">عيان جديد — هستخدم الكود اللي كتبته</button>'}</div>`;
  if(r.otherHits.length)h+=`<div style="background:#eff6ff;border:1px solid #93c5fd;border-radius:8px;padding:8px;margin:6px 0;font-size:12.5px">ℹ️ نفس الاسم موجود في العيادة التانية (معلومة بس، السجلات منفصلة):${r.otherHits.slice(0,3).map(p=>`<div style="margin-top:4px">• ${esc(p.name)} — كود <span dir="ltr">${esc(p.code)}</span></div>`).join('')}</div>`;
  el.innerHTML=h;}
 async function saveNewPatient(){
@@ -1248,6 +1255,7 @@ async function saveNewPatient(){
  const clinic=document.getElementById('npclinic').value;
  const name=g('npname');
  if(!name){toast('اكتب اسم المريض');return}
+ if(!g('npcode')){toast('اكتب الكود بنفسك — مفيش ترقيم تلقائي');const f=document.getElementById('npcode');if(f)f.focus();return}
  if(!NPC&&NAUTO.code){const c=NAUTO.code;clearTimeout(NAUTO.timer);await npAutoCommit();go('patient',c);return}
  {const r=npDupInfo();if(r.codeHit){toast('الكود ده موجود بالفعل في العيادة دي');npDupCheck();return}
   if(r.nameHits.length&&!npDupAck){toast('في اسم شبه ده في نفس العيادة، راجع التنبيه وأكد');return}}
@@ -2485,4 +2493,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-                   }
+  }
