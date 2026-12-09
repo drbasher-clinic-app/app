@@ -1980,15 +1980,15 @@ function setHxFlags(hx,f){const lines=(hx||'').split('\n').filter(l=>!/^(Pregnan
  if(f.bf)lines.push('Breastfeeding: yes');
  return lines.join('\n').trim();}
 function allergyOf(hx){return (hx||'').split('\n').filter(l=>/allerg|حساس/i.test(l)).join(' ; ').replace(/^.*?Drug allergy:\s*/i,'');}
-const AGE_RULES=[ // [ingredient regex, min age, arabic]  — بيتفعّل بس لما السن مسجل وأقل من ١٨
-[/^(aspirin|acetylsalicylic|aluminium aspirin)/,16,'الأسبرين مش بيتعطى تحت ١٦ سنة (خطر Reye syndrome)'],
-[/^(ciprofloxacin|levofloxacin|moxifloxacin|ofloxacin|norfloxacin|gatifloxacin)/,18,'الكينولون مش الخيار تحت ١٨ سنة (غضاريف ومفاصل) — استخدم بديل'],
-[/^(tetracycline|oxytetracycline|doxycycline|minocycline)/,12,'التتراسيكلين بيصبغ الأسنان تحت ١٢ سنة'],
-[/^(diclofenac|ketorolac|piroxicam|meloxicam|tenoxicam|indomethacin|etodolac|lornoxicam|naproxen)/,15,'مضاد الالتهاب ده مش معتمد تحت ١٥ سنة — استخدم بديل مناسب للسن'],
-[/^(ibuprofen)/,6,'الإيبوبروفين مش بيتعطى تحت ٦ شهور/٦ سنين حسب الجرعة — راجع السن والجرعة'],
-[/^(codeine|tramadol)/,12,'الكودايين/الترامادول ممنوعين تحت ١٢ سنة (تثبيط تنفسي)'],
-[/^(loperamide)/,12,'اللوبراميد مش بيتعطى تحت ١٢ سنة'],
-[/^(atorvastatin|rosuvastatin|simvastatin|lovastatin|pravastatin)/,10,'الستاتين مش معتمد تحت ١٠ سنين إلا لحالات متخصصة'],
+const AGE_RULES=[ // [ingredient regex, min age, arabic — من غير أرقام، الرقم بيتكتب من الجدول]  — بيتفعّل بس لما السن مسجل وأقل من ١٨
+[/^(aspirin|acetylsalicylic|aluminium aspirin)/,16,'الأسبرين مش بيتعطى في السن ده (خطر Reye syndrome)'],
+[/^(ciprofloxacin|levofloxacin|moxifloxacin|ofloxacin|norfloxacin|gatifloxacin)/,18,'الكينولون مش الخيار في السن ده (غضاريف ومفاصل) — استخدم بديل'],
+[/^(tetracycline|oxytetracycline|doxycycline|minocycline)/,12,'التتراسيكلين بيصبغ الأسنان في السن ده'],
+[/^(diclofenac|ketorolac|piroxicam|meloxicam|tenoxicam|indomethacin|etodolac|lornoxicam|naproxen)/,15,'مضاد الالتهاب ده مش معتمد في السن ده — استخدم بديل مناسب للسن'],
+[/^(ibuprofen)/,6,'الإيبوبروفين مش بيتعطى في السن ده — راجع السن والجرعة'],
+[/^(codeine|tramadol)/,12,'الكودايين/الترامادول ممنوع في السن ده (تثبيط تنفسي)'],
+[/^(loperamide)/,12,'اللوبراميد مش بيتعطى في السن ده'],
+[/^(atorvastatin|rosuvastatin|simvastatin|lovastatin|pravastatin)/,10,'الستاتين مش معتمد في السن ده إلا لحالات متخصصة'],
 [/^(tamsulosin|finasteride|dutasteride|sildenafil|tadalafil|vardenafil)/,18,'الدوا ده للكبار بس']];
 function safetyCheck(items,ctx,focus){
  const out=[],seen=new Set();
@@ -2032,7 +2032,7 @@ function safetyCheck(items,ctx,focus){
  // pediatric age limits
  const ag=parseInt(ctx.age,10);
  if(ag>0&&ag<18){for(const it of items){for(const [re,min,ar] of AGE_RULES){if(it.ings.some(g=>re.test(g))){
-   add('age|'+it.label+'|'+re.source.slice(0,10),{kind:'age',sev:(ag<min-2?'h':'m'),who:[it.label],ar:ar+' — السن المسجل '+ag+' سنة (الحد الأدنى '+min+').'});break}}}}
+   add('age|'+it.label+'|'+re.source.slice(0,10),{kind:'age',sev:(ag<min-2?'h':'m'),who:[it.label],ar:ar+' — السن المسجل '+ag+' سنة، والحد الأدنى للدوا ده '+min+' سنة.'});break}}}}
  const unchecked=items.filter(it=>!it.known).map(it=>it.label);
  let res=out.sort((a,b)=>(a.sev==='h'?0:1)-(b.sev==='h'?0:1));
  if(focus)res=res.filter(a=>a.who.includes(focus));
@@ -2485,4 +2485,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-  }
+                   }
