@@ -802,6 +802,11 @@ function apiVisitArchive(){
  const n=parseInt(String(API_CODE||'').replace(/[^0-9]/g,''),10);
  return n>=13;
 }
+/* الحفظ بكود مستخدم (قاعدة ٢) محتاج السيرفر v14 — قبل كده بيقفل زي الأول */
+function apiCodeReuse(){
+ const n=parseInt(String(API_CODE||'').replace(/[^0-9]/g,''),10);
+ return n>=14;
+}
 function visitArchive(code,k){
  const p=findPatient(code);if(!p)return;
  const v=p.visits[k];if(!v)return;
@@ -1074,7 +1079,7 @@ function renderAddPatient(code){
  <label class="fl">العيادة</label>
  <select class="fi" id="npclinic" onchange="npDupCheck();invFreqRender('npvinv')"><option value="abu">عيادة أبوكبير</option><option value="san">عيادة سنتريس</option></select>
  <label class="fl">الكود (مطلوب — بتكتبه بنفسك)</label><input class="fi" id="npcode" dir="ltr" placeholder="${codePh()}" oninput="npDupCheck()">
- <div class="empty" style="padding:2px 0 0;font-size:11.5px">مفيش ترقيم تلقائي. لو الكود مستخدم قبل كده، التطبيق هيقولك قبل ما يحفظ.</div>
+ <div class="empty" style="padding:2px 0 0;font-size:11.5px">مفيش ترقيم تلقائي. لو الكود مستخدم قبل كده هيقولك صاحبه؛ ولو الاسم الثلاثي متسجل قبل كده مش هيعمل ملف جديد.</div>
  <label class="fl">الاسم</label><input class="fi" id="npname" placeholder="اسم المريض" oninput="npDupCheck()"><div id="npdup"></div>
  <label class="fl">السن</label><input class="fi" id="npage" type="number" dir="ltr" placeholder="مثال: 45">
  <label class="fl">العنوان</label><input class="fi" id="npaddr" placeholder="القرية / الشارع">
@@ -1130,7 +1135,7 @@ function renderAddPatient(code){
   <select class="fi" id="nchq-${id}-ctrl"><option value="">متسيطر عليه؟</option><option>نعم، متسيطر عليه</option><option>لأ، مش متسيطر</option><option>جزئياً</option></select>
  </div>`).join('');
  npItems=[];npMedsHTML();npvRx=[];npvRxHTML();invInit('npvinv');
- npDupAck=false;NPC=null;const ep=code?findPatient(code):null;if(ep)npCompleteSetup(ep);
+ npDupCodeAck=false;NPC=null;const ep=code?findPatient(code):null;if(ep)npCompleteSetup(ep);
  drRestore('addpatient:'+(NPC||'new'));}
 let npvRx=[];
 function npvDrugSearch(q){
@@ -1170,7 +1175,8 @@ function npvKind(i,k){const m=npvRx[i];if(!m)return;
  npvRxHTML()}
 function npvRxHTML(){
  const el=document.getElementById('npvrxlist');if(!el)return;
- el.innerHTML=npvRx.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div></div>
+ const _cw=curWt();
+ el.innerHTML=npvRx.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div>${(()=>{const l=mgkgLine(m.n,String(m.t).slice(String(m.n).length),_cw);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,_cw);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,String(m.t).slice(String(m.n).length),_cw);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}</div>
   <button class="rm" onclick="npvRx.splice(${i},1);npvRxHTML()">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}
   <div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" onclick="npvKind(${i},'reg')">منتظم</button><button type="button" class="chipbtn ${m.tmp?'on':''}" onclick="npvKind(${i},'tmp')">مؤقت</button></div>
   ${m.tmp?`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" placeholder="المدة — مثال: 5 أيام" value="${esc(m.dur||'')}" oninput="npvRx[${i}].dur=this.value">`:''}
@@ -1226,28 +1232,29 @@ function npCompleteSetup(p){
  const f=document.getElementById('npcode');if(f&&f.previousElementSibling)f.previousElementSibling.textContent='الكود';
 }
 function npDupInfo(){
- if(NPC)return {codeHit:null,nameHits:[],otherHits:[]};
+ if(NPC)return {codeHit:null,codeSame:false,nameHits:[],otherHits:[]};
  const clinic=document.getElementById('npclinic').value,code=document.getElementById('npcode').value.trim(),name=nName(document.getElementById('npname').value);
  const self=(!NPC&&NAUTO&&NAUTO.code)?String(NAUTO.code).toUpperCase():'';
  const same=DB.patients.filter(p=>p.clinic===clinic&&!(self&&String(p.code).toUpperCase()===self)),other=DB.patients.filter(p=>p.clinic!==clinic);
  const codeHit=code?same.find(p=>nCode(p.code)===nCode(code)):null;
- const nameHits=name?same.filter(p=>nSimilar(name,nName(p.name))):[];
+ const nameHits=name?same.filter(p=>nName(p.name)===name):[];      /* نفس الاسم بالحرف — مش شبه */
  const otherHits=name?other.filter(p=>nName(p.name)===name):[];
- return {codeHit,nameHits,otherHits};}
-let npDupAck=false;
-function npConfirmNew(){
- const f=document.getElementById('npcode');const c=(f&&f.value||'').trim();
- if(!c){toast('اكتب الكود اللي انت عايزه الأول — مفيش ترقيم تلقائي');if(f)f.focus();return}
- npDupAck=true;npDupCheck();npAutoSoon();toast('تمام — عيان جديد بالكود '+c)}
+ return {codeHit,codeSame:!!(codeHit&&nName(codeHit.name)===name),nameHits,otherHits};}
+function npNameParts(){return nName((document.getElementById('npname')||{}).value).split(' ').filter(Boolean).length}
+let npDupCodeAck=false;
+function npCodeAck(){npDupCodeAck=true;npDupCheck();npAutoSoon();toast('تمام — هيتحفظ بنفس الكود')}
 function codePh(){const c=(document.getElementById('npclinic')||{}).value||'abu';return c==='san'?'مثال: S1296':'مثال: 752'}
 function npDupCheck(){
  const el=document.getElementById('npdup');if(!el)return;const r=npDupInfo();
  const row=p=>`<div style="margin-top:6px">• ${esc(p.name)} — كود <b dir="ltr">${esc(p.code)}</b> · ${esc(p.age||'؟')} سنة · ${esc(p.addr||'—')}<br><button class="btn s" style="margin-top:4px;font-size:12.5px" onclick="go('patient','${esc(p.code)}')">افتح الملف ده</button></div>`;
  let h='';
- if(r.codeHit)h+=`<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⛔ الكود ده مستخدم بالفعل في العيادة دي — غيّره:</b>${row(r.codeHit)}</div>`;
- if(r.nameHits.length)h+=`<div style="background:#fff7ed;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⚠️ العميل ده له كود قبل كده في نفس العيادة:</b>${r.nameHits.slice(0,5).map(row).join('')}
-  <div style="margin-top:10px;font-size:12.5px">لو ده عيان جديد فعلًا (مش نفس الشخص): اكتب الكود اللي انت عايزه فوق، وبعدها اضغط الزرار.</div>
-  ${npDupAck?'<div style="margin-top:6px;color:#166534;font-weight:700">✓ مسجل إنه عيان جديد — كمّل عادي</div>':'<button class="btn s" style="margin-top:6px;font-size:12.5px" onclick="npConfirmNew()">عيان جديد — هستخدم الكود اللي كتبته</button>'}</div>`;
+ if(r.codeHit&&r.codeSame)h+=`<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⛔ ده نفس العيان — نفس الكود ونفس الاسم:</b>${row(r.codeHit)}<div style="margin-top:6px;font-size:12.5px">مش هيتعمل ملف جديد. افتح الملف الموجود من الزرار.</div></div>`;
+ if(r.codeHit&&!r.codeSame)h+=`<div style="background:#fff7ed;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⚠️ الكود ده مستخدم قبل كده لشخص تاني:</b>${row(r.codeHit)}
+  ${apiCodeReuse()
+   ?`<div style="margin-top:8px;font-size:12.5px">ينفع تكمّل بنفس الكود، بس الأفضل تغيّره بعد التسجيل عشان زيارات الاتنين متتلخبطش.</div>
+  ${npDupCodeAck?'<div style="margin-top:6px;color:#166534;font-weight:700">✓ مسجل — هيكمّل بالكود ده</div>':'<button class="btn s" style="margin-top:6px;font-size:12.5px" onclick="npCodeAck()">كمّل بالكود ده</button>'}`
+   :`<div style="margin-top:8px;font-size:12.5px">مش هينفع يتسجل بنفس الكود دلوقتي — غيّر الكود.</div>`}</div>`;
+ if(r.nameHits.length&&npNameParts()>=3)h+=`<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⛔ الاسم ده متسجل قبل كده — مفيش ملف جديد:</b>${r.nameHits.slice(0,5).map(row).join('')}<div style="margin-top:6px;font-size:12.5px">افتح ملف العيان القديم من الزرار، أو غيّر الاسم لو ده شخص مختلف.</div></div>`;
  if(r.otherHits.length)h+=`<div style="background:#eff6ff;border:1px solid #93c5fd;border-radius:8px;padding:8px;margin:6px 0;font-size:12.5px">ℹ️ نفس الاسم موجود في العيادة التانية (معلومة بس، السجلات منفصلة):${r.otherHits.slice(0,3).map(p=>`<div style="margin-top:4px">• ${esc(p.name)} — كود <span dir="ltr">${esc(p.code)}</span></div>`).join('')}</div>`;
  el.innerHTML=h;}
 async function saveNewPatient(){
@@ -1257,8 +1264,12 @@ async function saveNewPatient(){
  if(!name){toast('اكتب اسم المريض');return}
  if(!g('npcode')){toast('اكتب الكود بنفسك — مفيش ترقيم تلقائي');const f=document.getElementById('npcode');if(f)f.focus();return}
  if(!NPC&&NAUTO.code){const c=NAUTO.code;clearTimeout(NAUTO.timer);await npAutoCommit();go('patient',c);return}
- {const r=npDupInfo();if(r.codeHit){toast('الكود ده موجود بالفعل في العيادة دي');npDupCheck();return}
-  if(r.nameHits.length&&!npDupAck){toast('في اسم شبه ده في نفس العيادة، راجع التنبيه وأكد');return}}
+ let dupOwner='';
+ {const r=npDupInfo();
+  if(r.codeHit&&r.codeSame){toast('ده نفس العيان — الكود والاسم متطابقين. افتح الملف الموجود');npDupCheck();return}
+  if(r.codeHit&&!r.codeSame){if(!apiCodeReuse()){toast('الكود ده مستخدم — الحفظ بنفس الكود هيتفتح بعد تحديث السيرفر. غيّر الكود');npDupCheck();return}
+   if(!npDupCodeAck){toast('الكود ده مستخدم لشخص تاني — راجع التنبيه وكمّل');npDupCheck();return}dupOwner=r.codeHit.name||''}
+  if(r.nameHits.length&&npNameParts()>=3){toast('الاسم ده متسجل قبل كده — افتح ملف العيان القديم');npDupCheck();return}}
  const chronic=CHRONIC_DEFS.filter(([id])=>{const b=document.getElementById('nchk-'+id);return b&&b.checked})
   .map(([id,ar,en])=>({name:en,
    since:document.getElementById('nchq-'+id+'-since').value.trim(),
@@ -1295,7 +1306,10 @@ async function saveNewPatient(){
  try{
   if(isGAS){let np=await server('apiAddPatient',clinic,p);
    if(hasVisit)np=await server('apiAddVisit',clinic,np.code,{v:v,chronic:[]});
-   replacePatient(np);drClear('addpatient:new');toast(hasVisit?'اتحفظ المريض والزيارة الأولى — كود '+np.code:'اتحفظ — كود '+np.code);go('patient',np.code);}
+   if(dupOwner)DB.patients.push(withPending(np));else replacePatient(np);
+   drClear('addpatient:new');
+   if(dupOwner){toast('اتحفظ — بس الكود '+np.code+' بقى على ملفين (التاني لـ '+dupOwner+'). غيّر الكود من ملف العيان عشان الزيارات متتلخبطش');go('home');return}
+   toast(hasVisit?'اتحفظ المريض والزيارة الأولى — كود '+np.code:'اتحفظ — كود '+np.code);go('patient',np.code);}
   else{p.clinic=clinic;p.visits=[];if(!p.code){const mx=Math.max(0,...allPatients().filter(x=>x.clinic===clinic).map(x=>parseInt(x.code.replace(/^S/i,''),10)||0));p.code=(clinic==='san'?'S':'')+(mx+1);}if(hasVisit)p.visits.push(v);DB.patients.push(p);drClear('addpatient:new');toast('اتحفظ — كود '+p.code);go('patient',p.code);}
  }catch(e){errToast(e);const nb=document.getElementById('npbtn');if(nb)nb.disabled=false;}}
 /* ================= PATIENT FILE ================= */
@@ -1590,7 +1604,11 @@ async function saveVisit(code){
  {const _al=safetyCheck(npvRx.map(m=>textItem(m.t)).concat(regularItems(p)),vCtx(p));
   const _lab=new Set(npvRx.map(m=>m.t));
   const _mine=_al.alerts.filter(a=>a.who.some(w=>_lab.has(w)));
-  if(_mine.length&&!confirm('⚠ تنبيهات على أدوية الزيارة دي:\n\n'+_mine.map(a=>(a.sev==='h'?'⛔ ':'• ')+a.ar).join('\n')+'\n\nتحفظ كده برضه؟')){return}}
+  const _w=weightFor(p.age,(document.getElementById('vvit')||{}).value||lastVit(p));
+  npvRx.forEach(m=>{const dv=doseVerdict(m.n,String(m.t).slice(String(m.n).length),_w);if(dv)_mine.push(dv)});
+  const _age=_mine.filter(a=>a.kind==='age'),_blk=_mine.filter(a=>a.kind!=='age');   /* تنبيه السن مراجعة — مش بيمنع الحفظ */
+  if(_age.length)toast('مراجعة السن: '+_age.map(a=>a.who[0]).join('، ')+' — راجع الجرعة والدواعي');
+  if(_blk.length&&!confirm('⚠ تنبيهات على أدوية الزيارة دي:\n\n'+_blk.map(a=>(a.sev==='h'?'⛔ ':'• ')+a.ar).join('\n')+'\n\nتحفظ كده برضه؟')){return}}
  const vb=document.getElementById('vbtn');if(vb)vb.disabled=true;
  try{
   {const item={cvid:newCvid(),clinic:p.clinic,code:String(code).toUpperCase(),v:v,chronic:chronic,flags:flagsChanged?nf:null,meds:vmedsNow!==String(p.meds||'').trim()?vmedsNow:null,ts:Date.now(),status:'pending'};
@@ -1835,7 +1853,7 @@ document.addEventListener('input',ev=>{const e=ev.target;if(e&&e.classList&&e.cl
 let _bdT=null;new MutationObserver(()=>{clearTimeout(_bdT);_bdT=setTimeout(()=>fixBidi(document.body),30)}).observe(document.body,{childList:true,subtree:true});
 /* ================= CLINICAL SAFETY AID (interactions / pregnancy / lactation / allergy) ================= */
 const SAFE_NOTE='⚠️ التنبيهات دي مساعدة بس: مش كاملة ومش بديل عن حكمك الإكلينيكي. لو مفيش تنبيه، ده مش معناه إن مفيش تداخل أو خطورة. القرار ليك.';
-const SAFE_COVER='الأدوية مفحوصة من الـ generic (المادة الفعالة) مش من اسم التجاري. اللي متغطى: تداخلات: Statins مع Clarithromycin/Erythromycin/fibrates/amiodarone/CCB، ACEi/ARB مع K-sparing وK وNSAIDs وبعض، NSAIDs مع anticoagulants وantiplatelets، Warfarin مع antibiotics وazoles وamiodarone، Sildenafil/Tadalafil مع Nitrates، beta-blockers مع verapamil/diltiazem، Digoxin، Clopidogrel مع PPI، Fluoroquinolones/Tetracyclines/Levothyroxine مع Ca/Fe/Mg/antacids، Methotrexate، Colchicine، Theophylline، Lithium، Tramadol مع SSRIs، Sulfonylureas، تكرار نفس المادة. حمل: ACEi/ARB وWarfarin وDOACs وStatins وNSAIDs وTetracyclines وFluoroquinolones وAminoglycosides وMethotrexate وMisoprostol وValproate وAmiodarone وغيرهم. رضاعة: قايمة أقصر (Methotrexate، Amiodarone، Codeine، Statins، Atenolol وغيرهم). حساسية: Penicillins وSulfa وNSAIDs/Aspirin وMacrolides وQuinolones وTetracyclines + أي اسم دوا أو مادة مكتوبة في خانة الحساسية. مش متغطى: أي دوا أو زوج مش في القايمة دي، الجرعات، الكلى والكبد، الأكل والأعشاب.';
+const SAFE_COVER='الأدوية مفحوصة من الـ generic (المادة الفعالة) مش من اسم التجاري. اللي متغطى: تداخلات: Statins مع Clarithromycin/Erythromycin/fibrates/amiodarone/CCB، ACEi/ARB مع K-sparing وK وNSAIDs وبعض، NSAIDs مع anticoagulants وantiplatelets، Warfarin مع antibiotics وazoles وamiodarone، Sildenafil/Tadalafil مع Nitrates، beta-blockers مع verapamil/diltiazem، Digoxin، Clopidogrel مع PPI، Fluoroquinolones/Tetracyclines/Levothyroxine مع Ca/Fe/Mg/antacids، Methotrexate، Colchicine، Theophylline، Lithium، Tramadol مع SSRIs، Sulfonylureas، تكرار نفس المادة. حمل: ACEi/ARB وWarfarin وDOACs وStatins وNSAIDs وTetracyclines وFluoroquinolones وAminoglycosides وMethotrexate وMisoprostol وValproate وAmiodarone وغيرهم. رضاعة: قايمة أقصر (Methotrexate، Amiodarone، Codeine، Statins، Atenolol وغيرهم). حساسية: Penicillins وSulfa وNSAIDs/Aspirin وMacrolides وQuinolones وTetracyclines + أي اسم دوا أو مادة مكتوبة في خانة الحساسية. السن: فلاج مراجعة بس — السن المرجعي اللي عندنا مش متحقق من نشرة مصرية، ومبيقولش إن الدوا ممنوع ومبيوقفش الحفظ. مش متغطى: أي دوا أو زوج مش في القايمة دي، الجرعات، الكلى والكبد، الأكل والأعشاب.';
 const TAGS=[
 ['acei',/\b\w+pril(at)?\b/],['arb',/\b\w+sartan\b/],['raas',/aliskiren|sacubitril/],
 ['kspar',/spironolactone|eplerenone|amiloride|triamterene/],['ksupp',/potassium (chloride|citrate|bicarbonate|gluconate)/],
@@ -1988,16 +2006,289 @@ function setHxFlags(hx,f){const lines=(hx||'').split('\n').filter(l=>!/^(Pregnan
  if(f.bf)lines.push('Breastfeeding: yes');
  return lines.join('\n').trim();}
 function allergyOf(hx){return (hx||'').split('\n').filter(l=>/allerg|حساس/i.test(l)).join(' ; ').replace(/^.*?Drug allergy:\s*/i,'');}
-const AGE_RULES=[ // [ingredient regex, min age, arabic — من غير أرقام، الرقم بيتكتب من الجدول]  — بيتفعّل بس لما السن مسجل وأقل من ١٨
-[/^(aspirin|acetylsalicylic|aluminium aspirin)/,16,'الأسبرين مش بيتعطى في السن ده (خطر Reye syndrome)'],
-[/^(ciprofloxacin|levofloxacin|moxifloxacin|ofloxacin|norfloxacin|gatifloxacin)/,18,'الكينولون مش الخيار في السن ده (غضاريف ومفاصل) — استخدم بديل'],
-[/^(tetracycline|oxytetracycline|doxycycline|minocycline)/,12,'التتراسيكلين بيصبغ الأسنان في السن ده'],
-[/^(diclofenac|ketorolac|piroxicam|meloxicam|tenoxicam|indomethacin|etodolac|lornoxicam|naproxen)/,15,'مضاد الالتهاب ده مش معتمد في السن ده — استخدم بديل مناسب للسن'],
-[/^(ibuprofen)/,6,'الإيبوبروفين مش بيتعطى في السن ده — راجع السن والجرعة'],
-[/^(codeine|tramadol)/,12,'الكودايين/الترامادول ممنوع في السن ده (تثبيط تنفسي)'],
-[/^(loperamide)/,12,'اللوبراميد مش بيتعطى في السن ده'],
-[/^(atorvastatin|rosuvastatin|simvastatin|lovastatin|pravastatin)/,10,'الستاتين مش معتمد في السن ده إلا لحالات متخصصة'],
-[/^(tamsulosin|finasteride|dutasteride|sildenafil|tadalafil|vardenafil)/,18,'الدوا ده للكبار بس']];
+/* ================= الوزن التقديري والجرعة بالـmg/kg =================
+   الوزن بيتقدّر من السن بس (APLS) — المعادلة في مكان واحد، لو اتغيرت تتغير من هنا بس:
+   أقل من سنة: (الشهور + ٩) ÷ ٢ · من ١ لـ١٠ سنين: ٢ × (السن + ٤) · فوق ١٠: ٣ × السن + ٧
+   أي حساب مبني عليه لازم يتكتب جنبه إنه تقدير من السن، مش وزن مقاس. */
+const WT_RULE={
+ under1:function(months){return (months+9)/2},
+ y1to10:function(age){return 2*(age+4)},
+ over10:function(age){return 3*age+7}};
+/* مدى المعادلة: أقل من سنة · 1-10 سنين · أكبر من 10 (والنسخة اللي عندنا بتستخدم 3×السن+7 فوق 10).
+   فوق 12 سنة مفيش تقدير — لازم وزن مقاس. التقدير مرجع مراجعة، مش جرعة ولا default. */
+const WT_EST_MAX_AGE=12;
+const AR_D='٠١٢٣٤٥٦٧٨٩';
+function arNum(s){return String(s==null?'':s).replace(/[٠-٩]/g,d=>AR_D.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));}
+function fmtNum(x){return String(Math.round(x*10)/10);}
+function estWeightKg(ageYears){
+ const a=parseFloat(arNum(ageYears));
+ if(!(a>0))return null;
+ if(a>=WT_EST_MAX_AGE)return null; /* بره مدى المعادلة: مفيش تقدير */
+ const w=a<1?WT_RULE.under1(a*12):(a<=10?WT_RULE.y1to10(a):WT_RULE.over10(a));
+ return Math.round(w*10)/10;}
+/* وزن الحالة: الوزن المكتوب في العلامات الحيوية لو موجود (أدق)، وإلا المقدّر من السن */
+function vitWeight(txt){
+ const m=String(txt||'').match(/Weight\s*([\d.]+)/i);
+ const w=m?parseFloat(m[1]):null;
+ return (w&&w>0)?w:null;}
+function lastVit(p){
+ const vs=((p&&p.visits)||[]).slice().sort((a,b)=>String(b&&b.d).localeCompare(String(a&&a.d)));
+ for(const v of vs){if(vitWeight(v&&v.vit))return v.vit;}
+ return '';}
+function pedsAge(ageYears){
+ const n=(ageYears===''||ageYears==null||isNaN(parseFloat(ageYears)))?null:parseFloat(ageYears);
+ return (n!=null&&n<15)?n:null;}
+function weightFor(ageYears,vitText){
+ /* الوزن وحساب الجرعة للأطفال بس: السن متسجل وأقل من ١٥. الكبار مفيش وزن ولا mg/kg ولا سم. */
+ const an=pedsAge(ageYears);
+ if(an==null)return null;
+ const rec=vitWeight(vitText);
+ if(rec)return{kg:rec,est:false,age:an};
+ const kg=estWeightKg(ageYears);
+ return kg?{kg:kg,est:true,age:an}:null;}
+function wtTag(w){return w?(w.est?'مقدّر — مرجع مراجعة':'متسجل'):'';}
+function wtTxt(w){return w?(fmtNum(w.kg)+' كجم '+(w.est?'مقدّر من السن (APLS) — تقديري للمراجعة، مش وزن مقاس ولا جرعة':'متسجل في العلامات الحيوية')):'';}
+/* التركيز من اسم الدوا: mg لكل وحدة (تابليت/كبسولة/أمبول) أو mg لكل مل.
+   الاسم المركّب (10/40/25mg) أو اللي مش واضح بيرجع null — مفيش تخمين. */
+function drugStrength(name){
+ const s=arNum(name).toLowerCase();
+ if(/\/\s*[\d.]+\s*(mg|mcg|gm|g)\b/.test(s)&&!/ml/.test(s))return null;
+ const toMg=(v,u)=>(u==='gm'||u==='g')?v*1000:((u==='mcg'||u==='µg'||u==='ug')?v/1000:v);
+ let m=s.match(/([\d.]+)\s*(mg|mcg|gm|g)\s*\/\s*([\d.]+)\s*ml/);
+ if(m)return{mgPerMl:toMg(parseFloat(m[1]),m[2])/parseFloat(m[3]),raw:m[0]};
+ m=s.match(/([\d.]+)\s*(mg|mcg|gm|g)\s*\/\s*ml/);
+ if(m)return{mgPerMl:toMg(parseFloat(m[1]),m[2]),raw:m[0]};
+ m=s.match(/([\d.]+)\s*(mg|mcg|gm|g)/);
+ if(m)return{mgPerUnit:toMg(parseFloat(m[1]),m[2]),raw:m[0]};
+ return null;}
+/* الكمية من خانة الجرعة: مل، أو عدد وحدات */
+function doseAmount(txt){
+ const s=arNum(txt).toLowerCase().trim();
+ if(!s)return null;
+ let m=s.match(/([\d.]+)\s*(ml|سم|مل|cc)/);
+ if(m)return{ml:parseFloat(m[1]),raw:m[0]};
+ m=s.match(/([\d.]+)\s*(tab|tabs|cap|caps|قرص|اقراص|أقراص|كبسولة|كبسولات|vial|amp|ampoule|فيال|امبول|sachet)/);
+ if(m)return{n:parseFloat(m[1]),raw:m[0]};
+ m=s.match(/^\s*([\d.]+)\s*$/);
+ if(m)return{n:parseFloat(m[1]),raw:m[0]};
+ return null;}
+/* الجرعة بالملليجرام من اللي مكتوب فعلاً (تركيز × كمية) — null لو مش قادر يحسب */
+function mgPerDose(name,doseTxt){
+ const st=drugStrength(name),am=doseAmount(doseTxt);
+ if(!st||!am)return null;
+ if(st.mgPerMl!=null&&am.ml!=null)return{mg:st.mgPerMl*am.ml,txt:fmtNum(st.mgPerMl)+' mg/ml × '+fmtNum(am.ml)+' ml'};
+ if(st.mgPerUnit!=null&&am.n!=null)return{mg:st.mgPerUnit*am.n,txt:fmtNum(st.mgPerUnit)+' mg × '+fmtNum(am.n)};
+ return null;}
+/* السطر اللي بيتعرض جنب كل دوا: mg/kg من الحساب — من غير أي حكم */
+function mgkgLine(name,doseTxt,w){
+ if(!w)return '';
+ const r=mgPerDose(name,doseTxt);if(!r)return '';
+ return '≈ '+fmtNum(r.mg/w.kg)+' mg/kg ('+fmtNum(r.mg)+' mg ÷ '+fmtNum(w.kg)+' kg '+wtTag(w)+')';}
+/* مدى الجرعة المرجعي — كل مدخل معاه مصدره ولينكه في src/url.
+   max = أقصى mg/kg للجرعة الواحدة · maxAbs = أقصى mg للجرعة الواحدة (لو المصدر بيحددها).
+   اللي src بتاعه فاضي أو «مش متحقق» يطلع «مراجعة» — مش «زائد».
+   الأرقام دي محوّلة من جداول المصدر نفسه (mg/kg/يوم ÷ عدد الجرعات) أو مكتوبة عنده صريح. */
+const DOSE_RULES=[
+ /* --- توسيع جدول الأطفال: كل صف بمصدره ومداه وعدد جرعاته --- */
+ {re:/^(amoxicillin.*clavulan|amoxicillin and clavulanate|co-amoxiclav|clavulan)/,max:45,maxAbs:1000,
+  src:'FDA label — amoxicillin/clavulanate: 90 mg/kg/يوم من مكوّن الأموكسيسيلين على جرعتين كل 12 ساعة للأطفال ≤40 كجم (45 mg/kg للجرعة) وأقصى 1000 مجم للجرعة',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=00b86913-50c8-443f-8467-f4f499d358af'},
+ {re:/^clarithromycin/,max:7.5,maxAbs:500,
+  src:'FDA label — clarithromycin: 15 mg/kg/يوم على جرعتين كل 12 ساعة (7.5 mg/kg للجرعة) بحد أقصى 500 مجم للجرعة',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0be243c6-de02-45dd-8210-cab1bbc8dfa7'},
+ {re:/^nitrofurantoin/,max:1.75,maxAbs:100,minAge:0.08,minAgeWhy:'ممنوع تحت شهر',
+  src:'FDA label — nitrofurantoin: 5-7 mg/kg/يوم على 4 جرعات (1.25-1.75 mg/kg للجرعة)، وجرعة الكبار 100 مجم 4 مرات، وممنوع تحت شهر',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=04af8b73-7e15-7da8-e063-6294a90af284'},
+ {re:/^diphenhydramine/,max:1.25,maxAbs:50,minAge:4,minAgeWhy:'الليبل بيقول ممنوع تحت 4 سنين',
+  src:'FDA labels — diphenhydramine: 5 mg/kg/24 ساعة على جرعات كل 6 ساعات (1.25 mg/kg للجرعة)، وليبل شراب الأطفال ممنوع تحت 4 سنين و4-11 سنة 5-10 مل',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=00f862aa-6917-45c7-b6aa-1bebb0a45e14'},
+ {re:/^loratadine/,maxAbs:10,minAge:6,minAgeWhy:'الليبل بيقول استشر طبيب تحت 6 سنين',
+  src:'FDA OTC label — loratadine: 10 مجم مرة يوميًا من 6 سنين، وأقل من 6 سنين استشر طبيب',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0038bc38-c205-4d8d-ab78-1abbcd76829e'},
+ {re:/^desloratadine/,maxAbs:5,minAge:12,minAgeWhy:'مفيش جرعة معتمدة تحت 12 سنة',
+  src:'FDA label — desloratadine: 5 مجم مرة يوميًا من 12 سنة، وأقل من 12 مفيش جرعة معتمدة',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0fe374d0-c14b-4102-b568-eb79165fc7ef'},
+ {re:/^pseudoephedrine/,minAge:12,minAgeWhy:'الليبل بيقول ممنوع تحت 12 سنة',
+  src:'FDA OTC label — pseudoephedrine: ممنوع في الأطفال أقل من 12 سنة',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=00a8327b-41f0-4498-ad13-331256b539f9'},
+ {re:/^guaifenesin/,minAge:4,minAgeWhy:'الليبل بيقول ممنوع تحت 4 سنين',
+  src:'FDA OTC label — guaifenesin: ممنوع تحت 4 سنين، و4-5 سنين 2.5 مل كل 4 ساعات، و6-11 سنة 5 مل كل 4 ساعات',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=004d12e1-6e3d-84c8-e063-6394a90aa653'},
+ {re:/^chlorpheniramine/,maxAbs:4,minAge:12,minAgeWhy:'الليبل بيقول استشر طبيب تحت 12 سنة',
+  src:'FDA OTC label — chlorpheniramine: 4 مجم كل 4-6 ساعات من 12 سنة (حد 24 مجم/يوم)، وأقل من 12 سنة استشر طبيب',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=01a1a91e-04ba-4526-8946-10483932b30c'},
+ {re:/^dicyclomine/,minAge:0.5,minAgeWhy:'الليبل بيمنعه تحت 6 شهور',
+  src:'FDA label — dicyclomine: ممنوع في الأطفال أقل من 6 شهور',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=01413a77-48f8-1a8a-e063-6394a90ae494'},
+ {re:/^omeprazole/,bands:[[20,10],[999,20]],maxAbs:20,minAge:2,minAgeWhy:'الليبل بيدي جرعات بالوزن من سنتين',
+  src:'FDA label — omeprazole: جرعة بالوزن من سنتين — أقل من 20 كجم 10 مجم مرة يوميًا، و20 كجم أو أكثر 20 مجم',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0344268f-d8e6-48d5-b1e1-f750ed1d8a52'},
+ {re:/^esomeprazole/,maxAbs:40,minAge:12,minAgeWhy:'الليبل بيبدأ من 12 سنة',
+  src:'FDA label — esomeprazole: من 12-17 سنة 20-40 مجم مرة يوميًا حسب الحالة',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=009794ae-8199-4176-9dc6-4c5e752d845c'},
+ {re:/^montelukast/,ageBands:[[5,4],[14,5],[999,10]],maxAbs:10,minAge:0.5,minAgeWhy:'مفيش بيانات كفاية تحت 6 شهور',
+  src:'FDA label — montelukast: 4 مجم (2-5 سنين) · 5 مجم (6-14 سنة) · 10 مجم (15 سنة وأكثر)',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=04b3faff-1ea1-4d2a-aa31-9d6e742e1759'},
+ {re:/^(paracetamol|acetaminophen)/,max:15,maxAbs:1000,src:'FDA label — acetaminophen: 15 mg/kg q6h، حد 75 mg/kg/يوم',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0f67c1bd-915b-4681-88dd-22f5154a80b3'},
+ {re:/^ibuprofen/,max:10,maxAbs:400,src:'FDA OTC children\u2019s ibuprofen dosing chart (5-10 mg/kg للجرعة)',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=009dde4c-d944-4206-8c9f-35bc8fd92715'},
+ {re:/^amoxicillin/,max:30,maxAbs:1000,src:'FDA label — amoxicillin: 20-45 mg/kg/يوم مقسّمة كل 8-12 ساعة (والجرعة العالية في التهاب الأذن 90 mg/kg/يوم)',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=00fbd46e-05fd-4f8a-9f59-a7a4d01c8e54'},
+ {re:/^azithromycin/,max:30,maxAbs:1500,src:'FDA label — azithromycin: 10 mg/kg يوم 1 ثم 5 mg/kg، أو 30 mg/kg جرعة واحدة',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=003307c5-3f73-4a5d-a704-bfdea3c656e8'},
+ {re:/^oseltamivir/,max:3,maxAbs:75,bands:[[15,30],[23,45],[40,60],[999,75]],src:'FDA label — oseltamivir: جدول الوزن ≤15 كجم 30 مجم · 15.1-23 كجم 45 · 23.1-40 كجم 60 · أكثر من 40 كجم 75 مجم (وأقل من سنة 3 mg/kg)',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=005b2784-e410-a50c-e063-6394a90a881c'},
+ {re:/^cefixime/,bands:[[7.5,50],[10,80],[12.5,100],[20.5,150],[28,200],[33,250],[40,300],[45,350],[999,400]],maxAbs:400,
+  src:'FDA label — cefixime: جدول الوزن (5-7.5 كجم 50 مجم/يوم · 7.6-10 كجم 80 · 10.1-12.5 كجم 100 · 12.6-20.5 كجم 150 · 20.6-28 كجم 200 · 28.1-33 كجم 250 · 33.1-40 كجم 300 · 40.1-45 كجم 350 · أكبر من 45 كجم 400)',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=068e6edd-a5fe-40d8-8dcf-ac82b78dced4'},
+ {re:/^ondansetron/,max:0.15,maxAbs:16,src:'FDA label — ondansetron: 0.15 mg/kg للجرعة (أقصى 16 مجم للجرعة)',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=1a44601b-c31c-4779-a688-28cc4cc75e8b'},
+ {re:/^metoclopramide/,max:0.15,maxAbs:10,src:'FDA label — metoclopramide: 0.1 mg/kg للجرعة في الأطفال أقل من 6 سنين',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=146803a1-199d-4789-b128-e974bdd03322'},
+ {re:/^prednisolone|^prednisone/,max:2,maxAbs:60,src:'FDA label — prednisolone: 1-2 mg/kg/يوم كجرعة واحدة أو مقسمة (مدى 0.14-2 mg/kg/يوم)',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=14b7f41b-4df1-42cb-bd1b-c74b28de2670'},
+ {re:/^(salbutamol|albuterol)/,max:0.2,maxAbs:4,src:'FDA label — albuterol syrup للأطفال 2-5 سنين: 0.1 mg/kg 3 مرات، وتزيد لـ0.2 mg/kg بحد أقصى 4 مجم للجرعة',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=378461f2-7271-44a3-9da3-b39970b65d3a'},
+ {re:/^(cotrimoxazole|sulfamethoxazole|trimethoprim)/,max:24,maxAbs:960,src:'FDA label — cotrimoxazole: 40 mg/kg سلفاميثوكسازول + 8 mg/kg تريميثوبريم في اليوم على جرعتين (≈24 mg/kg للجرعة من الملح الكلي)',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=079c828c-148f-45b9-966e-d8906043b2a2'},
+ {re:/^cetirizine/,max:0.5,maxAbs:10,src:'FDA OTC children\u2019s cetirizine: 2.5 مجم من 2 لأقل من 6 سنين (بحد 5 مجم/24 ساعة)، و5-10 مجم من 6 سنين',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=013ce40e-37c9-4b84-b530-ed895f60ce0e'},
+ {re:/^metronidazole/,max:17,maxAbs:null,src:'FDA label — metronidazole للأطفال: 35-50 mg/kg/24 ساعة على 3 جرعات (أقصى 16.7 mg/kg للجرعة)',
+  url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=02046a22-a5eb-4bb7-bec7-e5a2aa55e142'}];
+/* المادة الفعالة للدوا من قايمة الأدوية — عشان القاعدة تتطابق مع الـgeneric مش اسم التجاري */
+function itemIngs(name){
+ const d=DRUGS.find(x=>x.n===name);
+ return d?(_ings(_gen(d)).length?_ings(_gen(d)):[String(name).toLowerCase()]):[String(name).toLowerCase()];}
+function doseRuleFor(name){
+ const ings=itemIngs(name);
+ for(const row of DOSE_RULES){for(const g of ings){if(row.re.test(g))return row;}}
+ return null;}
+/* مدى mg/kg والتكرار لكل مادة — من نفس مصدر الصف في DOSE_RULES.
+   المفتاح أول جزء من نص المصدر. min=أقل mg/kg للجرعة (null لو المصدر بيدي رقم واحد). */
+const DOSE_META=[
+ ['amoxicillin/clavulanate',null,'كل 12 ساعة'],
+ ['amoxicillin: 20-45',20,'كل 8-12 ساعة'],
+ ['acetaminophen',10,'كل 4-6 ساعات'],
+ ['ibuprofen',5,'كل 6-8 ساعات'],
+ ['azithromycin',10,'مرة يوميًا'],
+ ['oseltamivir',null,'كل 12 ساعة'],
+ ['cefixime',null,'مرة يوميًا'],
+ ['ondansetron',null,''],
+ ['metoclopramide',0.1,''],
+ ['prednisolone',1,'مرة يوميًا'],
+ ['albuterol syrup',0.1,'3 مرات يوميًا'],
+ ['cotrimoxazole',null,'كل 12 ساعة'],
+ ['cetirizine',null,'مرة يوميًا'],
+ ['metronidazole',11.7,'كل 8 ساعات'],
+ ['clarithromycin',null,'كل 12 ساعة'],
+ ['nitrofurantoin',1.25,'4 مرات يوميًا'],
+ ['diphenhydramine',null,'كل 4-6 ساعات'],
+ ['loratadine',null,'مرة يوميًا'],
+ ['desloratadine',null,'مرة يوميًا'],
+ ['pseudoephedrine',null,'كل 12 ساعة'],
+ ['guaifenesin',null,'كل 4 ساعات'],
+ ['chlorpheniramine',null,'كل 4-6 ساعات'],
+ ['dicyclomine',null,''],
+ ['omeprazole',null,'مرة يوميًا'],
+ ['esomeprazole',null,'مرة يوميًا'],
+ ['montelukast',null,'مرة يوميًا قبل النوم']];
+function doseMeta(row){
+ if(!row||!row.src)return{min:null,freq:''};
+ for(const m of DOSE_META){if(row.src.indexOf(m[0])>=0)return{min:m[1],freq:m[2]};}
+ return{min:null,freq:''};}
+/* الحجم بالسم على الوزن — أطفال بس، وبشروط:
+   (١) الدوا له regimen واحد واضح في المرجع (مش أكتر من نظام)
+   (٢) التركيز مقروء من اسم المنتج بالظبط (مفيش تبديل شكل أو تركيز)
+   (٣) الوزن مقاس ومسجل — التقدير مش كفاية لرقم سم جاهز
+   (٤) الحد الأقصى للجرعة معروف في المرجع
+   أي شرط ناقص → «محتاج بيانات» وسرد اللي ناقص، من غير أي رقم مخترع. */
+const DOSE_MULTI=['azithromycin','oseltamivir'];
+function syrLine(name,w){
+ if(!w)return '';
+ const row=doseRuleFor(name);
+ if(!row)return '<span style="color:#7c2d12">الجرعة محتاجة مرجع — مفيش حد مرجعي متحقق للدوا ده</span>';
+ const st=drugStrength(name);
+ if(!st)return '<span style="color:#7c2d12">مش متاح — الشكل أو التركيز مش متسجل في اسم المنتج، ومفيش تبديل لشكل تاني</span>';
+ if(!st.mgPerMl)return '<span style="color:#7c2d12">مش متاح — المتسجل أقراص/كبسولات، ومفيش تحويل لشراب</span>';
+ const missing=[];
+ if(DOSE_MULTI.some(k=>(row.src||'').indexOf(k)>=0))missing.push('دواعي الاستخدام ونظام الجرعة (المرجع فيه أكتر من نظام)');
+ if(row.maxAbs==null&&!(row.bands||row.ageBands))missing.push('الحد الأقصى للجرعة');
+ if(w.est)missing.push('وزن مقاس بالكيلو (الوزن الحالي تقديري)');
+ if(missing.length)return '<span dir="rtl" style="color:#b45309">محتاج بيانات: '+missing.join(' · ')+' — مش هطلع رقم سم جاهز للوصفة</span>';
+ const a=(w.age!=null&&!isNaN(Number(w.age)))?Number(w.age):null;
+ let lo=null,hi=null,mgAbs=null;
+ if(row.bands){for(const b of row.bands){if(w.kg<=b[0]){mgAbs=b[1];break;}}}
+ else if(row.ageBands&&a!=null){for(const b of row.ageBands){if(a<=b[0]){mgAbs=b[1];break;}}}
+ const meta=doseMeta(row);
+ if(mgAbs==null){hi=row.max;lo=meta.min;}
+ const r1=x=>fmtNum(Math.round(x*10)/10);
+ let volTxt='';
+ if(mgAbs!=null)volTxt=r1(mgAbs/st.mgPerMl)+' سم';
+ else if(row.maxAbs!=null&&hi==null)volTxt=r1(row.maxAbs/st.mgPerMl)+' سم';
+ else if(hi!=null){
+  const loMl=lo!=null?r1(lo*w.kg/st.mgPerMl):null,hiMl=r1(hi*w.kg/st.mgPerMl);
+  volTxt=(loMl&&loMl!==hiMl)?(loMl+'–'+hiMl+' سم'):('لحد '+hiMl+' سم');
+ } else return '<span style="color:#b45309">محتاج بيانات: مفيش مدى mg/kg مسند — مش هطلع رقم سم جاهز للوصفة</span>';
+ let s='الحجم على '+fmtNum(w.kg)+' كجم متسجل: <b>'+volTxt+'</b>';
+ if(meta.freq)s+=' '+meta.freq;
+ if(row.maxAbs!=null&&mgAbs==null)s+=' · حد الجرعة الواحدة '+fmtNum(row.maxAbs)+' مجم';
+ const md=(row.src||'').replace(/^FDA labels? — /,'').replace(/^FDA OTC (label|children’s [a-z]+) — /,'');
+ if(md)s+=' · المرجع: '+(md.length>90?md.slice(0,90)+'…':md);
+ return s;}
+function doseVerdict(name,doseTxt,w){
+ const row=doseRuleFor(name);if(!row)return null;
+ const a=(w&&w.age!=null&&!isNaN(Number(w.age)))?Number(w.age):null;
+ /* حد السن: مراجعة مش حكم «زائد» */
+ if(row.minAge!=null&&a!=null&&a<row.minAge)
+  return{kind:'dose',sev:'m',who:[name],
+   ar:'مراجعة — مش موصى بها تحت سن '+fmtNum(row.minAge)+' سنة (السن '+fmtNum(a)+')'+(row.minAgeWhy?' · '+row.minAgeWhy:'')+(row.src?' · '+row.src:'')+'.'};
+ if(!w)return null;
+ const r=mgPerDose(name,doseTxt);if(!r)return null;
+ const per=r.mg/w.kg;
+ let bandMg=null,bandKg=null;
+ if(row.bands){for(const b of row.bands){bandKg=b[0];bandMg=b[1];if(w.kg<=b[0])break;}}
+ let ageMg=null,ageLim=null;
+ if(row.ageBands&&a!=null){for(const b of row.ageBands){ageLim=b[0];ageMg=b[1];if(a<=b[0])break;}}
+ const overBand=bandMg!=null&&r.mg>bandMg;
+ const overAge=ageMg!=null&&r.mg>ageMg;
+ const overKg=row.max!=null&&per>row.max;
+ const overAbs=row.maxAbs!=null&&r.mg>row.maxAbs;
+ if(!overKg&&!overAbs&&!overBand&&!overAge)return null;
+ const okSrc=row.src&&row.src!=='مش متحقق';
+ let why=overAge?('الجرعة '+fmtNum(r.mg)+' مجم، وحد شريحة السن دي ('+fmtNum(ageLim)+' سنة) هو '+fmtNum(ageMg)+' مجم')
+   :overBand?('الجرعة '+fmtNum(r.mg)+' مجم، وجرعة شريحة الوزن دي ('+fmtNum(w.kg)+' كجم) لحد '+fmtNum(bandKg)+' كجم هي '+fmtNum(bandMg)+' مجم')
+   :(overKg?('≈ '+fmtNum(per)+' mg/kg والحد '+row.max+' mg/kg'):('الجرعة '+fmtNum(r.mg)+' مجم وأقصى جرعة '+row.maxAbs+' مجم'));
+ return{kind:'dose',sev:'m',who:[name],
+  ar:(okSrc?'الجرعة المحسوبة أعلى من الحد المرجعي':'مراجعة: الجرعة المحسوبة أعلى من رقم مرجعي عندنا مش متحقق')+
+     ' — '+why+'، على وزن '+fmtNum(w.kg)+' كجم '+wtTag(w)+(row.src?' · '+row.src:'')+'.'};}
+/* جدول المراجع اللي بيتعرض في التطبيق */
+function doseRefsHTML(){
+ if(!DOSE_RULES.length)return '';
+ return `<details class="scov"><summary>مراجع حدود الجرعات (${DOSE_RULES.length})</summary><div>`+
+  DOSE_RULES.map(r=>`<div style="margin:4px 0">• ${esc(r.src)}${r.url?` — <a href="${esc(r.url)}" target="_blank" rel="noopener" dir="ltr">المصدر</a>`:''}</div>`).join('')+
+  `</div></details>`;}
+/* الوزن المستخدم في الفورم المفتوح: سن العيان أو سن العيان الجديد */
+function curWt(){
+ const np=document.getElementById('npage');
+ if(np)return weightFor(np.value);
+ const vit=(document.getElementById('vvit')||{}).value||'';
+ const p=(typeof vCodeCur!=='undefined'&&vCodeCur)?findPatient(vCodeCur):null;
+ return weightFor(p?p.age:null,vit||lastVit(p));}
+/* مرجع السن: [regex للمادة الفعالة، السن المرجعي أو null لو مفيش رقم مسند، المصدر، اللينك]
+   رقم من غير مصدر مكتوب مش حكم: الصفوف اللي مالهاش رقم مسند بتطلع ملاحظة محايدة «مش متحقق عندنا» من غير رقم.
+   التنبيه نفسه محايد: «راجع الجرعة والدواعي» — مش حكم بمنع الدوا، ومش بيوقف الحفظ.
+   التفعيل على حدّه هو: السن متسجل وأقل من ١٥. */
+const AGE_RULES=[
+[/^(aspirin|acetylsalicylic|aluminium aspirin)/,12,'FDA OTC aspirin label — «children under 12 years: ask a doctor» مع تحذير Reye’s syndrome','https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=2e6f5ba8-8e8b-6059-e063-6394a90adcd5'],
+[/^(ciprofloxacin|levofloxacin|moxifloxacin|ofloxacin|norfloxacin|gatifloxacin)/,null,'FDA label — Cipro: «not a drug of first choice in the pediatric population»؛ المسجّل من سنة إلى 17 سنة لالتهاب الكلى والحوض والجمرة فقط','https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=888dc7f9-ad9c-4c00-8d50-8ddfd9bd27c0'],
+[/^(tetracycline|oxytetracycline|doxycycline|minocycline)/,8,'FDA label — doxycycline: تحت 8 سنين يُستخدم فقط لو الفايدة أكبر من الخطر (حالات شديدة)','https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0106a3d3-db4d-f6ee-e063-6294a90a25e9'],
+[/^(diclofenac|ketorolac|piroxicam|meloxicam|tenoxicam|indomethacin|etodolac|lornoxicam|naproxen)/,null,'الليبل اللي عندنا مش بيدي رقم سن للأطفال (الأمان والفاعلية في الأطفال مش متحققين)','https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=08e41a9d-644c-4ac6-aba3-38d7c3f36d36'],
+[/^(ibuprofen)/,0.5,'FDA OTC children’s ibuprofen — ممنوع تحت 6 شهور (وتأييد محلي: ملف د. إبراهيم عاشور 2013)','https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=009dde4c-d944-4206-8c9f-35bc8fd92715'],
+[/^(codeine|tramadol)/,12,'FDA label — codeine: ممنوع تحت 12 سنة','https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=010905f9-3bcb-4b50-9fe8-a3ad0010f14c'],
+[/^(loperamide)/,2,'FDA OTC loperamide — ممنوع تحت سنتين، ومن 2-5 سنين استشر طبيب','https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=01da76d0-1979-4c45-9d39-c72ae4e4ffe2'],
+[/^(atorvastatin|rosuvastatin|simvastatin|lovastatin|pravastatin)/,10,'FDA label — atorvastatin: الأمان مش متحقق تحت 10 سنين','https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=00afce9b-48c9-487a-a738-e359c005c707'],
+[/^(tamsulosin|finasteride|dutasteride|sildenafil|tadalafil|vardenafil)/,null,'FDA label — tamsulosin: «not indicated for use in pediatric populations»','https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=00097e78-9c04-4e62-8260-ddb50e9a6a93']];
 function safetyCheck(items,ctx,focus){
  const out=[],seen=new Set();
  const add=(k,o)=>{if(seen.has(k))return;seen.add(k);out.push(o)};
@@ -2039,8 +2330,12 @@ function safetyCheck(items,ctx,focus){
    if(hit)add('alg|'+it.label,{kind:'alg',sev:hit.sev,who:[it.label],ar:'المريض عنده حساسية مسجلة ('+hit.lab+'). الدوا ده يخصها.'});}}
  // pediatric age limits
  const ag=parseInt(ctx.age,10);
- if(ag>0&&ag<18){for(const it of items){for(const [re,min,ar] of AGE_RULES){if(it.ings.some(g=>re.test(g))){
-   add('age|'+it.label+'|'+re.source.slice(0,10),{kind:'age',sev:(ag<min-2?'h':'m'),who:[it.label],ar:ar+' — السن المسجل '+ag+' سنة، والحد الأدنى للدوا ده '+min+' سنة.'});break}}}}
+  if(ag>0&&ag<15){for(const it of items){for(const [re,ref,asrc,aurl] of AGE_RULES){if(it.ings.some(g=>re.test(g))&&(ref==null||ag<ref)){
+   const link=aurl?' — <a href="'+aurl+'" target="_blank" rel="noopener" dir="ltr">المصدر</a>':'';
+   add('age|'+it.label+'|'+re.source.slice(0,10),{kind:'age',sev:'m',who:[it.label],
+     ar:(ref==null
+       ?'مراجعة — السن المسجل '+ag+' سنة، ومفيش عندنا سن مرجعي متحقق للدوا ده'+(asrc?' · '+asrc:'')+link+'.'
+       :'السن صغير — راجع الجرعة والدواعي. السن المسجل '+ag+' سنة والمرجع '+fmtNum(ref)+' سنة · '+asrc+link+'.')});break}}}}
  const unchecked=items.filter(it=>!it.known).map(it=>it.label);
  let res=out.sort((a,b)=>(a.sev==='h'?0:1)-(b.sev==='h'?0:1));
  if(focus)res=res.filter(a=>a.who.includes(focus));
@@ -2051,10 +2346,11 @@ function safeHTML(r,ctx,opts){opts=opts||{};
  let h='<div class="safebox">';
  const flags=[ctx.preg?'🤰 حمل'+(ctx.tri?' (Trimester '+ctx.tri+')':''):'',ctx.bf?'🍼 رضاعة':''].filter(Boolean).join(' · ');
  if(flags)h+=`<div class="sflag">${flags}</div>`;
+ if(ctx.wt)h+=`<div class="empty" style="padding:2px 0 0;font-size:11.5px">الوزن المستخدم في حساب الجرعات: ${wtTxt(ctx.wt)}${ctx.wt.est?' — مش وزن مقاس.':''}</div>`;
  if(!r.alerts.length)h+=`<div class="sok">مفيش تنبيهات لقت في القايمة المغطاة${opts.focus?' للدوا ده':''}.</div>`;
- for(const a of r.alerts)h+=`<div class="sa ${a.sev}"><div class="st">${ic[a.kind]} ${kt[a.kind]} · ${a.sev==='h'?'شديد / ممنوع غالباً':'تحذير'}</div><div class="sw" dir="ltr">${a.who.map(esc).join(' + ')}</div><div class="sr">${esc(a.ar)}</div></div>`;
+ for(const a of r.alerts)h+=`<div class="sa ${a.sev}"><div class="st">${ic[a.kind]} ${kt[a.kind]} · ${a.kind==='age'?'تنبيه مراجعة':(a.sev==='h'?'شديد / ممنوع غالباً':'تحذير')}</div><div class="sw" dir="ltr">${a.who.map(esc).join(' + ')}</div><div class="sr">${esc(a.ar)}</div></div>`;
  if(r.unchecked.length)h+=`<div class="sun">غير مفحوص (مفيش generic معروف): <span dir="ltr">${r.unchecked.map(esc).join(', ')}</span></div>`;
- h+=`<div class="snote">${SAFE_NOTE}</div></div>`;return h;}
+ h+=`<div class="snote">${SAFE_NOTE}</div>`+doseRefsHTML()+`</div>`;return h;}
 
 const FREQS=['مرة يوميًا','مرتين يوميًا','٣ مرات يوميًا','٤ مرات يوميًا','كل ٨ ساعات','كل ١٢ ساعة','مرة أسبوعيًا','عند اللزوم'];
 function fnote(m){return [m.freq,m.note].filter(Boolean).join('، ');}
@@ -2069,13 +2365,14 @@ function triSet(id,n,fn){const h=document.getElementById(id);h.value=(+h.value==
  document.querySelectorAll('#'+id+'-chips .chipbtn').forEach((b,i)=>b.classList.toggle('on',+h.value===i+1));
  document.getElementById(id+'-warn').style.display=h.value?'none':'block';new Function(fn)();}
 function triShow(id,on){const w=document.getElementById(id+'-wrap');if(w)w.style.display=on?'block':'none';}
-function ctxFor(p){const f=hxFlags(p.hx);return{preg:f.preg,tri:f.tri,bf:f.bf,allergy:allergyOf(p.hx),age:p.age||''};}
+function ctxFor(p){const f=hxFlags(p.hx);return{preg:f.preg,tri:f.tri,bf:f.bf,allergy:allergyOf(p.hx),age:p.age||'',wt:weightFor(p.age,lastVit(p))};}
 function regularItems(p){let it=textItems(p.meds);for(const c of (p.chronic||[]))it=it.concat(textItems(c.treatment));it.forEach(x=>x.reg=true);return it;}
 function covHTML(){return `<details class="scov"><summary>إيه اللي بيفحصه التنبيه وإيه اللي مش مغطى؟</summary><div>${esc(SAFE_COVER)}</div></details>`;}
 let rxCtx=null,rxAck=false,rxCode='';
 function rxFlagsHTML(){return `<div class="safebox" style="margin-top:0"><div style="font-weight:800;font-size:12.5px;margin-bottom:4px">حالة المريضة (بتأثر على تنبيهات الأدوية)</div>
  <div class="chk-grid"><label class="chk"><input type="checkbox" id="rxpreg" ${rxCtx.preg?'checked':''} onchange="rxFlagChg()"> 🤰 حمل</label><label class="chk"><input type="checkbox" id="rxbf" ${rxCtx.bf?'checked':''} onchange="rxFlagChg()"> 🍼 رضاعة</label></div>
  ${triBox('rxtri',rxCtx.tri,rxCtx.preg,'rxFlagChg()')}
+ <div class="empty" style="padding:4px 0 0;font-size:11.5px">${rxCtx&&rxCtx.wt?('الوزن المستخدم في حساب الجرعات: '+wtTxt(rxCtx.wt)+(rxCtx.wt.est?' — مش وزن مقاس.':'.')):'مفيش سن مسجل — الجرعة بالـmg/kg مش هتتحسب.'}</div>
  <div class="empty" style="padding:4px 0 0;font-size:11.5px">التغيير هنا للروشتة دي بس. للتسجيل في ملفها: زيارة جديدة أو ✏️ التاريخ.</div>${covHTML()}</div>`;}
 function rxFlagChg(){rxCtx.preg=document.getElementById('rxpreg').checked;rxCtx.bf=document.getElementById('rxbf').checked;rxCtx.tri=document.getElementById('rxpreg').checked?(+document.getElementById('rxtri').value||0):0;
  triShow('rxtri',rxCtx.preg);rxAck=false;rxSafetyRefresh();}
@@ -2089,7 +2386,7 @@ function rxSafetyRefreshOld(){const el=document.getElementById('rxsafe');if(!el)
  el.innerHTML=rxItems.length?safeHTML(r,rxCtx):'';}
 function pickWarnHTML(d){const p=findPatient(rxCode);const items=[drugItem(d.n)].concat(rxItems.map(m=>drugItem(m.n))).concat(regularItems(p));
  const r=safetyCheck(items,rxCtx,d.n);return safeHTML(r,rxCtx,{focus:true});}
-function npCtx(){const g=id=>document.getElementById(id);return{preg:!!(g('nppreg')&&g('nppreg').checked),tri:g('nptri')?+g('nptri').value||0:0,bf:!!(g('npbf')&&g('npbf').checked),allergy:g('npallergy')?g('npallergy').value:'',age:g('npage')?g('npage').value:''};}
+function npCtx(){const g=id=>document.getElementById(id);const age=g('npage')?g('npage').value:'';return{preg:!!(g('nppreg')&&g('nppreg').checked),tri:g('nptri')?+g('nptri').value||0:0,bf:!!(g('npbf')&&g('npbf').checked),allergy:g('npallergy')?g('npallergy').value:'',age:age,wt:weightFor(age)};}
 function npSafetyRefresh(){if(document.getElementById('vsafe')&&!document.getElementById('npsafe')){vSafetyRefresh(vCodeCur);return}const el=document.getElementById('npsafe');if(!el)return;const g=id=>(document.getElementById(id)||{value:''}).value;
  triShow('nptri',(document.getElementById('nppreg')||{}).checked);
  let items=npvRx.map(m=>drugItem(m.t.split(/ \d/)[0].trim().length?m.t:m.t));
@@ -2097,7 +2394,7 @@ function npSafetyRefresh(){if(document.getElementById('vsafe')&&!document.getEle
  items=items.concat(npItems.map(n=>drugItem(n))).concat(textItems(g('npmedsfree')));
  for(const [id] of CHRONIC_DEFS){const e=document.getElementById('nchq-'+id+'-rx');const b=document.getElementById('nchk-'+id);if(e&&b&&b.checked)items=items.concat(textItems(e.value));}
  const ctx=npCtx();el.innerHTML=items.length||ctx.preg||ctx.bf?safeHTML(safetyCheck(items,ctx),ctx):covHTML()+`<div class="snote">${SAFE_NOTE}</div>`;}
-function vCtx(p){const g=id=>document.getElementById(id);return{preg:!!(g('vpreg')&&g('vpreg').checked),tri:g('vtri')?+g('vtri').value||0:0,bf:!!(g('vbf')&&g('vbf').checked),allergy:allergyOf(p.hx),age:(p&&p.age)||''};}
+function vCtx(p){const g=id=>document.getElementById(id);const vit=(document.getElementById('vvit')||{}).value||'';return{preg:!!(g('vpreg')&&g('vpreg').checked),tri:g('vtri')?+g('vtri').value||0:0,bf:!!(g('vbf')&&g('vbf').checked),allergy:allergyOf(p.hx),age:(p&&p.age)||'',wt:weightFor(p&&p.age,vit||lastVit(p))};}
 function vSafetyRefresh(code){const el=document.getElementById('vsafe');if(!el)return;const p=findPatient(code);
  triShow('vtri',(document.getElementById('vpreg')||{}).checked);
  const items=npvRx.map(m=>textItem(m.t));const lab=new Set(items.map(i=>i.label));
@@ -2110,7 +2407,7 @@ let pendRx=null;
 function startRx(code){rxItems=(pendRx&&pendRx.code===String(code).toUpperCase())?pendRx.items:[];if(pendRx&&pendRx.code===String(code).toUpperCase())pendRx=null;rxAck=false;rxCtx=null;padX={hx:'',co:'',rbs:'',bp:'',hr:'',so2:'',labs:''};go('rx',code)}
 function renderRx(code){
  const p=findPatient(code);
- rxCode=code;if(!rxCtx||rxCtx.code!==code){const c=ctxFor(p);rxCtx={code:code,preg:c.preg,tri:c.tri,bf:c.bf,allergy:c.allergy,age:c.age};}rxCtx.allergy=allergyOf(p.hx);
+ rxCode=code;if(!rxCtx||rxCtx.code!==code){const c=ctxFor(p);rxCtx={code:code,preg:c.preg,tri:c.tri,bf:c.bf,allergy:c.allergy,age:c.age,wt:c.wt};}rxCtx.allergy=allergyOf(p.hx);
  setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">روشتة جديدة</div><div class="meta">${esc(p.name)} — ${p.age} سنة — ${CLINICS[p.clinic].name}</div></div>`);
  app.innerHTML=`
  ${rxFlagsHTML()}
@@ -2187,7 +2484,7 @@ function addDrug(name){
 function rxListHTML(){
  if(!rxItems.length)return '<div class="empty">لسه مفيش أدوية — اختر من القايمة فوق</div>';
  const _p=findPatient(rxCode);const _r=rxCtx?rxAlertsAll(_p):{alerts:[],unchecked:[]};
- return rxItems.map((m,i)=>`<div class="rxitem"><div class="tx"><div class="a">${esc(m.n)}</div><div class="b">${esc(m.d)} · ${esc(m.f)} · ${esc(m.t)}</div>${fnote(m)?`<div class="b" dir="rtl" style="text-align:right;color:#0b6e5d;font-weight:700">${esc(fnote(m))}</div>`:''}${alertsOnly(_r.alerts.filter(a=>a.who.includes(m.n)))}${_r.unchecked.includes(m.n)?'<div class="sun">غير مفحوص (مفيش generic معروف)</div>':''}${(m.unc||rxUncName(m.n))?'<div class="sun" style="color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</div>':''}</div>
+ return rxItems.map((m,i)=>`<div class="rxitem"><div class="tx"><div class="a">${esc(m.n)}</div><div class="b">${esc(m.d)} · ${esc(m.f)} · ${esc(m.t)}</div>${fnote(m)?`<div class="b" dir="rtl" style="text-align:right;color:#0b6e5d;font-weight:700">${esc(fnote(m))}</div>`:''}${(()=>{const l=mgkgLine(m.n,m.d,rxCtx&&rxCtx.wt);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,rxCtx&&rxCtx.wt);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,m.d,rxCtx&&rxCtx.wt);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${alertsOnly(_r.alerts.filter(a=>a.who.includes(m.n)))}${_r.unchecked.includes(m.n)?'<div class="sun">غير مفحوص (مفيش generic معروف)</div>':''}${(m.unc||rxUncName(m.n))?'<div class="sun" style="color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</div>':''}</div>
  <button class="rm" onclick="rxItems.splice(${i},1);rxAck=false;document.getElementById('rxlist').innerHTML=rxListHTML();rxSafetyRefresh()">✕</button></div>`).join('');}
 /* ================= PREVIEW + PRINT ON THE PAD ================= */
 function previewPad(code){
@@ -2285,8 +2582,8 @@ async function npAutoCommit(){
  if(!NAUTO.code){
   if(!NPC){                                                    /* a new file needs its name and a free code first */
    if(!d.name||!d.code)return;
-   const r=npDupInfo();if(r.codeHit)return;                    /* never create over an existing code */
-   if(r.nameHits.length&&!npDupAck)return;                     /* wait for his yes on a similar name */
+   const r=npDupInfo();if(r.codeHit)return;                    /* الحفظ التلقائي مش بيعمل ملف بكود مستخدم */
+   if(r.nameHits.length&&npNameParts()>=3)return;              /* نفس الاسم متسجل — مفيش ملف جديد */
   }
   try{
    const np=NPC?await server('apiUpdatePatient',d.clinic,NPC,{hx:d.hx,meds:d.meds})
@@ -2493,4 +2790,4 @@ function nvMaybeReload(){
 if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
-  }
+}
