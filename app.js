@@ -865,12 +865,23 @@ function fileMenu(code){
  const ov=document.createElement('div');ov.id='fmov';
  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center';
  ov.innerHTML=`<div style="background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:16px"><div style="font-weight:700;margin-bottom:10px">خيارات الملف — ${esc(p.name)}</div>
+  <button class="btn s" style="width:100%;margin-bottom:8px" id="fm-hx">التاريخ المرضي والعلاج المنتظم</button>
+  <button class="btn s" style="width:100%;margin-bottom:8px" id="fm-ch">الأمراض المزمنة</button>
   <button class="btn s" style="width:100%;margin-bottom:8px;color:#b00020" id="fm-del">🗑 حذف الملف نهائياً</button>
   <button class="btn s" style="width:100%" id="fm-x">إغلاق</button></div>`;
  document.body.appendChild(ov);
  document.getElementById('fm-x').onclick=()=>ov.remove();
+ document.getElementById('fm-hx').onclick=()=>{ov.remove();go('edithx',code)};
+ document.getElementById('fm-ch').onclick=()=>{ov.remove();openChronicFromMenu(code)};
  document.getElementById('fm-del').onclick=()=>{ov.remove();deleteFlow(code)};
 }
+function openChronicFromMenu(code){
+ const p=findPatient(code);if(!p)return;
+ let box=document.getElementById('chronicbox');
+ if(!box){box=document.createElement('div');box.id='chronicbox';box.style.display='';box.style.cssText='margin:10px 0;padding:10px;border:1px solid rgba(0,0,0,.15);border-radius:12px';app.insertBefore(box,app.firstChild);}
+ box.style.display='';box.style.margin='10px 0';box.style.padding='10px';box.style.border='1px solid rgba(0,0,0,.15)';box.style.borderRadius='12px';
+ chronicEdit(code);
+ box.scrollIntoView({block:'center'});}
 function deleteFlow(code){
  const p=findPatient(code);if(!p)return;
  if(QUEUE.some(q=>String(q.code).toUpperCase()===String(code).toUpperCase())){toast('فيه زيارات لسه مش مرفوعة للمريض ده. استنى لما تترفع الأول');return}
@@ -1350,8 +1361,9 @@ function npChTxLines(){
   const box=document.getElementById('nchq-'+id+'-tx');if(!box)continue;
   const gs=chGroups(p.chronic).filter(g=>g.name===en);if(!gs.length){box.innerHTML='';continue}
   const g=gs[0];
-  box.innerHTML=`<div style="margin-top:2px">الحالي: ${esc(g.cur.map(c=>c.treatment).filter(Boolean).join(' + ')||'—')}</div>`+
-   (g.old.length?`<details style="margin-top:2px"><summary style="cursor:pointer;font-weight:700">العلاج السابق (${g.old.length})</summary>${g.old.map(c=>`<div dir="ltr" style="text-align:left">${esc(c.treatment||'—')} — توقف ${esc(c.stop||'')}</div>`).join('')}</details>`:'')+
+  const curTx=g.cur.map(c=>c.treatment).filter(Boolean).join(' + ');
+  box.innerHTML=(curTx?`<div style="margin-top:2px">الحالي: ${esc(curTx)}</div>`:'')+
+   (g.old.length?`<details style="margin-top:2px"><summary style="cursor:pointer;font-weight:700">العلاج السابق (${g.old.length})</summary>${g.old.map(c=>`<div dir="ltr" style="text-align:left">${esc(c.treatment||'')}${c.stop?' — توقف '+esc(c.stop):''}</div>`).join('')}</details>`:'')+
    `<a onclick="npChTxMenu('${esc(p.code)}','${id}')" style="color:#0b6e5d;font-weight:700;cursor:pointer">تعديل العلاج</a>`;
  }
 }
@@ -1390,7 +1402,7 @@ function npCodeAck(){npDupCodeAck=true;npDupCheck();npAutoSoon();toast('تمام
 function codePh(){const c=(document.getElementById('npclinic')||{}).value||'abu';return c==='san'?'مثال: S1296':'مثال: 752'}
 function npDupCheck(){
  const el=document.getElementById('npdup');if(!el)return;const r=npDupInfo();
- const row=p=>`<div style="margin-top:6px">• ${esc(p.name)} — كود <b dir="ltr">${esc(p.code)}</b> · ${esc(p.age||'؟')} سنة · ${esc(p.addr||'—')}<br><button class="btn s" style="margin-top:4px;font-size:12.5px" onclick="go('patient','${esc(p.code)}')">افتح الملف ده</button></div>`;
+ const row=p=>`<div style="margin-top:6px">• ${esc(p.name)} — كود <b dir="ltr">${esc(p.code)}</b>${p.age?' · '+esc(p.age)+' سنة':''}${p.addr?' · '+esc(p.addr):''}<br><button class="btn s" style="margin-top:4px;font-size:12.5px" onclick="go('patient','${esc(p.code)}')">افتح الملف ده</button></div>`;
  let h='';
  if(r.codeHit&&r.codeSame)h+=`<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⛔ ده نفس العيان — نفس الكود ونفس الاسم:</b>${row(r.codeHit)}<div style="margin-top:6px;font-size:12.5px">مش هيتعمل ملف جديد. افتح الملف الموجود من الزرار.</div></div>`;
  if(r.codeHit&&!r.codeSame)h+=`<div style="background:#fff7ed;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⚠️ الكود ده مستخدم قبل كده لشخص تاني:</b>${row(r.codeHit)}
@@ -1600,19 +1612,18 @@ function renderPatient(code){
  let planBody;
  if(plans.length){planBody=`<div class="row" id="plan-${plans[0].k}" onclick="planEdit('${p.code}',${plans[0].k})" style="cursor:pointer"><b>آخر خطة (${fD(plans[0].d)}):</b><br>${esc(plans[0].t)}</div>`+
   (plans.length>1?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">الخطط السابقة (${plans.length-1})</summary>${plans.slice(1).map(x=>`<div class="row" id="plan-${x.k}" style="margin-top:6px;cursor:pointer" onclick="planEdit('${p.code}',${x.k})"><b>${fD(x.d)}:</b><br>${esc(x.t)}</div>`).join('')}</details>`:'');}
- else if(allV.length){planBody=`<div class="row" id="plan-${allV[0].k}" onclick="planEdit('${p.code}',${allV[0].k})" style="color:#888;cursor:pointer">لا توجد خطة مسجلة بعد — اضغط هنا واكتبها</div>`;}
- else planBody=`<div class="row" style="color:#888">لا توجد زيارات بعد</div>`;
- const firstCard=(!p.visits.length)?`<div class="visit" style="border:2px solid #c9a227;background:#fffaf0"><div class="row"><b>ملف جديد — لسه مفيش زيارة ولا تاريخ مرضي</b></div><div class="row" style="color:#666;font-size:13px">املا التاريخ المرضي والأمراض المزمنة والأدوية والزيارة الأولى مرة واحدة.</div><button class="btn p" style="width:100%;margin-top:6px" onclick="go('addpatient','${p.code}')">ابدأ الزيارة الأولى واستكمل الملف</button></div>`:'';
+ else planBody='';
+ const firstCard=(!p.visits.length)?`<div class="visit" style="border:2px solid #c9a227;background:#fffaf0"><div class="row"><b>ملف جديد</b></div><div class="row" style="color:#666;font-size:13px">ابدأ الزيارة الأولى، وأضف التاريخ المرضي والأمراض المزمنة والأدوية من ⚙ خيارات الملف.</div><button class="btn p" style="width:100%;margin-top:6px" onclick="go('addpatient','${p.code}')">ابدأ الزيارة الأولى واستكمل الملف</button></div>`:'';
  const planBlock=plans.length?`<div class="sec">Plan — الخطة</div><div class="visit">${planBody}</div>`:'';
  const medsAll=allV.map(x=>({d:x.v.d,k:x.k,t:medsOf(x.v)})).filter(x=>x.t&&x.t!==String(p.meds||'').trim());
- const medsBlock=`<div class="sec">العلاج المنتظم</div><div class="visit">
-  <div class="row" id="medsrow" onclick="medsEdit('${p.code}')" style="cursor:pointer"><b>العلاج الحالي:</b><br>${p.meds?`<span dir="ltr">${esc(p.meds)}</span>`:'<span style="color:#888">مفيش علاج منتظم مسجل — اضغط هنا تكتبه</span>'}</div>
+ const medsBlock=(String(p.meds||'').trim()||medsAll.length)?`<div class="sec">العلاج المنتظم</div><div class="visit">
+  ${String(p.meds||'').trim()?`<div class="row" id="medsrow" onclick="medsEdit('${p.code}')" style="cursor:pointer"><b>العلاج الحالي:</b><br><span dir="ltr">${esc(p.meds)}</span></div>`:''}
   ${medsAll.length?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">العلاج في الزيارات السابقة (${medsAll.length})</summary>${medsAll.map(x=>`<div class="row" style="margin-top:6px"><b>${fD(x.d)}:</b><br><span dir="ltr">${esc(x.t)}</span></div>`).join('')}</details>`:''}
- </div>`;
+ </div>`:'';
  const hxLines=String(p.hx||'').split('\n').filter(x=>x.trim());
  const hxBlock=`<div id="hxbox" style="margin-top:8px">
   ${hxLines.length?hxLines.map((l,i)=>{const k=l.indexOf(':');const lab=k>0?l.slice(0,k).trim():'';const body=k>0?l.slice(k+1).trim():l.trim();
-    return `<div class="row" onclick="hxLineEdit('${p.code}',${i})" style="cursor:pointer">${lab?`<b>${esc(lab)}:</b> `:''}${esc(body)}</div>`;}).join(''):'<div class="row" style="color:#888">مفيش تاريخ مرضي مسجل</div>'}
+    return `<div class="row" onclick="hxLineEdit('${p.code}',${i})" style="cursor:pointer">${lab?`<b>${esc(lab)}:</b> `:''}${esc(body)}</div>`;}).join(''):''}
   <div class="row" onclick="hxAdd('${p.code}')" style="cursor:pointer;color:#0b6e5d;font-weight:700;font-size:13px">＋ إضافة بند (من إمتى / العلاج إيه)</div>
   <div id="hxadd"></div>
  </div>`;
@@ -1621,21 +1632,24 @@ function renderPatient(code){
   if(!(p.visits.length>=2||hasHx||hasMeds||chCur.length))return '';
   const one=x=>{const q=String(x==null?'':x).trim();return (q&&q!=='—')?q:''};
   const vs=allV.slice(0,6).map(x=>{const cc=one(x.v.cc),dx=one(x.v.dx);
-    return `<div class="row" style="font-size:12.5px;padding:2px 0"><b>${fD(x.v.d)}</b> — ${cc?esc(cc):'<span style="color:#999">مفيش شكوى</span>'}${dx?' · <b>'+esc(dx)+'</b>':''}</div>`}).join('');
+    const line=[cc?esc(cc):'',dx?'<b>'+esc(dx)+'</b>':''].filter(Boolean).join(' · ');
+    return `<div class="row" style="font-size:12.5px;padding:2px 0"><b>${fD(x.v.d)}</b>${line?' — '+line:''}</div>`}).join('');
   const chNow=chCur.map(ch=>esc(ch.name)+(ch.treatment?' <span style="color:#666">('+esc(ch.treatment)+')</span>':'')).join(' · ');
   const more=allV.length>6?`<div class="row" style="font-size:12px;color:#888">و ${allV.length-6} زيارة أقدم تحت في السجل</div>`:'';
   return `<div class="visit" id="ptsummary" style="border:2px solid #0b6e5d;background:#f7fbf9;padding:10px 12px">
-   <div class="row" style="font-size:15.5px;font-weight:700"><span>${esc(p.name)}</span> · <span dir="ltr" style="font-weight:600">${esc(p.code)}</span> · <span>${p.age?esc(p.age)+' سنة':'السن مش مسجل'}</span></div>
-   <div class="row"><b>التاريخ المرضي:</b> ${p.hx?esc(String(p.hx).replace(/\n/g,' · ')):'<span style="color:#999">مفيش تاريخ مسجل</span>'}</div>
-   <div class="row"><b>العلاج المنتظم:</b> ${p.meds?'<span dir="ltr">'+esc(p.meds)+'</span>':'<span style="color:#999">مفيش علاج منتظم مسجل</span>'}${chNow?' · <b>أمراض مزمنة على علاج:</b> '+chNow:''}</div>
-   <div class="row" style="margin-top:4px"><b>الزيارات (الأحدث الأول):</b></div>${vs||'<div class="row" style="color:#999">لا توجد زيارات بعد</div>'}${more}
+   <div class="row" style="font-size:15.5px;font-weight:700"><span>${esc(p.name)}</span> · <span dir="ltr" style="font-weight:600">${esc(p.code)}</span>${p.age?' · <span>'+esc(p.age)+' سنة</span>':''}</div>
+   ${hasHx?`<div class="row"><b>التاريخ المرضي:</b> ${esc(String(p.hx).replace(/\n/g,' · '))}</div>`:''}
+   ${(hasMeds||chNow)?`<div class="row">${hasMeds?'<b>العلاج المنتظم:</b> <span dir="ltr">'+esc(p.meds)+'</span>':''}${(hasMeds&&chNow)?' · ':''}${chNow?'<b>أمراض مزمنة:</b> '+chNow:''}</div>`:''}
+   ${vs?`<div class="row" style="margin-top:4px"><b>الزيارات (الأحدث الأول):</b></div>${vs}`:''}${more}
   </div>`})();
- const hxCard=`<div class="sec">التاريخ المرضي</div><div class="visit">
+ const hasCh=chGroups(p.chronic).length>0;
+ const hxCard=(hasCh||hxLines.length)?`<div class="sec">التاريخ المرضي</div><div class="visit">
   ${chronicBlock}
-  <div style="border-top:1px dashed rgba(0,0,0,.18);margin:10px 0 8px"></div>
+  ${hxLines.length?`<div style="border-top:1px dashed rgba(0,0,0,.18);margin:10px 0 8px"></div>
   <div style="font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px">باقي التاريخ (عمليات / تاريخ عائلي / حساسية)</div>
-  ${hxBlock}</div>`;
- app.innerHTML=ptSum+firstCard+hxCard+planBlock+medsBlock+`<div class="sec">سجل الزيارات (${visits.length})</div>`+
+  ${hxBlock}`:''}</div>`:'';
+ const chHost=hasCh?'':'<div id="chronicbox" style="display:none"></div>';
+ app.innerHTML=ptSum+firstCard+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
  (visits.map((v,i)=>`<div class="visit" id="vcard-${p.visits.indexOf(v)}">
    <div class="vd" onclick="visitInlineEdit('${p.code}',${p.visits.indexOf(v)})" style="cursor:pointer">زيارة ${visits.length-i} — ${fD(v.d)} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
    ${hasV(v.cc)?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
@@ -1648,7 +1662,7 @@ function renderPatient(code){
    ${rxTxt(v)?`<div class="row"><b>العلاج:</b> ${esc(rxTxt(v))}</div>`:''}
    ${hasV(v.notes)?`<div class="row"><b>ملاحظات:</b> ${esc(v.notes)}</div>`:''}
    ${apiVisitDelete()?`<div class="row" style="padding-top:0"><a onclick="visitArchive('${p.code}',${p.visits.indexOf(v)})" style="color:#b00020;font-size:12px;cursor:pointer">🗑 حذف الزيارة</a></div>`:''}
-  </div>`).join('')||'<div class="empty">لا توجد زيارات بعد</div>')+`<div style="text-align:center;margin:26px 0 100px"><button class="btn s" style="font-size:12px;color:#888;padding:4px 12px" onclick="fileMenu('${p.code}')">⚙ خيارات الملف</button></div>`;
+  </div>`).join(''))+`<div style="text-align:center;margin:26px 0 100px"><button class="btn s" style="font-size:12px;color:#888;padding:4px 12px" onclick="fileMenu('${p.code}')">⚙ خيارات الملف</button></div>`;
  fab.style.display='flex';
  fab.innerHTML=`<button class="btn p" onclick="startRx('${p.code}')">🖨 روشتة جديدة</button>
  <button class="btn p" onclick="go('report','${p.code}')">📄 التقرير</button>
@@ -1718,13 +1732,13 @@ const CH_ABBR={'Diabetes Mellitus':'DM','Hypertension':'HTN','Ischemic Heart Dis
 function chAbbr(name){return CH_ABBR[name]||''}
 function chCardHTML(p){
  const gs=chGroups(p.chronic);
- if(!gs.length)return `<div id="chronicbox"><div style="font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px">الأمراض المزمنة</div><div class="row" style="color:#888">مفيش أمراض مزمنة مسجلة — اضغط هنا تضيفها</div></div>`;
+ if(!gs.length)return '<div id="chronicbox" style="display:none"></div>';
  return `<div id="chronicbox"><div style="font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px">الأمراض المزمنة</div>`+
   gs.map((g,gi)=>`<div class="chg" id="chg-${gi}" data-name="${esc(g.name)}" style="padding:6px 0;border-bottom:1px dashed rgba(0,0,0,.08)">
    <div dir="ltr" style="text-align:left;font-size:19px;font-weight:700;color:#111;line-height:1.35"><bdi>${esc(g.name)}</bdi>${chAbbr(g.name)?` <span style="font-size:19px;font-weight:700;color:#111">(${esc(chAbbr(g.name))})</span>`:''}${(g.cur[0]&&g.cur[0].since)?` <span style="font-size:12.5px;font-weight:400;color:#888;white-space:nowrap">من ${esc(g.cur[0].since)}</span>`:''}</div>
-   ${g.cur.length?g.cur.map(c=>`<div dir="ltr" style="text-align:left;color:#222">${c.treatment?esc(c.treatment):'<span style="color:#6b7280">مفيش علاج مسجل</span>'}</div>${c.control?`<div dir="ltr" style="text-align:left;color:#666;font-size:12.5px">Control: ${esc(ctrlLabel(c.control))}</div>`:''}`).join(''):'<div style="color:#888;font-size:12.5px">مفيش علاج حالي</div>'}
+   ${g.cur.map(c=>`${c.treatment?`<div dir="ltr" style="text-align:left;color:#222">${esc(c.treatment)}</div>`:''}${c.control?`<div dir="ltr" style="text-align:left;color:#666;font-size:12.5px">Control: ${esc(ctrlLabel(c.control))}</div>`:''}`).join('')}
    <div class="row" style="padding:4px 0"><a onclick="chTxMenu('${esc(p.code)}',${gi})" style="color:#0b6e5d;font-weight:700;font-size:12.5px;cursor:pointer">تعديل العلاج</a></div>
-   ${g.old.length?`<details style="margin-top:2px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#555">العلاج السابق (${g.old.length})</summary>${g.old.map(c=>`<div dir="ltr" style="text-align:left;color:#555;font-size:12.5px;margin-top:4px">${c.treatment?esc(c.treatment):'—'} <span style="color:#4b5563">— توقف ${esc(c.stop||'')}</span></div>`).join('')}</details>`:''}
+   ${g.old.length?`<details style="margin-top:2px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#555">العلاج السابق (${g.old.length})</summary>${g.old.map(c=>`<div dir="ltr" style="text-align:left;color:#555;font-size:12.5px;margin-top:4px">${esc(c.treatment||'')}${c.stop?` <span style="color:#4b5563">— توقف ${esc(c.stop)}</span>`:''}</div>`).join('')}</details>`:''}
   </div>`).join('')+`</div>`;
 }
 /* العلاج المنتظم بيتعاد بناؤه من علاجات الأمراض المزمنة الحالية + أي سطر كتبه بنفسه */
@@ -1749,9 +1763,9 @@ function chTxMenu(code,gi){
  const p=findPatient(code);if(!p)return;
  const g=chGroups(p.chronic)[gi];if(!g)return;
  const el=document.getElementById('chg-'+gi);if(!el)return;
- const cur=g.cur.map(c=>c.treatment).filter(Boolean).join(' + ')||'مفيش';
+ const cur=g.cur.map(c=>c.treatment).filter(Boolean).join(' + ');
  el.innerHTML=`<div dir="ltr" style="text-align:left;font-size:19px;font-weight:700;color:#111">${esc(g.name)}${chAbbr(g.name)?` (${esc(chAbbr(g.name))})`:''}</div>
-  <div style="font-size:12.5px;color:#555;margin:4px 0">العلاج الحالي: ${esc(cur)}</div>
+  ${cur?`<div style="font-size:12.5px;color:#555;margin:4px 0">العلاج الحالي: ${esc(cur)}</div>`:''}
   <div class="chips" style="display:flex;flex-wrap:wrap;gap:6px">
    <button class="btn s" style="font-size:12.5px" onclick="chTxApply('${esc(p.code)}',${gi},'keep')">مستمر على نفس العلاج</button>
    <button class="btn s" style="font-size:12.5px" onclick="chTxAsk('${esc(p.code)}',${gi},'change')">يتغير لنوع تاني</button>
@@ -1941,6 +1955,7 @@ function planEdit(code,k){
 /* ================= EDIT REGULAR MEDS ================= */
 function medsEdit(code){
  const p=findPatient(code),el=document.getElementById('medsrow');
+ if(!el){go('edithx',code);return}
  el.innerHTML=`<b>العلاج المنتظم</b><textarea class="fi" id="medstxt" dir="ltr" style="margin-top:6px" placeholder="Mellitofix Met 12.5/1000 1*2 + Erastapex Co 20/5 1*1">${esc(p.meds||'')}</textarea><div class="empty" style="padding:2px 0">بيحفظ لوحده أثناء الكتابة. بيحل محل العلاج الحالي، والزيارات القديمة مش بتتغير.</div><div style="display:flex;gap:8px;margin-top:6px;align-items:center"><button class="btn s" id="asundo" style="display:none" onclick="asUndo()">↩ تراجع</button></div>`;
  asSet({key:'patient:'+p.clinic+':'+p.code.toUpperCase()+':meds',kind:'patient',clinic:p.clinic,code:p.code.toUpperCase(),vid:null,
   snap:{meds:p.meds||''},base:{meds:p.meds||''},
@@ -3110,7 +3125,7 @@ function buildReport(p){
  const vs=p.visits,first=vs[0]||{};
  const sec=[];const addS=(t,b)=>{if(b&&String(b).trim())sec.push(['',t,String(b).trim()])};
  const hist=[];
- if(p.chronic&&p.chronic.length)for(const c of p.chronic)hist.push(`- ${c.name} (since ${c.since})\n  Treatment: \u2066${c.treatment}\u2069\n  \u2066${c.control}\u2069`);
+ if(p.chronic&&p.chronic.length)for(const c of p.chronic){let ln='- '+c.name+(c.since?' (since '+c.since+')':'');if(c.treatment)ln+='\n  Treatment: \u2066'+c.treatment+'\u2069';if(c.control)ln+='\n  \u2066'+ctrlLabel(c.control)+'\u2069';hist.push(ln)}
  if(p.hx)hist.push('Other history: '+p.hx);
  addS('MEDICAL HISTORY',hist.join('\n'));
  if(p.meds)addS('LATEST MEDICINE PATIENT ON','\u2066'+p.meds+'\u2069');
@@ -3127,13 +3142,13 @@ function buildReport(p){
  return sec;}
 function reportText(p){
  const first=p.visits[0]||{};
- let t=`PATIENT CLINICAL REPORT\n\nPATIENT: ${p.name}\nCODE: ${p.code}    AGE: ${p.age}\nFIRST VISIT: ${fmtD(first.d)||'—'}\n`;
+ let t=`PATIENT CLINICAL REPORT\n\nPATIENT: ${p.name}\nCODE: ${p.code}${p.age?'    AGE: '+p.age:''}\n`+(fmtD(first.d)?`FIRST VISIT: ${fmtD(first.d)}\n`:'');
  for(const [n,ti,b] of buildReport(p))t+=`\n❖ ${[n,ti].filter(Boolean).join(' | ')} ❖\n${b}\n`;
  return t;}
 function reportHTML(p,brk,showClinic){
  const first=p.visits[0]||{};
  let h=`<div class="rep-doc"${brk?' style="page-break-after:always"':''}><div class="rep-title">PATIENT CLINICAL REPORT</div>
- <div class="rep-head">${showClinic?`<div><b>CLINIC:</b> ${esc(CLINICS[p.clinic].name)}</div>`:''}<div><b>PATIENT:</b> ${esc(p.name)}</div><div><b>CODE:</b> ${esc(p.code)} &nbsp;&nbsp; <b>AGE:</b> ${p.age}</div><div><b>FIRST VISIT:</b> ${fmtD(first.d)||'—'}</div></div>`;
+ <div class="rep-head">${showClinic?`<div><b>CLINIC:</b> ${esc(CLINICS[p.clinic].name)}</div>`:''}<div><b>PATIENT:</b> ${esc(p.name)}</div><div><b>CODE:</b> ${esc(p.code)}${p.age?` &nbsp;&nbsp; <b>AGE:</b> ${esc(p.age)}`:''}</div>${fmtD(first.d)?`<div><b>FIRST VISIT:</b> ${fmtD(first.d)}</div>`:''}</div>`;
  for(const [n,ti,b] of buildReport(p))h+=`<div class="rep-sec"><div class="rep-h">❖ ${[n,ti].filter(Boolean).join(' | ')} ❖</div><div class="rep-b">${esc(b)}</div></div>`;
  return h+'</div>';}
 function renderReport(code){
