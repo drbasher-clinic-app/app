@@ -1946,6 +1946,7 @@ function renderPatient(code){
  const medsAll=allV.map(x=>({d:x.v.d,k:x.k,t:medsOf(x.v)})).filter(x=>x.t&&x.t!==medsShown);
  const medsBlock=(medsShown||medsAll.length)?`<div class="sec">العلاج المنتظم</div><div class="visit">
   ${medsShown?`<div class="row" id="medsrow" onclick="medsEdit('${p.code}')" style="cursor:pointer"><b>العلاج الحالي:</b>${String(p.meds||'').trim()?'':' <span style="font-size:11px;color:#8a6d1b">(مكتوب في التاريخ المرضي عند الاستيراد)</span>'}<br><span dir="ltr">${esc(medsShown)}</span></div>`:''}
+  ${(hxMeds&&String(p.meds||'').trim()&&hxMeds!==String(p.meds||'').trim())?`<div class="row" style="font-size:12.5px;color:#8a6d1b"><b>من التاريخ المرضي عند الاستيراد:</b> <span dir="ltr">${esc(hxMeds)}</span></div>`:''}
   ${medsAll.length?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">العلاج في الزيارات السابقة (${medsAll.length})</summary>${medsAll.map(x=>`<div class="row" style="margin-top:6px"><b>${fD(x.d)}:</b><br><span dir="ltr">${esc(x.t)}</span></div>`).join('')}</details>`:''}
  </div>`:'';
  const hxLines=String(p.hx||'').split('\n').filter(x=>x.trim()&&!OLD_MARK.test(x.trim())&&!OLD_PH.test(x.trim()));
@@ -4003,4 +4004,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v68';
+const BUILD_TAG='v69';
