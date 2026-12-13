@@ -899,10 +899,10 @@ async function refreshData(manual){
  if(!manual&&(document.hidden||view.name!=='home'))return;
  refreshing=true;updateRef();
  try{
-  const nd=await api('apiInit',[],15000);
+  const nd=await apiLoad();
   if(!nd||!nd.patients)throw new Error('bad');
   if(view.name!=='home'&&!manual){return}
-  DB=nd;DRUGS=DB.drugs;setTimeout(()=>{try{drugIdx()}catch(e){}},500);applyPendingAll();applyEditsAll();
+  DB=nd;if(!DRUGS_LOADED)DRUGS=(DB.drugs||DRUGS);setTimeout(()=>{try{drugIdx()}catch(e){}},500);applyPendingAll();applyEditsAll();
   try{await KV.set('db',DB);await KV.set('db_at',new Date().toISOString())}catch(e){}
   fromCache=false;lastRefAt=Date.now();lastFp='';
   if(view.name==='home'){const qi=document.getElementById('q');const q=qi?qi.value.trim().toLowerCase():'';
@@ -1158,6 +1158,34 @@ function mergeChronic(p,list){
    if(nc.control!==undefined)cur.control=nc.control;
    if(!cur.start)cur.start=cur.since||'';
   }}}
+/* ---- تحميل مجزّأ: المرضى والزيارات الأول، وقايمة الأدوية لما تفتح شاشة فيها دوا ----
+   apiInitLight بيرجع كل حاجة ما عدا الأدوية (٠٫٨٨ ميجا). لو السيرفر لسه قديم، بنرجع لـapiInit. */
+let DRUGS_LOADED=false,DRUGSP=null,API_LIGHT=true;
+async function apiLoad(){
+ if(API_LIGHT){
+  try{return await api('apiInitLight',[],30000)}
+  catch(e){if(e&&e.code==='SERVER'){API_LIGHT=false}else{throw e}}
+ }
+ return await api('apiInit',[],30000);
+}
+async function ensureDrugs(){
+ if(DRUGS_LOADED)return DRUGS;
+ if(DRUGSP)return DRUGSP;
+ DRUGSP=(async()=>{
+  try{
+   const list=await api('apiDrugs',[],30000);
+   if(Array.isArray(list)&&list.length){
+    DRUGS=list;DRUGIDX=null;DRUGS_LOADED=true;
+    try{await KV.set('drugs',DRUGS)}catch(e){}
+    try{const l=document.getElementById('rxlist');if(l)l.innerHTML=rxListHTML()}catch(e){}
+    try{if(document.getElementById('npvrxlist'))npvRxHTML()}catch(e){}
+   }
+  }catch(e){}
+  finally{DRUGSP=null}
+  return DRUGS;
+ })();
+ return DRUGSP;
+}
 async function boot(){
  try{
   await queueLoad();
@@ -1165,7 +1193,7 @@ async function boot(){
   const cached=await KV.get('db');
   try{
    if(!API_URL||!getTok())throw apiErr('setup',API_URL?'AUTH':'NOCFG');
-   DB=await api('apiInit',[],15000);
+   DB=await apiLoad();
    try{const vr=await api('apiVersion',[],8000);API_CODE=String((vr&&vr.code)||'')}catch(e){}
    try{await KV.set('db',DB);await KV.set('db_at',new Date().toISOString())}catch(e){}
    fromCache=false;lastRefAt=Date.now();
@@ -1174,7 +1202,10 @@ async function boot(){
    if(cached){DB=cached;fromCache=true;const t=await KV.get('db_at');cacheAt=t?new Date(t).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}):''}
    else throw e;
   }
-  DRUGS=DB.drugs;setTimeout(()=>{try{drugIdx()}catch(e){}},500);applyPendingAll();applyEditsAll();
+  DRUGS=DB.drugs||[];
+  if(DRUGS.length){DRUGS_LOADED=true}
+  else{try{const cd=await KV.get('drugs');if(Array.isArray(cd)&&cd.length){DRUGS=cd;DRUGS_LOADED=true}}catch(e){}}   /* نسخة محفوظة للأوفلاين */
+  setTimeout(()=>{try{drugIdx()}catch(e){}},500);applyPendingAll();applyEditsAll();
   setTimeout(()=>{try{rxFreqBuild()}catch(e){}},600);
   try{intakeSyncServer()}catch(e){}
  }catch(e){toast('مشكلة في تحميل البيانات: '+e.message);if(!DB||!DB.patients)DB={patients:[],drugs:[],testMode:false};}
@@ -1244,6 +1275,7 @@ function padFieldsHTML(p,items,x,mode){
 /* ================= VIEWS ================= */
 function render(){asFlush();fab.style.display='none';fab.innerHTML='';padPrint.innerHTML='';reportPrint.innerHTML='';
  document.querySelectorAll('[id$="-invov"]').forEach(function(e){e.remove()});   /* نافذة التحاليل بتتقفل مع تغيير الشاشة */
+ if(view.name!=='home'){try{ensureDrugs()}catch(e){}}
  if(view.name==='home')renderHome();
  else if(view.name==='patient')renderPatient(view.code);
  else if(view.name==='addpatient')renderAddPatient(view.code);
@@ -3919,4 +3951,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v63';
+const BUILD_TAG='v64';
