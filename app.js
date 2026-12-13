@@ -2914,6 +2914,8 @@ function drugStrength(name){
  if(m)return{mgPerMl:toMg(parseFloat(m[1]),m[2])/parseFloat(m[3]),raw:m[0]};
  m=s.match(/([\d.]+)\s*(mg|mcg|gm|g)\s*\/\s*ml/);
  if(m)return{mgPerMl:toMg(parseFloat(m[1]),m[2]),raw:m[0]};
+ m=s.match(/([\d.]+)\s*(mg|mcg|gm|g)\s*\/\s*([\d.]*)\s*(?:l|lt|lit|litre|liter)\b/);
+ if(m){const per=parseFloat(m[3]||'1')*1000;if(per>0)return{mgPerMl:toMg(parseFloat(m[1]),m[2])/per,raw:m[0]};}
  m=s.match(/([\d.]+)\s*(mg|mcg|gm|g)/);
  if(m)return{mgPerUnit:toMg(parseFloat(m[1]),m[2]),raw:m[0]};
  return null;}
@@ -3105,6 +3107,19 @@ function vialLine(name,w,row){
 }
 /* ---- أشكال/تركزات تانية مسجلة لنفس المادة ----
    لو التركيز مش مقروء، منقفلش الباب: بنعرض اللي مسجل فعلاً في القايمة ويختار منه. */
+/* ليه مفيش حجم بالسم — سطر واحد بيقول السبب الحقيقي، مش «مش متاح» مبهمة */
+function strengthWhy(name){
+ const s=arNum(String(name||'')).toLowerCase();
+ const mass=/(^|[^a-z])(mg|mcg|gm|g)\b/.test(s), vol=/(^|[^a-z])(ml|cc|l)\b/.test(s), iu=/\biu\b|i\.u/.test(s), pct=/%/.test(s);
+ const unit=/sachet|granul|eff|supp|vial|amp/.test(s);
+ if(iu&&!mass)return 'التركيز مكتوب بالوحدة الدولية (IU) — مفيش تحويل معتمد لمجم';
+ if(mass&&!vol)return 'التركيز لكل كيس/قرص مش لكل مل — مفيش حساب بالسم';
+ if(mass&&vol)return 'مكتوب مجم وحجم بس مش بصيغة تركيز (مثال: ٥٠ مجم للزجاجة) — محتاج تركيز صريح';
+ if(pct)return 'نسبة مئوية على شكل مش سائل — مفيش تحويل لمجم/مل';
+ if(vol)return 'المكتوب حجم الزجاجة بس ومفيش تركيز — من غير تركيز مفيش حساب بالسم';
+ if(unit)return 'الشكل بكيس/قرص من غير تركيز سائل';
+ return 'مفيش أي تركيز في الاسم';
+}
 function drugSiblings(name){
  const d=drugByExactName(name);
  const g=d?_gen(d):'';
@@ -3144,8 +3159,8 @@ function syrLine(name,w){
  if(row.vial||isVial(name))return vialLine(name,w,row);
  const st=drugStrength(name);
  if(!st||!st.mgPerMl){
-  const why=!st?'الشكل أو التركيز مش مقروء من اسم المنتج':'المسجل أقراص/كبسولات — مفيش تحويل لشراب';
-  return '<span style="color:#7c2d12">مش قادر أحسب حجم من الاسم ده — '+why+'</span>'+formPickHTML(name);
+  const why=st?('المسجل أقراص/كبسولات — مفيش تحويل لشراب'):strengthWhy(name);
+  return '<div style="color:#7c2d12">مفيش حجم بالسم — '+why+'</div>'+formPickHTML(name);
  }
  if(row.regimens)return regLineDose(name,w,row,st);
  const missing=[];
@@ -3834,4 +3849,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v58';
+const BUILD_TAG='v59';
