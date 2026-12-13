@@ -498,6 +498,26 @@ function drugByRxStr(t){
  return null;}
 function rxUnc(t){const d=drugByRxStr(t);return !!(d&&!d.c)}
 function drugByExactName(n){const k=nName(n);if(!k)return null;for(const d of DRUGS){if(d&&nName(d.n)===k)return d}return null}
+/* مطابقة متساهلة: نفس الماركة + نفس الشكل مهما اتكتب التركيز (0.1% / 1mg/ml / 100ml) */
+const FORM_WORDS={syp:'syrup',syr:'syrup',syrp:'syrup',tab:'tablet',tabs:'tablet',cap:'capsule',caps:'capsule',susp:'suspension',soln:'solution',sol:'solution',inj:'injection',amp:'ampoule',ampoule:'ampoule',drop:'drops',sach:'sachet',supp:'suppository',sr:'sr',xr:'xr',mr:'mr'};
+const UNIT_TOK=/^(\d+|\d+(ml|l|mg|g|gm|mcg|kg|iu|%)|ml|l|mg|g|gm|mcg|kg|iu|%)$/;
+function nForm(s){
+ const t=nName(s).split(' ').map(w=>FORM_WORDS[w]||w).filter(w=>w&&!UNIT_TOK.test(w));
+ return t.join(' ').replace(/\s+/g,' ').trim()}
+function drugTolerant(n){
+ const k=nForm(n);if(!k)return null;
+ const cand=[];
+ for(const d of DRUGS){if(d&&d.n&&nForm(d.n)===k)cand.push(d)}
+ if(!cand.length)return null;
+ const digits=w=>String(nName(w)).split(' ').filter(x=>/^\d+$/.test(x));
+ const want=digits(n);
+ if(want.length){
+  let best=null,bestN=-1;
+  for(const d of cand){const have=digits(d.n);const sc=want.filter(x=>have.includes(x)).length;
+   if(sc>bestN){bestN=sc;best=d}}
+  if(best)return best;
+ }
+ return cand[0]}
 function rxUncName(n){const d=drugByExactName(n);return !!(d&&!d.c)}
 function drugFormKey(s){
  const t=nName(s).split(' '),forms=/^(cap|caps|tab|tabs|syr|susp|supp|cream|oint|drop|drops|sr|xr|retard|plus|forte)$/;
@@ -505,7 +525,7 @@ function drugFormKey(s){
  return digits+'|'+f;}
 function newDrugHTML(q,pickFn,addFn,listId){
  ADDQ=String(q||'').trim();
- const sim=drugSimilar(ADDQ),kq=drugFormKey(ADDQ);
+ const sim=drugSimilar(ADDQ),kq=drugFormKey(ADDQ),tol=drugTolerant(ADDQ);
  const same=sim.filter(d=>drugFormKey(d.n)===kq),diff=sim.filter(d=>drugFormKey(d.n)!==kq);
  if(!diff.length){                                              /* same brand word, other strength or form: say so */
   const b0=nName(ADDQ).split(' ')[0];
@@ -520,6 +540,10 @@ function newDrugHTML(q,pickFn,addFn,listId){
   h+=alt.list.map(d=>`<div class="it" onclick="altFillNew('${addFn}','${listId}',${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(doseFormTxt(d))}${d.c?' · '+esc(String(d.c).split('|')[0].trim()):''}</small></div>`).join('');
  }else if(ADDQ.length>=3){
   h+=`<div class="it" style="background:#fff7ed;color:#7c2d12">مفيش دوا شبه في القايمة — كمّل بياناته يدوي</div>`;
+ }
+ if(tol&&!same.some(d=>d.n===tol.n)){
+  h+='<div class="it" style="background:#eef6ff;color:#0b4a6f;font-weight:700">✅ الاسم ده هو نفسه في القايمة (نفس الماركة ونفس الشكل، التركيز مكتوب بشكل مختلف)</div>';
+  h+=`<div class="it" onclick="${pickFn}(${DRUGS.indexOf(tol)})">${esc(tol.n)}<small>${esc(dsubF(tol))}</small></div>`;
  }
  if(same.length){
   h+='<div class="it" style="background:#fff7ed;color:#7c2d12;font-weight:700">⚠ في اسم قريب في القايمة — هو نفسه؟</div>';
@@ -2878,6 +2902,12 @@ function drugStrength(name){
  const pc=prodConc(name);
  if(pc)return{mgPerMl:pc.mgPerMl,comp:pc.comp,prod:true,ok:pc.ok,src:pc.src,raw:pc.comp};
  const s=arNum(name).toLowerCase();
+ /* التركيز المئوي في الأشكال السائلة: ١٪ = ١ جم في ١٠٠ مل = ١٠ مجم/مل · فـ0.1% = ١ مجم/مل */
+ const pct=s.match(/([\d.]+)\s*%/);
+ if(pct&&/ml|syrup|syp|susp|suspension|solution|sol|drops?|elixir|lotion/.test(s)){
+  const pv=parseFloat(pct[1]);
+  if(pv>0&&pv<=100)return{mgPerMl:pv*10,pct:pv,raw:pct[0]+' = '+fmtNum(pv*10)+' مجم/مل'};
+ }
  if(/\/\s*[\d.]+\s*(mg|mcg|gm|g)\b/.test(s)&&!/ml/.test(s))return null;
  const toMg=(v,u)=>(u==='gm'||u==='g')?v*1000:((u==='mcg'||u==='µg'||u==='ug')?v/1000:v);
  let m=s.match(/([\d.]+)\s*(mg|mcg|gm|g)\s*\/\s*([\d.]+)\s*ml/);
@@ -3073,14 +3103,50 @@ function vialLine(name,w,row){
  const ml=r1(mg/v.mgPerMl);
  return 'الجرعة على '+fmtNum(w.kg)+' كجم ('+(w.est?'الوزن مقدّر من السن':'متسجل')+'): <b>'+fmtNum(Math.round(mg))+' مجم</b> = <b>'+ml+' مل</b> من الفيال المحلول ('+v.mgPerMl+' مجم/مل) وريد كل ٦ ساعات، بعد تخفيف في ٥٠–١٠٠ مل وتسريب ١٥–٣٠ دقيقة'+(cap?' · اتحددت بأقصى '+fmtNum(row.maxAbs)+' مجم':'')+(im?' · <span style="color:#b45309">العضل في الأطفال مش متحقق — وريد بس</span>':'')+' · '+esc(v.src);
 }
+/* ---- أشكال/تركزات تانية مسجلة لنفس المادة ----
+   لو التركيز مش مقروء، منقفلش الباب: بنعرض اللي مسجل فعلاً في القايمة ويختار منه. */
+function drugSiblings(name){
+ const d=drugByExactName(name);
+ const g=d?_gen(d):'';
+ const ing=String(g||'').toLowerCase().trim();
+ const brand=nName(name).split(' ')[0]||'';
+ const out=[];
+ for(const x of DRUGS){
+  if(!x||!x.n)continue;
+  if(nName(x.n)===nName(name))continue;
+  const xg=String(_gen(x)||'').toLowerCase().trim();
+  const hit=ing?(xg&&xg===ing):(!!brand&&nName(x.n).split(' ')[0]===brand);
+  if(!hit)continue;
+  out.push(x);if(out.length>=8)break;
+ }
+ return out}
+function useDrugForm(from,to){
+ let done=false;
+ const swap=arr=>{for(const it of arr){if(it&&it.n===from){it.n=to;it.d='';it.unc=0;done=true;return}}};
+ try{if(typeof rxItems!=='undefined'&&Array.isArray(rxItems))swap(rxItems)}catch(e){}
+ try{if(typeof npvRx!=='undefined'&&Array.isArray(npvRx))swap(npvRx)}catch(e){}
+ try{if(document.getElementById('rxlist'))document.getElementById('rxlist').innerHTML=rxListHTML()}catch(e){}
+ try{if(document.getElementById('npvrxlist'))npvRxHTML()}catch(e){}
+ toast(done?('اتكتب في السطر: '+to):'مش لاقي السطر');
+}
+function formPickHTML(name){
+ const sib=drugSiblings(name);
+ if(!sib.length)return '<div style="font-size:11.5px;color:#7c2d12">مفيش شكل أو تركيز تاني مسجل لنفس المادة في القايمة</div>';
+ const a=String(name).replace(/'/g,"\\'");
+ return '<div style="font-size:11.5px;color:#0b6e5d;font-weight:700;margin-top:3px">اختار الشكل المسجل — هيتكتب في الروشتة زي ما هو:</div>'+
+  sib.map(x=>{const b=String(x.n).replace(/'/g,"\\'");
+   return '<button type="button" class="chipbtn" style="margin:3px 3px 0 0" onclick="useDrugForm(\''+a+'\',\''+b+'\')">'+esc(x.n)+'</button>'}).join('');
+}
 function syrLine(name,w){
  if(!w)return '';
  const row=doseRuleFor(name);
  if(!row)return '<span style="color:#7c2d12">الجرعة محتاجة مرجع — مفيش حد مرجعي متحقق للدوا ده</span>';
  if(row.vial||isVial(name))return vialLine(name,w,row);
  const st=drugStrength(name);
- if(!st)return '<span style="color:#7c2d12">مش متاح — الشكل أو التركيز مش متسجل في اسم المنتج، ومفيش تبديل لشكل تاني</span>';
- if(!st.mgPerMl)return '<span style="color:#7c2d12">مش متاح — المتسجل أقراص/كبسولات، ومفيش تحويل لشراب</span>';
+ if(!st||!st.mgPerMl){
+  const why=!st?'الشكل أو التركيز مش مقروء من اسم المنتج':'المسجل أقراص/كبسولات — مفيش تحويل لشراب';
+  return '<span style="color:#7c2d12">مش قادر أحسب حجم من الاسم ده — '+why+'</span>'+formPickHTML(name);
+ }
  if(row.regimens)return regLineDose(name,w,row,st);
  const missing=[];
  if(DOSE_MULTI.some(k=>(row.src||'').indexOf(k)>=0))missing.push('دواعي الاستخدام ونظام الجرعة (المرجع فيه أكتر من نظام)');
@@ -3768,4 +3834,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v57';
+const BUILD_TAG='v58';
