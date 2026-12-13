@@ -1784,13 +1784,21 @@ function vPregLine(p){const f=hxFlags(p.hx);const a=[];if(f.preg)a.push('🤰 ح
 function vReasonChg(){const n=document.getElementById('vr-new').checked;document.getElementById('vcc-l').textContent=n?'الشكوى الجديدة':'الشكوى الجديدة (لو في)';}
 
 /* ===== الأمراض المزمنة: كل مرض بيتجمع لوحده، والعلاج الحالي واللي قبله ===== */
+function chKey(x){return nName(String(x||'')).replace(/\s+/g,' ').trim()}
+function chTxOk(t){return String(t||'').trim().length>=2}          /* «T» أو فاضي مش علاج */
 function chGroups(list){
  const order=[],g={};
  for(const c of (list||[])){
-  if(!g[c.name]){g[c.name]={name:c.name,cur:[],old:[]};order.push(c.name)}
-  (c.stop?g[c.name].old:g[c.name].cur).push(c);
+  const k=chKey(c&&c.name)||('#'+order.length);
+  if(!g[k]){g[k]={name:String((c&&c.name)||'').trim(),cur:[],old:[]};order.push(k)}
+  else if(String((c&&c.name)||'').trim().length>g[k].name.length){g[k].name=String(c.name).trim()}
+  (c.stop?g[k].old:g[k].cur).push(c);
  }
- return order.map(n=>g[n]);
+ return order.map(k=>{
+  const grp=g[k];
+  const uniq=arr=>{const seen=new Set(),out=[];for(const c of arr){const t=String(c.treatment||'').trim();if(!chTxOk(t))continue;const key=chKey(t);if(seen.has(key))continue;seen.add(key);out.push(c)}return out};
+  grp.cur=uniq(grp.cur);grp.old=uniq(grp.old);
+  return grp;});
 }
 /* التحكم في المرض: العرض إنجليزي، والقيمة المخزنة زي ما هي */
 const CTRL_OPTS=[['نعم، متسيطر عليه','Controlled'],['جزئياً','Partially controlled'],['لأ، مش متسيطر','Not controlled']];
@@ -1857,14 +1865,33 @@ function chTxAsk(code,gi,kind){
  const p=findPatient(code);if(!p)return;
  const g=chGroups(p.chronic)[gi];if(!g)return;
  const box=document.getElementById('chtx-in');if(!box)return;
- box.innerHTML=`<div style="margin-top:6px"><input class="fi" id="chtx-name" placeholder="${kind==='change'?'العلاج الجديد':'العلاج اللي هيتضاف'}" style="font-size:13px">
+ box.innerHTML=`<div style="margin-top:6px"><label class="fl" style="margin-top:2px">${kind==='change'?'العلاج الجديد':'العلاج اللي هيتضاف'} (من قايمة الأدوية)</label>
+  <div class="dd inline"><input class="fi" id="chtx-name" placeholder="اكتب أول حروف الدواء واختاره…" style="font-size:13px" oninput="chTxSearch(this.value)" onfocus="chTxFocus()" onblur="chTxBlur()" autocomplete="off">
+   <div class="ddlist" id="chtx-list" style="display:none"></div></div>
   <div style="display:flex;gap:6px;margin-top:6px"><button class="btn p" style="font-size:12.5px" onclick="chTxApply('${esc(p.code)}',${gi},'${kind}')">حفظ</button>
   <button class="btn s" style="font-size:12.5px" onclick="chTxMenu('${esc(p.code)}',${gi})">إلغاء</button></div></div>`;
  const i=document.getElementById('chtx-name');if(i)i.focus();
 }
+let CHBUSY=false;
+function chTxFocus(){ddOpenTop('chtx-list','chTxPick','chtx-name')}
+function chTxBlur(){ddCloseList('chtx-list','chtx-name')}
+function chTxSearch(q){
+ const l=document.getElementById('chtx-list');if(!l)return;q=String(q||'').trim();
+ if(!q){chTxFocus();return}
+ ddInlineCSS();
+ const hits=drugHits(q);
+ l.innerHTML=hits.length?hits.map(d=>`<div class="it" onmousedown="event.preventDefault()" onclick="chTxPick(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`).join('')
+  :`<div class="it" style="color:#7c2d12">مفيش دوا بالاسم ده في القايمة</div>`;
+ l.style.display='block';l.scrollTop=0;}
+function chTxPick(i){
+ const d=DRUGS[i];if(!d)return;
+ const inp=document.getElementById('chtx-name');if(inp)inp.value=d.n;
+ const l=document.getElementById('chtx-list');if(l)l.style.display='none';}
 async function chTxApply(code,gi,kind){
+ if(CHBUSY)return;                                     /* دوسة تانية وإحنا بنحفظ = مفيش تكرار */
  const p=findPatient(code);if(!p)return;
  const g=chGroups(p.chronic)[gi];if(!g)return;
+ const btn=document.querySelector('#chtx-in .btn.p');if(btn){btn.disabled=true;btn.textContent='بيحفظ…'}
  const today=todayStr();
  let list=(p.chronic||[]).map(c=>Object.assign({},c));
  if(kind==='keep'){chTxMenu(code,gi);return}
@@ -1877,8 +1904,11 @@ async function chTxApply(code,gi,kind){
   list=list.map(c=>{if(c.name===g.name&&!c.stop){c.stop=today;c.changed=today}return c});
  }
  if(kind==='change'||kind==='add'){
+  const dup=list.some(c=>!c.stop&&chKey(c.name)===chKey(g.name)&&chKey(c.treatment)===chKey(newName));
+  if(dup){CHBUSY=false;if(btn){btn.disabled=false;btn.textContent='حفظ'}toast('العلاج ده مضاف بالفعل');return}
   list.push({name:g.name,since:(g.cur[0]&&g.cur[0].since)||'',start:today,treatment:newName,control:(kind==='change'?((g.cur[0]||{}).control||''):''),stop:'',changed:today});
  }
+ CHBUSY=true;
  try{
   const fields={chronic:list};
   const newMeds=rebuildMeds(p,list);
@@ -1890,6 +1920,7 @@ async function chTxApply(code,gi,kind){
   replacePatient(Object.assign({},p,{chronic:list}));
   toast('مش اتحفظ على السيرفر — '+String((e&&e.message)||e||'').slice(0,120));
  }
+ CHBUSY=false;
  go('patient',code);
 }
 let CHSAVE={timer:null};
@@ -1916,9 +1947,9 @@ function chronicSaveSoon(code,ms){clearTimeout(CHSAVE.timer);CHSAVE.timer=setTim
 function chronicTimeline(old,wanted){
  const today=todayStr();
  const out=(old||[]).map(x=>Object.assign({},x));
- for(const c of out){if(!c.stop&&!wanted.some(w=>w.name===c.name))c.stop=today;}      /* اتشال من الشيك بوكس = اتقفل بتاريخ النهاردة */
+ for(const c of out){if(!c.stop&&!wanted.some(w=>chKey(w.name)===chKey(c.name)))c.stop=today;}      /* اتشال من الشيك بوكس = اتقفل بتاريخ النهاردة */
  for(const w of wanted){
-  const cur=out.filter(x=>x.name===w.name&&!x.stop).pop();
+  const cur=out.filter(x=>chKey(x.name)===chKey(w.name)&&!x.stop).pop();
   if(!cur){out.push({name:w.name,since:w.since,start:w.since||today,treatment:w.treatment,control:w.control,stop:''});continue}
   if(String(cur.treatment||'').trim()!==String(w.treatment||'').trim()){
    cur.stop=today;
@@ -3404,7 +3435,12 @@ function buildReport(p){
  const vs=p.visits,first=vs[0]||{};
  const sec=[];const addS=(t,b)=>{if(b&&String(b).trim())sec.push(['',t,String(b).trim()])};
  const hist=[];
- if(p.chronic&&p.chronic.length)for(const c of p.chronic){let ln='- '+c.name+(c.since?' (since '+c.since+')':'');if(c.treatment)ln+='\n  Treatment: \u2066'+c.treatment+'\u2069';if(c.control)ln+='\n  \u2066'+ctrlLabel(c.control)+'\u2069';hist.push(ln)}
+ if(p.chronic&&p.chronic.length)for(const g of chGroups(p.chronic)){
+  const cur=(g.cur[0]||{});let ln='- '+g.name+(cur.since?' (since '+cur.since+')':'');
+  const tx=g.cur.map(c=>String(c.treatment||'').trim()).filter(chTxOk);
+  if(tx.length)ln+='\n  Treatment: '+tx.join(' + ');
+  if(cur.control)ln+='\n  '+ctrlLabel(cur.control);
+  hist.push(ln)}
  const anyPreg=vs.some(v=>pregMarker(v).state);
  const hxTxt=String(p.hx||'').split('\n').filter(l=>!(anyPreg&&/^\s*(Pregnancy|Breastfeeding):/i.test(l))).join('\n').trim();
  if(hxTxt)hist.push('Other history: '+hxTxt);
