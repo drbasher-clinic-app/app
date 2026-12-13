@@ -912,12 +912,13 @@ async function refreshData(manual){
  }catch(e){if(manual)toast('مفيش اتصال بالسيرفر دلوقتي')}
  finally{refreshing=false;updateRef()}
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(()=>refreshData(false),800)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(()=>{try{probeTick()}catch(e){}refreshData(false)},800)});
 window.addEventListener('online',()=>setTimeout(()=>refreshData(false),1500));
 window.addEventListener('focus',()=>setTimeout(()=>refreshData(false),800));
-setInterval(()=>refreshData(false),75000);
+/* مفيش تحديث دوري: التحديث بيحصل عند رجوع التطبيق للمقدمة، وبعد أي حفظ، ولما النت يرجع،
+   وبالسحب اليدوي — عشان حصة تشغيل السيرفر اليومية متخلصش من جهاز مفتوح. */
 /* ---- cheap change probe: ask for a tiny fingerprint instead of the whole dataset ---- */
-const PROBE_MS=20000;let fpTimer=null,lastFp='',noVerApi=false;
+let fpTimer=null,lastFp='',noVerApi=false;
 async function probeTick(){
  if(noVerApi||document.hidden||!navigator.onLine||!getTok()||!API_URL||refreshing||syncing)return;
  try{
@@ -926,7 +927,7 @@ async function probeTick(){
   if(s!==lastFp){lastFp=s;refreshData(true)}
  }catch(e){if(e&&e.code==='SERVER')noVerApi=true}
 }
-function startProbe(){if(fpTimer)return;fpTimer=setInterval(probeTick,PROBE_MS);setTimeout(probeTick,1200)}
+function startProbe(){if(fpTimer)return;fpTimer=1;setTimeout(()=>{try{probeTick()}catch(e){}},1500)}
 /* ---- status bar + pending list ---- */
 function renderSync(){
  let el=document.getElementById('syncbar');
@@ -3918,4 +3919,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v62';
+const BUILD_TAG='v63';
