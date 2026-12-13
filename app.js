@@ -604,6 +604,7 @@ async function syncQueue(){
  syncing=true;renderSync();
  try{
   for(const q of QUEUE.slice()){
+   if(q.delPending)continue;                             /* زيارة في نافذة التراجع — متترفعش وهي بتتمسح */
    try{
     let np=q.visitDone?null:await api('apiAddVisit',[q.clinic,q.code,{v:q.v,chronic:q.chronic||[],cvid:q.cvid}]);
     if(np){q.visitDone=true;q.status='pending';q.err='';await queueSave();
@@ -973,6 +974,11 @@ function apiVisitDelete(){
  const n=parseInt(String(API_CODE||'').replace(/[^0-9]/g,''),10);
  return n>=15;
 }
+/* السيرفر v17 بيحفظ نسخة كاملة من الزيارة في تاب «أرشيف» قبل ما يمسحها */
+function apiVisitArchive(){
+ const n=parseInt(String(API_CODE||'').replace(/[^0-9]/g,''),10);
+ return n>=17;
+}
 /* الحفظ بكود مستخدم (قاعدة ٢) محتاج السيرفر v14 — قبل كده بيقفل زي الأول */
 function apiCodeReuse(){
  const n=parseInt(String(API_CODE||'').replace(/[^0-9]/g,''),10);
@@ -997,6 +1003,85 @@ function visitArchive(code,k){
    toast('اتمسحت الزيارة');render();
   }catch(e){errToast(e)}
  })();
+}
+/* ---- مسح زيارة واحدة: مسح مؤجل ١٠ ثواني بزرار «تراجع» جوه التطبيق (مفيش صندوق متصفح) ----
+   الصف مبيتمسحش من الشيت غير بعد ما العشرة ثواني تخلص، فـ«تراجع» بترجّع الزيارة زي ما كانت. */
+let DELPEND = null, DELT = null;
+function delBar() {
+  let el = document.getElementById('delbar');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'delbar';
+    el.style.cssText = 'position:fixed;left:8px;right:8px;bottom:76px;z-index:100000;background:#1f2937;color:#fff;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.5;display:flex;align-items:center;gap:10px;box-shadow:0 6px 18px rgba(0,0,0,.3);direction:rtl';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function delPaint(left) {
+  const el = delBar(); el.innerHTML = '';
+  const t = document.createElement('div'); t.style.flex = '1';
+  t.innerHTML = '🗑 اتمسحت الزيارة — لسه مش متأكدة<div style="font-size:11.5px;opacity:.85">المسح من الشيت بعد ' + left + ' ثانية</div>';
+  const b = document.createElement('button'); b.className = 'btn p';
+  b.style.cssText = 'padding:6px 16px;font-size:13px;white-space:nowrap';
+  b.textContent = 'تراجع'; b.onclick = delUndo;
+  el.appendChild(t); el.appendChild(b);
+}
+function visitArchive(code, k) {
+  const p = findPatient(code); if (!p) return;
+  const v = p.visits[k]; if (!v) return;
+  if (DELPEND) delCommit();                                   /* مسح واحد في المرة: اللي قبله يتم فوراً */
+  if (v.pending) {                                            /* لسه مرفعتش: مفيش صف في الشيت أصلاً */
+    const q = QUEUE.find(x => x.cvid === v.cvid) || null;
+    if (q) q.delPending = true;                          /* مش هتترفع وهي في نافذة التراجع */
+    const ix = p.visits.indexOf(v);
+    p.visits.splice(ix, 1);
+    DELPEND = { kind: 'pending', code: p.code, clinic: p.clinic, v: v, ix: ix, q: q };
+  } else {
+    if (!navigator.onLine) { toast('المسح محتاج نت'); return }
+    if (!apiVisitDelete()) { toast('المسح محتاج تحديث السيرفر — كلم اللي بيظبطه'); return }
+    const ix = p.visits.indexOf(v);
+    p.visits.splice(ix, 1);
+    DELPEND = { kind: 'server', code: p.code, clinic: p.clinic, v: v, ix: ix };
+  }
+  render();
+  let left = 10; delPaint(left);
+  clearInterval(DELT);
+  DELT = setInterval(() => { left--; if (left <= 0) { clearInterval(DELT); DELT = null; delCommit() } else delPaint(left) }, 1000);
+}
+function delUndo() {
+  if (!DELPEND) return;
+  clearInterval(DELT); DELT = null;
+  const d = DELPEND; DELPEND = null;
+  const el = document.getElementById('delbar'); if (el) el.remove();
+  const p = findPatient(d.code);
+  if (p) p.visits.splice(Math.min(d.ix, p.visits.length), 0, d.v);
+  if (d.kind === 'pending' && d.q) { delete d.q.delPending; if (!QUEUE.some(x => x.cvid === d.q.cvid)) QUEUE.push(d.q); queueSave() }
+  render(); toast('رجعت الزيارة زي ما كانت');
+}
+function delCommit() {
+  if (!DELPEND) return;
+  clearInterval(DELT); DELT = null;
+  const d = DELPEND; DELPEND = null;
+  const el = document.getElementById('delbar'); if (el) el.remove();
+  if (d.kind === 'pending') {
+    QUEUE = QUEUE.filter(x => x.cvid !== (d.q && d.q.cvid)); queueSave();
+    toast('اتشالت من الموبايل'); return;
+  }
+  (async () => {
+    try {
+      const np = await server('apiDeleteVisit', d.clinic, d.code, d.v.id);
+      if (np) replacePatient(np);
+      EDITS = EDITS.filter(x => !String(x.key || '').startsWith('visit:' + d.clinic + ':' + String(d.code).toUpperCase() + ':' + d.v.id)); eqSave();
+      try { await KV.set('db', DB) } catch (e) {}
+      toast(apiVisitArchive() ? 'اتمسحت الزيارة — وفيها نسخة في الأرشيف' : 'اتمسحت الزيارة');
+      render();
+    } catch (e) {
+      const p = findPatient(d.code);
+      if (p) p.visits.splice(Math.min(d.ix, p.visits.length), 0, d.v);   /* فشل المسح: الزيارة ترجع مكانها */
+      render();
+      if (e && e.code === 'OFFLINE') toast('مفيش نت — الزيارة متسمحتش، ورجعت مكانها');
+      else errToast(e);
+    }
+  })();
 }
 /* ---- setup screen (token typed once on the phone) ---- */
 function showSetup(e){
@@ -1044,6 +1129,7 @@ async function boot(){
   }
   DRUGS=DB.drugs;setTimeout(()=>{try{drugIdx()}catch(e){}},500);applyPendingAll();applyEditsAll();
   setTimeout(()=>{try{rxFreqBuild()}catch(e){}},600);
+  try{intakeSyncServer()}catch(e){}
  }catch(e){toast('مشكلة في تحميل البيانات: '+e.message);if(!DB||!DB.patients)DB={patients:[],drugs:[],testMode:false};}
  init();renderSync();syncQueue();}
 /* ================= HELPERS ================= */
@@ -1126,7 +1212,26 @@ function intakeSeenAt(){return +(localStorage.getItem('intake_seen')||0)}
 const INTAKE_ATTN={dup_same:1,dup_name:1,code_taken:1,error:1};   /* البانر للحالات اللي محتاجة قرار بس — التسجيل النضيف مش محتاج قرار */
 /* اللي اتشاف بالظبط بيتسجل بمفتاحه، مش بالوقت: كده الإخفاء بيثبت حتى لو ساعة الموبايل مش مظبوطة */
 function intakeKey(r){return [cairoStamp(r.t)||String(r.t||''),r.clinic||'',String(r.code||''),String(r.ref||''),String(r.result||'')].join('|')}
-function intakeDoneKeys(){try{const a=JSON.parse(localStorage.getItem('intake_seen_keys')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
+function intakeLocalKeys(){try{const a=JSON.parse(localStorage.getItem('intake_seen_keys')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
+let INTAKE_SRV=[];
+function apiIntakeShared(){const n=parseInt(String(API_CODE||'').replace(/[^0-9]/g,''),10);return n>=17}
+function intakeDoneKeys(){return (INTAKE_SRV||[]).concat(intakeLocalKeys())}
+function intakePushServer(keys){
+ if(!apiIntakeShared()||!keys||!keys.length)return;
+ const have={};(INTAKE_SRV||[]).forEach(k=>have[k]=1);
+ const miss=keys.filter(k=>k&&!have[k]);
+ if(!miss.length)return;
+ INTAKE_SRV=(INTAKE_SRV||[]).concat(miss);
+ server('apiIntakeDone',miss).catch(()=>{});          /* فشل الرفع مش بيضيّع القرار: محفوظ على الموبايل وهيتعاد */
+}
+function intakeSyncServer(){
+ if(!apiIntakeShared())return;
+ (async()=>{
+  try{const r=await api('apiIntakeSeen',[],15000);if(Array.isArray(r))INTAKE_SRV=r}catch(e){return}
+  intakePushServer(intakeLocalKeys());
+  if(view&&view.name==='home'&&document.getElementById('app')&&document.getElementById('app').children.length)renderHome();
+ })();
+}
 function intakeRows(){
  const seen=intakeSeenAt(),done=new Set(intakeDoneKeys());
  return (DB.intake||[]).filter(r=>{
@@ -1158,10 +1263,12 @@ function intakeSection(){
 }
 function intakeDone(){
  const rows=intakeRows();
- let keys=intakeDoneKeys().concat(rows.map(intakeKey));
+ const fresh=rows.map(intakeKey);
+ let keys=intakeLocalKeys().concat(fresh);
  if(keys.length>400)keys=keys.slice(-400);
  try{localStorage.setItem('intake_seen_keys',JSON.stringify(keys))}catch(e){}
  try{localStorage.setItem('intake_seen',String(Date.now()))}catch(e){}
+ intakePushServer(fresh);                              /* عشان ميرجعوش تاني على جهاز تاني */
  if(view&&view.name==='home')renderHome();}
 function renderHome(){
  if(typeof startProbe==='function')startProbe();
@@ -3627,4 +3734,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v53';
+const BUILD_TAG='v56';
