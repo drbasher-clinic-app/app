@@ -3562,3 +3562,16 @@ if('serviceWorker' in navigator){
  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(BOOT_HAD_CTRL)nvMaybeReload()});
 }
+
+
+/* ===== بصمة النسخة الظاهرة على الشاشة ===== */
+const BUILD_TAG='v52';
+(function(){
+ try{
+  const d=document.createElement('div');
+  d.id='buildtag';d.textContent='نسخة '+BUILD_TAG;
+  d.style.cssText='position:fixed;bottom:3px;left:6px;font-size:10px;color:#8b9aa3;opacity:.8;z-index:99999;pointer-events:none;direction:rtl;background:rgba(255,255,255,.6);padding:1px 5px;border-radius:8px';
+  document.addEventListener('DOMContentLoaded',()=>{try{document.body.appendChild(d)}catch(e){}});
+  if(document.body&&document.body.appendChild){try{document.body.appendChild(d)}catch(e){}}
+ }catch(e){}
+})();
