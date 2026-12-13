@@ -418,6 +418,7 @@ function ddReposition(){
 function fitDrop(el,anchor){
  try{
   if(!el)return;
+  if(el.closest&&el.closest('.dd.inline')){el.style.position='';el.style.maxHeight='';el.style.overflowY='';return}
   const box=el.parentElement;
   el.__anchor=anchor||(box?box.querySelector('input'):null);
   ddFloat(el,el.__anchor);
@@ -440,6 +441,52 @@ async function flushDrugq(){
  const left=[];
  for(const nm of DRUGQ){try{await addDrugToList(nm)}catch(e){left.push(nm)}}
  DRUGQ=left;drugqSave();}
+let ALT_GEN='',PENDING_GEN='',NEWGEN=null,NEWADD='';
+/* أدوية شبه موجودة بنفس المادة الفعالة (نفس الـ generic/class) — من الفهرس المخزّن، مفيش قراءة جديدة */
+function drugAltHits(q){
+ const t=nName(q);if(!t||t.length<3)return{gen:'',list:[]};
+ const idx=drugIdx();
+ const toks=t.split(' ').filter(k=>k.length>=3&&!/^\d+([.,]\d+)?$/.test(k)&&!/^(mg|mcg|gm|ml|iu|tab|tabs|cap|caps|syr|susp|supp|cream|oint|drop|drops|sachet|vial|amp|inj)$/.test(k));
+ if(!toks.length)return{gen:'',list:[]};
+ const out=[];let gen='';
+ for(const e of idx.arr){
+  let ok=true;for(const k of toks){if(e.all.indexOf(k)<0){ok=false;break}}
+  if(!ok)continue;
+  if(e.brand===t)continue;                       /* هو نفسه في القايمة */
+  out.push({d:e.d,gen:e.gen});
+  if(!gen&&e.gen&&e.gen.indexOf(t)>=0)gen=e.gen;
+ }
+ if(!gen&&out.length)gen=out[0].gen||'';
+ out.sort((a,b)=>rxFreqScore(b.d)-rxFreqScore(a.d));
+ return{gen:gen,list:out.slice(0,8).map(x=>x.d)};
+}
+function strengthOf(s){const m=String(s||'').match(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|gm|g|iu|ml|%)\b(?:\s*\/\s*\d+(?:\.\d+)?\s*(?:ml|mg|gm|g))?/i);return m?m[0]:''}
+function formOf(s){const f=String(s||'').match(/\b(tab|tabs|cap|caps|syr|susp|supp|cream|oint|drop|drops|sachet|vial|amp|inj)\b/i);return f?f[1]:''}
+function takeAltGen(){const g=ALT_GEN||PENDING_GEN;ALT_GEN='';PENDING_GEN='';return g}
+function doseFormTxt(d){
+ const s=String((d&&d.n)||'');const a=strengthOf(s),b=formOf(s);
+ return [a,b].filter(Boolean).join(' · ')||String((d&&d.d)||'');}
+function altFillNew(addFn,listId,i){                 /* استكمال بيانات الدوا الجديد من دوا شبه — الاسم مبيتغيرش */
+ const src=DRUGS[i];if(!src)return;
+ const g=String(_gen(src)||'').split('|')[0].trim();
+ const dose=strengthOf(src.n)||String(src.d||'').trim();
+ const form=formOf(src.n)||'';
+ NEWGEN={generic:g,dose:dose,form:form};NEWADD=addFn;
+ const l=document.getElementById(listId);if(!l)return;
+ l.innerHTML=`<div class="it" style="background:#f1f5f9;color:#0b4a6f;font-weight:700">«${esc(ADDQ)}» — الاسم هيفضل زي ما هو</div>
+  <div class="it" style="background:#f8fafc;color:#334155">البيانات بتتكمل من: ${esc(src.n)}</div>
+  <div style="padding:6px 10px"><label class="fl" style="margin-top:4px">المادة الفعالة (generic)</label>
+   <input class="fi" id="ndg" value="${esc(g)}" placeholder="مثال: Bisoprolol">
+   <label class="fl">التركيز</label><input class="fi" id="ndd" value="${esc(dose)}" placeholder="مثال: 5 mg">
+   <label class="fl">الشكل</label><input class="fi" id="ndf" value="${esc(form)}" placeholder="مثال: tab">
+   <button class="btn p" style="width:100%;margin-top:8px" onclick="altSaveNew()">ضيف «${esc(ADDQ)}» بالبيانات دي</button></div>`;
+ l.style.display='block';l.scrollTop=0;}
+function altSaveNew(){
+ const v=id=>{const e=document.getElementById(id);return e?String(e.value||'').trim():''};
+ NEWGEN={generic:v('ndg'),dose:v('ndd'),form:v('ndf')};
+ const fn=NEWADD;if(!fn)return;
+ try{window[fn]()}catch(e){toast('حصل خطأ: '+((e&&e.message)||e))}}
+
 function drugSimilar(q){
  const k=nName(q);if(!k)return [];
  const out=[];
@@ -456,7 +503,7 @@ function drugFormKey(s){
  const t=nName(s).split(' '),forms=/^(cap|caps|tab|tabs|syr|susp|supp|cream|oint|drop|drops|sr|xr|retard|plus|forte)$/;
  const digits=t.filter(w=>/\d/.test(w)).join('-'),f=t.filter(w=>forms.test(w)).sort().join('-');
  return digits+'|'+f;}
-function newDrugHTML(q,pickFn,addFn){
+function newDrugHTML(q,pickFn,addFn,listId){
  ADDQ=String(q||'').trim();
  const sim=drugSimilar(ADDQ),kq=drugFormKey(ADDQ);
  const same=sim.filter(d=>drugFormKey(d.n)===kq),diff=sim.filter(d=>drugFormKey(d.n)!==kq);
@@ -465,8 +512,15 @@ function newDrugHTML(q,pickFn,addFn){
   if(b0&&b0.length>=4){for(const d of DRUGS){if(diff.length>=3)break;if(!d||!d.n)continue;
    if(nName(d.n).split(' ')[0]===b0&&drugFormKey(d.n)!==kq)diff.push(d)}}
  }
- const addLine=`<div class="it" onclick="${addFn}()">➕ ضيف «${esc(ADDQ)}» كدوا جديد</div>`;
+ const addLine=`<div class="it" onclick="${addFn}()">➕ ضيف «${esc(ADDQ)}» كدوا جديد (بيانات يدوية)</div>`;
+ const alt=drugAltHits(ADDQ);
  let h='';
+ if(alt.list.length){
+  h+=`<div class="it" style="background:#eef6ff;color:#0b4a6f;font-weight:700">🔎 أدوية شبه موجودة${alt.gen?' — '+esc(alt.gen):''} (اختار واحد لاستكمال بيانات «${esc(ADDQ)}»)</div>`;
+  h+=alt.list.map(d=>`<div class="it" onclick="altFillNew('${addFn}','${listId}',${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(doseFormTxt(d))}${d.c?' · '+esc(String(d.c).split('|')[0].trim()):''}</small></div>`).join('');
+ }else if(ADDQ.length>=3){
+  h+=`<div class="it" style="background:#fff7ed;color:#7c2d12">مفيش دوا شبه في القايمة — كمّل بياناته يدوي</div>`;
+ }
  if(same.length){
   h+='<div class="it" style="background:#fff7ed;color:#7c2d12;font-weight:700">⚠ في اسم قريب في القايمة — هو نفسه؟</div>';
   h+=same.map(d=>`<div class="it" onclick="${pickFn}(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`).join('');
@@ -485,12 +539,14 @@ function drugWaitMsg(e){
  if(e&&e.code==='AUTH')return 'الدوا اتسجل في الزيارة — الكود السري غلط، فمش قادر يضيفه للقايمة';
  return 'الدوا اتسجل في الزيارة — محتاج تحديث Apps Script (apiAddDrug) عشان يتضاف للقايمة';
 }
-async function addDrugToList(name){
+async function addDrugToList(name,extra){
  const nm=String(name||'').trim();if(!nm)throw new Error('اسم فاضي');
- if(!isGAS){const d={n:nm,d:'',f:'',t:'',c:'',a:'',m:'',u:'added-from-rx'};DRUGS.push(d);DRUGIDX=null;return d}
- const r=await server('apiAddDrug',{name:nm});
+ const ex=extra||{};
+ const g=String(ex.generic||'').trim(),dose=String(ex.dose||'').trim(),form=String(ex.form||'').trim();
+ if(!isGAS){const d={n:nm,d:dose,f:form,t:'',c:g,a:'',m:'',u:'added-from-rx'};DRUGS.push(d);DRUGIDX=null;return d}
+ const r=await server('apiAddDrug',{name:nm,generic:g,dose:dose,form:form});
  if(!r||!r.n)throw new Error('مش قادر يضيف الدوا');
- const d={n:r.n,d:r.d||'',f:r.f||'',t:r.t||'',c:r.c||'',a:r.a||'',m:r.m||'',u:r.u||'added-from-rx'};
+ const d={n:r.n,d:r.d||dose,f:r.f||form,t:r.t||'',c:r.c||g,a:r.a||'',m:r.m||'',u:r.u||'added-from-rx'};
  const i=DRUGS.findIndex(x=>x.n===d.n);
  if(i<0){DRUGS.push(d);DRUGIDX=null;return d}
  DRUGS[i]=d;DRUGIDX=null;return DRUGS[i];}
@@ -1276,15 +1332,16 @@ function npvDrugSearch(q){
  if(!DRUGS.length){l.innerHTML='<div class="it">⏳ القايمة لسه بتتحمل — استنى ثانية وجرّب تاني</div>';fitDrop(l);l.style.display='block';return}
  const hits=drugHits(q);
  if(hits.length){l.innerHTML=hits.map(d=>`<div class="it" onclick="npvPick(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`).join('');}
- else{l.innerHTML=newDrugHTML(q,'npvPick','npvAddNew');}
+ else{l.innerHTML=newDrugHTML(q,'npvPick','npvAddNew','npvrxl');}
  fitDrop(l);l.style.display='block';}
 async function npvAddNew(){
  const name=ADDQ;if(!name)return;
- const l=document.getElementById('npvrxl');
+ const l=document.getElementById('npvrxl');const ex=NEWGEN;NEWGEN=null;
  try{
   if(l){l.innerHTML='<div class="it">⏳ بيضيف «'+esc(name)+'»…</div>';l.style.display='block';}
-  const d=await addDrugToList(name);
+  const d=await addDrugToList(name,ex);
   const i=DRUGS.indexOf(d);
+  if(ex&&ex.generic)PENDING_GEN=ex.generic;
   if(i>=0)npvPick(i);else npvPickRaw(d);
   toast('اتضاف للقايمة: '+d.n);
  }catch(e){
@@ -2043,15 +2100,16 @@ function edDrugSearch(q){
  if(!DRUGS.length){l.innerHTML='<div class="it">\u23f3 \u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u0644\u0633\u0647 \u0628\u062a\u062a\u062d\u0645\u0644 \u2014 \u0627\u0633\u062a\u0646\u0649 \u062b\u0627\u0646\u064a\u0629 \u0648\u062c\u0631\u0651\u0628 \u062a\u0627\u0646\u064a</div>';fitDrop(l);l.style.display='block';return}
  const hits=drugHits(q);
  if(hits.length){l.innerHTML=hits.map(d=>`<div class="it" onclick="edPick(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`).join('');}
- else{l.innerHTML=newDrugHTML(q,'edPick','edAddNew');}
+ else{l.innerHTML=newDrugHTML(q,'edPick','edAddNew','edrxl');}
  fitDrop(l);l.style.display='block';}
 async function edAddNew(){
  const name=ADDQ;if(!name)return;
- const l=document.getElementById('edrxl');
+ const l=document.getElementById('edrxl');const ex=NEWGEN;NEWGEN=null;
  try{
   if(l){l.innerHTML='<div class="it">⏳ بيضيف «'+esc(name)+'»…</div>';l.style.display='block';}
-  const d=await addDrugToList(name);
+  const d=await addDrugToList(name,ex);
   const i2=DRUGS.indexOf(d);
+  if(ex&&ex.generic)PENDING_GEN=ex.generic;
   if(i2>=0)edPick(i2);else edPickRaw(d);
   toast('اتضاف للقايمة: '+d.n);
  }catch(e){
@@ -3049,7 +3107,8 @@ function renderRx(code){
  app.innerHTML=`
  ${rxFlagsHTML()}
  <label class="fl">اختر دواء من القايمة</label>
- <div class="dd"><input class="fi" id="dq" placeholder="اكتب أول حروف… مثال: gas أو concor" oninput="drugSearch(this.value)" autocomplete="off">
+ <style>.dd.inline .ddlist{position:static!important;left:auto!important;right:auto!important;top:auto!important;margin-top:6px;max-height:300px;overflow:auto;box-shadow:none}</style>
+ <div class="dd inline"><input class="fi" id="dq" placeholder="اكتب أول حروف… مثال: gas أو concor" oninput="drugSearch(this.value)" onfocus="drugFocus()" onblur="drugBlur()" autocomplete="off">
   <div class="ddlist" id="dlist" style="display:none"></div></div>
  <div id="dform"></div>
  <div id="rxsafe"></div>
@@ -3067,22 +3126,41 @@ function renderRx(code){
  <label class="fl">التحاليل المطلوبة (كل تحليل في سطر)</label><textarea class="fi" id="xlabs" dir="ltr" placeholder="CBC&#10;HbA1c&#10;Lipid profile" oninput="padX.labs=this.value">${esc(padX.labs)}</textarea>
  <div style="height:14px"></div>
  <button class="btn p" style="width:100%" ${rxItems.length?'':'disabled'} onclick="previewPad('${p.code}')">👁 معاينة الروشتة على الباد وطباعتها</button>`;rxSafetyRefresh();}
+function drugFocus(){
+ const inp=document.getElementById('dq'),l=document.getElementById('dlist');
+ if(!inp||!l)return;
+ if(inp.value.trim())return;
+ if(!DRUGS.length){l.innerHTML='<div class="it">⏳ القايمة لسه بتتحمل — استنى ثانية وجرّب تاني</div>';l.style.display='block';return}
+ l.innerHTML=ddTopDrugs(12).map(d=>`<div class="it" onmousedown="event.preventDefault()" onclick="pickDrug(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`).join('');
+ l.scrollTop=0;l.style.display='block';
+}
+function drugBlur(){
+ const l=document.getElementById('dlist');
+ setTimeout(()=>{
+  const inp=document.getElementById('dq');
+  if(!inp||!l)return;
+  const a=document.activeElement;
+  if(a&&(a===inp||l.contains(a)))return;
+  l.style.display='none';
+ },120);
+}
 function drugSearch(q){
  const l=document.getElementById('dlist');q=q.trim();
- if(!q){l.style.display='none';return}
+ if(!q){drugFocus();return}
  if(!DRUGS.length){l.innerHTML='<div class="it">⏳ القايمة لسه بتتحمل — استنى ثانية وجرّب تاني</div>';fitDrop(l);l.style.display='block';return}
  const hits=drugHits(q);
  if(hits.length){l.innerHTML=hits.map(d=>`<div class="it" onclick="pickDrug(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`).join('');}
- else{l.innerHTML=newDrugHTML(q,'pickDrug','rxAddNew');}
+ else{l.innerHTML=newDrugHTML(q,'pickDrug','rxAddNew','dlist');}
  fitDrop(l);l.style.display='block';}
 async function rxAddNew(){
  const name=ADDQ;if(!name)return;
- const l=document.getElementById('dlist');
+ const l=document.getElementById('dlist');const ex=NEWGEN;NEWGEN=null;
  try{
   if(l){l.innerHTML='<div class="it">⏳ بيضيف «'+esc(name)+'»…</div>';l.style.display='block';}
-  const d=await addDrugToList(name);
+  const d=await addDrugToList(name,ex);
   const i=DRUGS.indexOf(d);
-  if(i>=0)pickDrug(i);else{rxItems.push({n:name,d:'',f:'',t:'',freq:'',note:'',unc:true});rxAck=false;rxSafetyRefresh();
+  if(ex&&ex.generic)PENDING_GEN=ex.generic;
+  if(i>=0)pickDrug(i);else{rxItems.push({n:name,g:(ex&&ex.generic)||'',d:(ex&&ex.dose)||'',f:(ex&&ex.form)||'',t:'',freq:'',note:(ex&&ex.generic)||'',unc:!((ex&&ex.generic)||'')});rxAck=false;rxSafetyRefresh();
    document.getElementById('rxlist').innerHTML=rxListHTML();toast('اتضاف للروشتة');}
  }catch(e){
   addDrugQueued(name);
@@ -3092,10 +3170,11 @@ async function rxAddNew(){
  }
  if(l)l.style.display='none';}
 function pickDrug(i){
- const d=DRUGS[i];document.getElementById('dlist').style.display='none';
- document.getElementById('dq').value='';
+ const d=DRUGS[i];
+ const _dq=document.getElementById('dq');if(_dq)_dq.value='';
  document.getElementById('dform').innerHTML=`
  <div class="visit"><div class="vd">${esc(d.n)}</div>
+ ${PENDING_GEN?`<div class="b" style="color:#0b4a6f;font-weight:700">المادة الفعالة: ${esc(PENDING_GEN)}</div>`:''}
  <div class="doserow"><input class="fi" id="dd" value="${esc(d.d)}" placeholder="الجرعة"><input class="fi" id="df" value="${esc(d.f)}" placeholder="المعدل"><input class="fi" id="dt" value="${esc(d.t)}" placeholder="المدة"></div>
  <label class="fl" style="margin-top:8px">كام مرة في اليوم؟</label>
  ${(()=>{const al=dAllowed(d),sel=FREQS.includes(d.f)?d.f:(al.length===1?al[0]:'');return freqChipsHTML(sel,'pickFreq',undefined,al)+`<input class="fi" id="dfr" value="${esc(sel)}" placeholder="أو اكتب بنفسك (بالعربي)" ${al.length?'type="hidden"':''}>`})()}
@@ -3104,7 +3183,8 @@ function pickDrug(i){
  <input class="fi" id="dn" placeholder="مثال: بعد الأكل، الصبح والليل">`}
  ${dUnv(d)}
  ${pickWarnHTML(d)}
- <div style="height:8px"></div><button class="btn s" style="width:100%" onclick="addDrug('${esc(d.n)}')">+ إضافة للروشتة</button></div>`;}
+ <div style="height:8px"></div><button class="btn s" style="width:100%" onclick="addDrug('${esc(d.n)}')">+ إضافة للروشتة</button></div>`;
+ drugFocus();try{_dq.focus()}catch(e){}}
 function pickFreq(f){const i=document.getElementById('dfr');i.value=i.value===f?'':f;document.querySelectorAll('#dform .chiprow:first-of-type .chipbtn').forEach(b=>b.classList.toggle('on',b.textContent===i.value));}
 function noteChip(btn,c){
  const inp=document.getElementById('dn');
@@ -3113,7 +3193,8 @@ function noteChip(btn,c){
  if(i>=0){parts.splice(i,1);btn.classList.remove('on')}else{parts.push(c);btn.classList.add('on')}
  inp.value=parts.join('، ');}
 function addDrug(name){
- rxItems.push({n:name,d:document.getElementById('dd').value,f:document.getElementById('df').value,t:document.getElementById('dt').value,freq:(document.getElementById('dfr')||{value:''}).value.trim(),note:(document.getElementById('dn')||{value:''}).value.trim(),unc:(!drugByExactName(name)||rxUncName(name))});rxAck=false;rxSafetyRefresh();
+ const _g=takeAltGen();
+ rxItems.push({n:name,g:_g,d:document.getElementById('dd').value,f:document.getElementById('df').value,t:document.getElementById('dt').value,freq:(document.getElementById('dfr')||{value:''}).value.trim(),note:[_g,(document.getElementById('dn')||{value:''}).value.trim()].filter(Boolean).join('، '),unc:(!drugByExactName(name)||rxUncName(name))});rxAck=false;rxSafetyRefresh();
  document.getElementById('dform').innerHTML='';
  document.getElementById('rxlist').innerHTML=rxListHTML();
  document.querySelector('.sec').textContent=`أدوية الروشتة (${rxItems.length})`;
