@@ -3148,7 +3148,10 @@ function regLineDose(name,w,row,st){
  if(w.est)return '<span style="color:#b45309">محتاج وزن مقاس بالكيلو — الوزن ده مقدّر من السن ('+fmtNum(w.kg)+' كجم) ومش هطلع حجم بالسم عليه. المرجع: '+esc(o.t)+' مجم/كجم/يوم على '+o.doses+' جرعات ('+freqTxt+') · الجرعة الواحدة تبقى ≈ '+fmtNum(Math.round(mg))+' مجم لو الوزن '+fmtNum(w.kg)+' كجم — تتأكد بعد ما توزنه</span>'+rev;
  return 'الحجم على '+fmtNum(w.kg)+' كجم ('+(w.est?'الوزن مقدّر من السن':'متسجل')+') — '+esc(o.t)+' مجم/كجم/يوم: <b>'+ml+' سم</b> للجرعة ('+fmtNum(Math.round(mg))+' مجم من '+esc(st.comp||'المكوّن الفعّال')+') '+freqTxt+(cap?' · اتحددت بأقصى '+fmtNum(row.maxAbs)+' مجم للجرعة':'')+rev;
 }
+const ADULT_AGE=18;
+function isAdult(w){const a=w&&w.age!=null?Number(w.age):NaN;return !isNaN(a)&&a>=ADULT_AGE}
 function vialLine(name,w,row){
+ if(isAdult(w))return '<span style="color:#b45309">بالغ — الجرعة دي محسوبة بقواعد أطفال. جرعة البالغ من النشرة.</span>';
  const a=(w.age!=null&&!isNaN(Number(w.age)))?Number(w.age):null;
  if(a!=null&&a<1)return '<span style="color:#b45309">مراجعة — النشرة فيها جرعة من سنة وأكبر بس، مفيش جرعة معتمدة تحت سنة</span>';
  const v=vialFor(name);
@@ -3211,6 +3214,7 @@ function formPickHTML(name){
 }
 function syrLine(name,w){
  if(!w)return '';
+ if(isAdult(w))return '<span style="color:#b45309">بالغ — القواعد المسجلة كلها جرعات أطفال (مجم/كجم)، ومش هطبّق سقف أطفال على بالغ. اكتب جرعة البالغ من النشرة.</span>';
  const row=doseRuleFor(name);
  if(!row)return '<span style="color:#7c2d12">الجرعة محتاجة مرجع — مفيش حد مرجعي متحقق للدوا ده</span>';
  if(row.vial||isVial(name))return vialLine(name,w,row);
@@ -3300,17 +3304,18 @@ function doseVerdict(name,doseTxt,w,freq){
  if(row.bands){for(const b of row.bands){bandKg=b[0];bandMg=b[1];if(w.kg<=b[0])break;}}
  let ageMg=null,ageLim=null;
  if(row.ageBands&&a!=null){for(const b of row.ageBands){ageLim=b[0];ageMg=b[1];if(a<=b[0])break;}}
- const overBand=bandMg!=null&&r.mg>bandMg;
- const overAge=ageMg!=null&&r.mg>ageMg;
- const overKg=row.max!=null&&per>row.max;
- const overAbs=row.maxAbs!=null&&r.mg>row.maxAbs;
+ const adult=isAdult({age:a});
+ const overBand=!adult&&bandMg!=null&&r.mg>bandMg;
+ const overAge=!adult&&ageMg!=null&&r.mg>ageMg;
+ const overKg=!adult&&row.max!=null&&per>row.max;
+ const overAbs=!adult&&row.maxAbs!=null&&r.mg>row.maxAbs;
  /* الحد اليومي: بيحسب بس لو التكرار المكتوب مفهوم */
  let overDay=false,dayTxt='';
  const dpd=dosesPerDay(freq);
  if(!overKg&&!overAbs&&!overBand&&!overAge&&dpd&&(row.maxDay!=null||row.maxDayAbs!=null)){
   const dayMg=r.mg*dpd;
   const dayPerKg=w.kg?dayMg/w.kg:null;
-  const badKg=row.maxDay!=null&&dayPerKg!=null&&dayPerKg>row.maxDay;
+  const badKg=!adult&&row.maxDay!=null&&dayPerKg!=null&&dayPerKg>row.maxDay;
   const badAbs=row.maxDayAbs!=null&&dayMg>row.maxDayAbs;
   if(badKg||badAbs){
    overDay=true;
@@ -3951,4 +3956,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v64';
+const BUILD_TAG='v65';
