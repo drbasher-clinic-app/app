@@ -1845,7 +1845,9 @@ function renderPatient(code){
  </div>`;
  const summary=fileSummaryHTML(p);
  const _pc=pregCurrent(p);
- const pregBlock=_pc?`<div class="sec">حمل ورضاعة</div><div class="visit"><div class="row"><b>الوضع الحالي:</b> ${esc(pregCurrentAr(_pc))}</div>${_pc.from?`<div class="row" style="font-size:12px;color:#666">محسوب من زيارة ${fD(_pc.from.d)}${_pc.w0?' (كان أسبوع '+_pc.w0+' وقتها)':''}</div>`:''}</div>`:'';
+ const _pcl=_pc?null:pregClosed(p);
+ const pregBlock=_pc?`<div class="sec">حمل ورضاعة</div><div class="visit"><div class="row"><b>الوضع الحالي:</b> ${esc(pregCurrentAr(_pc))}</div>${_pc.from?`<div class="row" style="font-size:12px;color:#666">محسوب من زيارة ${fD(_pc.from.d)}${_pc.w0?' (كان أسبوع '+_pc.w0+' وقتها)':''}</div>`:''}<div class="row" style="padding-top:2px"><a onclick="pregClose('${p.code}')" style="color:#0b6e5d;font-size:12.5px;font-weight:700;cursor:pointer">🔒 اقفل الحالة</a></div></div>`
+  :(_pcl?`<div class="sec">حمل ورضاعة</div><div class="visit"><div class="row" style="font-size:13px;color:#666">الحالة اتقفلت في ${fD(_pcl.at)} — مسجلة في ملاحظات زيارة ${fD(_pcl.v.d)}</div></div>`:'');
  const hasCh=chGroups(p.chronic).length>0;
  const hxCard=(hasCh||hxLines.length)?`<div class="sec">التاريخ المرضي</div><div class="visit">
   ${chronicBlock}
@@ -2629,9 +2631,10 @@ function hxFlags(hx){hx=hx||'';const m=hx.match(/Pregnancy:\s*yes(?:\s*\(\s*(?:t
    التخزين في notes: "Preg: pregnant (W12)" / "Preg: breastfeeding (M5)"
    والقديم "Preg: pregnant (T2)" بيتقرا كمان (الثلث بيتحوّل لأسبوع تقريبي للحساب بس). */
 const PREG_WEEKS=42,BF_MONTHS=24;
-function pregMarker(v){const m=String((v&&v.notes)||'').match(/^\s*Preg:\s*(pregnant|breastfeeding)(?:\s*\(\s*([TWM])\s*(\d{1,2})\s*\))?/mi);
- if(!m)return{state:'',unit:'',n:0};
- return{state:String(m[1]).toLowerCase(),unit:String(m[2]||'').toUpperCase(),n:m[3]?+m[3]:0}}
+function pregMarker(v){const m=String((v&&v.notes)||'').match(/^\s*Preg:\s*(pregnant|breastfeeding)(?:\s*\(\s*([TWM])\s*(\d{1,2})\s*\))?([^\n]*)/mi);
+ if(!m)return{state:'',unit:'',n:0,closed:''};
+ const c=String(m[4]||'').match(/closed\s*([0-9]{2}-[0-9]{2}-[0-9]{4})/i);
+ return{state:String(m[1]).toLowerCase(),unit:String(m[2]||'').toUpperCase(),n:m[3]?+m[3]:0,closed:c?c[1]:''}}
 function triOfWeek(w){return !w||w<1?0:(w<=13?1:(w<=27?2:3))}
 function pregWeekOf(m){if(!m||m.state!=='pregnant')return 0;if(m.unit==='W')return m.n;if(m.unit==='T')return [9,20,33][Math.min(Math.max(m.n||1,1),3)-1];return 0}
 function pregAnchor(v){const d=String((v&&v.d)||'').trim();const iso=/^\d{4}-\d{2}-\d{2}/.test(d)?d.slice(0,10):parseD(d);
@@ -2642,10 +2645,25 @@ function daysSinceIso(iso){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(iso||'')))retur
 function pregNow(v){                                  /* وضع الزيارة دي دلوقتي */
  const m=pregMarker(v);if(!m.state)return null;
  const days=daysSinceIso(pregAnchor(v));
+ let s;
  if(m.state==='pregnant'){const w0=pregWeekOf(m);const w=isNaN(days)?w0:w0+Math.floor(days/7);
-  return{state:'pregnant',unit:m.unit,n:m.n,w0:w0,cur:w,tri:triOfWeek(w),expired:!!w&&w>PREG_WEEKS,noDate:isNaN(days)||!w0}}
- const m0=(m.unit==='M'?m.n:0);const mo=isNaN(days)?m0:m0+Math.floor(days/30.4375);
- return{state:'breastfeeding',unit:m.unit,n:m.n,m0:m0,cur:mo,tri:0,expired:!!mo&&mo>BF_MONTHS,noDate:isNaN(days)||!m0}}
+  s={state:'pregnant',unit:m.unit,n:m.n,w0:w0,cur:w,tri:triOfWeek(w),expired:!!w&&w>PREG_WEEKS,noDate:isNaN(days)||!w0}}
+ else{const m0=(m.unit==='M'?m.n:0);const mo=isNaN(days)?m0:m0+Math.floor(days/30.4375);
+  s={state:'breastfeeding',unit:m.unit,n:m.n,m0:m0,cur:mo,tri:0,expired:!!mo&&mo>BF_MONTHS,noDate:isNaN(days)||!m0}}
+ if(m.closed){s.closedAt=m.closed;s.expired=true}        /* اتقفلت بالسجل: مش حالة حالية */
+ return s}
+/* آخر حالة اتقفلت (عشان الشاشة تقول اتقفلت في إمتى، والشيت يبقى مطابق) */
+function pregClosed(p){
+ const vs=(p&&p.visits)||[];let best=null;
+ vs.forEach(v=>{const m=pregMarker(v);if(!m.state||!m.closed)return;const a=pregAnchor(v);if(!best||(a&&a>best.a))best={v:v,a:a,at:m.closed}});
+ return best}
+/* بتكتب الإغلاق على سطر Preg نفسه في ملاحظات الزيارة، وباقي الملاحظات زي ما هي */
+function pregCloseNotes(n,ds){
+ const s=String(n||'');
+ const m=s.match(/^(\s*Preg:\s*(?:pregnant|breastfeeding)[^\n]*)$/mi);
+ if(!m)return s;
+ if(/closed\s*[0-9]{2}-[0-9]{2}-[0-9]{4}/i.test(m[1]))return s;
+ return s.replace(m[1],m[1].replace(/\s+$/,'')+' \u2014 closed '+ds)}
 function pregCurrent(p){                              /* الوضع الحالي للملف: من آخر زيارة فيها تسجيل */
  const vs=(p&&p.visits)||[];let best=null;
  vs.forEach(v=>{const m=pregMarker(v);if(!m.state)return;const a=pregAnchor(v);if(!best||(a&&a>best.a))best={v:v,a:a}});
@@ -2672,6 +2690,22 @@ function pregVisitAr(v){const s=pregNow(v);if(!s)return '';
  if(s.expired)return 'مرضع'+(own?' ('+own+')':'')+' — عدّى ٢٤ شهر، الحالة اتقفلت';
  if(s.cur&&s.m0&&s.cur!==s.m0)return 'مرضع ('+own+') — دلوقتي شهر '+s.cur;
  return 'مرضع'+(own?' ('+own+')':'')}
+async function pregClose(code){
+ const p=findPatient(code);if(!p)return;
+ const s=pregCurrent(p);
+ const v=s&&s.from?s.from:((pregClosed(p)||{}).v||null);
+ if(!v){toast('مفيش زيارة فيها تسجيل حمل أو رضاعة');return}
+ if(v.pending||!v.id){toast('الزيارة دي لسه مش مرفوعة — استنى لما تترفع');return}
+ const ds=fmtD(todayStr());
+ const nn=pregCloseNotes(v.notes,ds);
+ if(nn===String(v.notes||'')){toast('الحالة مقفولة بالفعل');return}
+ try{
+  const np=await server('apiUpdateVisit',p.clinic,p.code,v.id,{notes:nn});
+  if(np)replacePatient(np);
+  try{await KV.set('db',DB)}catch(e){}
+  render();toast('اتقفلت الحالة — اتسجلت في ملاحظات زيارة '+fmtD(v.d));
+ }catch(e){errToast(e)}
+}
 function pregCurrentAr(s){if(!s)return '';
  if(s.state==='pregnant')return s.noDate?'حامل (بدون تاريخ بداية — محسوبة من التاريخ المرضي)':('حامل — أسبوع '+(s.cur||s.w0||'؟'));
  return s.noDate?'مرضع (بدون تاريخ بداية — محسوبة من التاريخ المرضي)':('مرضع — شهر '+(s.cur||s.m0||'؟'))}
@@ -3734,4 +3768,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v56';
+const BUILD_TAG='v57';
