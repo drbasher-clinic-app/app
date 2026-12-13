@@ -1119,6 +1119,13 @@ function cairoStamp(s){s=(s==null||typeof s==='object')?'':String(s).trim();if(!
  return (s.slice(0,10)+'T'+s.slice(11,19)+':00').slice(0,19)}
 function cairoNow(){return cairoStamp(new Date().toISOString())}
 function isNewToday(p){const c=cairoStamp(p.created);return !!c&&c.slice(0,10)===cairoNow().slice(0,10)}
+function todayKey(){return cairoNow().slice(0,10)}
+function visitToday(p){const t=todayKey();return (p.visits||[]).some(v=>{const d=String(v.d||'').slice(0,10);if(d===t)return true;const c=cairoStamp(v.created||'');return !!c&&c.slice(0,10)===t})}
+function actToday(p){return isNewToday(p)||visitToday(p)}
+function todayBadge(p){
+ if(isNewToday(p))return '<span class="codechip" style="background:#c9a227;color:#fff;margin-inline-start:6px">جديد</span>';
+ if(visitToday(p))return '<span class="codechip" style="background:#0b6e5d;color:#fff;margin-inline-start:6px">زيارة النهاردة</span>';
+ return ''}
 function regText(p){const c=cairoStamp(p.created);if(!c||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(c))return '';const d=c.slice(0,10).split('-');let t=d[2]+'/'+d[1]+'/'+d[0];
  if(c.slice(11,16)!=='00:00'||c.length>10){const h=+c.slice(11,13),m=c.slice(14,16);if(c.slice(11,19)!=='00:00:00')t+=' '+(h%12||12)+':'+m+(h<12?' ص':' م')}
  return t}
@@ -1137,9 +1144,10 @@ function listCards(list,q){
  list=newestFirst(list);
  if(!list.length)return `<div class="empty">لا يوجد مريض بهذا البحث</div>`;
  const card=p=>`<div class="pcard" onclick="go('patient','${p.code}')">
-  <div class="nm">${esc(p.name)}<span class="codechip">${esc(p.code)}</span>${isNewToday(p)?'<span class="codechip" style="background:#c9a227;color:#fff;margin-inline-start:6px">جديد</span>':''}</div>
+  <div class="nm">${esc(p.name)}<span class="codechip">${esc(p.code)}</span>${todayBadge(p)}</div>
   <div class="meta">${p.age} سنة · ${CLINICS[p.clinic].name} · ${p.visits.length} زيارة${regLine(p)}</div></div>`;
- const nw=q?[]:list.filter(isNewToday),rest=q?list:list.filter(p=>!isNewToday(p));
+ const nw=q?[]:list.filter(actToday),rest=q?list:list.filter(p=>!actToday(p));
+ nw.sort((a,b)=>{const x=isNewToday(a)?0:1,y=isNewToday(b)?0:1;if(x!==y)return x-y;return newestFirst([a,b]).indexOf(a)===0?-1:1});
  return (nw.length?`<div class="sec">جديد النهارده (${nw.length})</div>`+nw.map(card).join('')+(rest.length?`<div class="sec">باقي المرضى</div>`:''):'')+rest.map(card).join('');}
 function listCardsOld(list){
  if(!list.length)return `<div class="empty">لا يوجد مريض بهذا البحث</div>`;
