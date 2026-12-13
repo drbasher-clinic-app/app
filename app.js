@@ -1213,6 +1213,30 @@ async function boot(){
 /* ================= HELPERS ================= */
 function fmtD(x){x=String(x==null?'':x).trim();if(!x)return '';let m=x.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[3].padStart(2,'0')+'-'+m[2].padStart(2,'0')+'-'+m[1];if(/^\d{1,2}-\d{1,2}-\d{4}$/.test(x))return x;const d=new Date(x);if(!isNaN(d))return String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear();return x}
 function fD(x){return '<span dir="ltr" style="unicode-bidi:isolate">'+esc(fmtD(x))+'</span>'}
+/* ===== ملفات قديمة (استيراد) — عرض بس، مفيش أي كتابة على الشيت =====
+   العلامات: كود X، كود فيه -2، تاريخ إنشاء من غير وقت، أو نص استيراد في التاريخ المرضي. */
+const OLD_MARK=/^(No code in source sheet|Code clash:|Current Medications:)/i;
+const OLD_PH=/^(—|-|T|t|غير معروف|N\/A|n\/a|\?)$/;
+function isOldFile(p){
+ if(!p)return false;
+ const c=String(p.code||'');
+ if(/^X\d+$/i.test(c)||/-\d+$/.test(c))return true;
+ if(String(p.created||'').indexOf('T00:00:00')>0)return true;
+ if(OLD_MARK.test(String(p.hx||'')))return true;
+ return false;
+}
+function oldBadge(p){
+ return isOldFile(p)?'<span style="display:inline-block;font-size:10.5px;background:#fff4d6;color:#8a6d1b;border:1px solid #e6cf8b;border-radius:8px;padding:1px 7px;margin-inline-start:6px;font-weight:700">بيانات قديمة</span>':'';
+}
+function curMedsFromHx(p){const m=String((p&&p.hx)||'').match(/Current Medications:\s*(.+)/i);return m?m[1].trim():'';}
+function needsReview(p){
+ if(isOldFile(p))return true;
+ if(!String((p&&p.age)||'').trim())return true;
+ if(!((p&&p.visits)||[]).length)return true;
+ return false;
+}
+let oldOnly=false;
+function toggleOldOnly(){oldOnly=!oldOnly;renderHome();}
 function parseD(x){x=String(x||'').trim().replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));const m=x.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);if(!m)return '';const d=+m[1],mo=+m[2],y=+m[3];const t=new Date(y,mo-1,d);if(t.getFullYear()!==y||t.getMonth()!==mo-1||t.getDate()!==d)return '';return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 let view={name:'home'},clinicFilter='all',rxItems=[];
@@ -1352,7 +1376,9 @@ function intakeDone(){
 function renderHome(){
  if(typeof startProbe==='function')startProbe();
  setTop(`<h1>عيادات د. محمد عماد</h1><div class="sub">ملفات المرضى والروشتات — أبوكبير وسنتريس · البيانات محفوظة على Google Sheets</div>${DB.testMode?'<span class="demo">وضع تجريبي (TEST MODE)</span>':''}`);
- const list=allPatients().filter(p=>clinicFilter==='all'||p.clinic===clinicFilter);
+ let list=allPatients().filter(p=>clinicFilter==='all'||p.clinic===clinicFilter);
+ if(oldOnly)list=list.filter(needsReview);
+ const oldN=allPatients().filter(p=>(clinicFilter==='all'||p.clinic===clinicFilter)&&needsReview(p)).length;
  app.innerHTML=`
  <div class="searchbox"><input id="q" placeholder="ابحث بالكود أو الاسم… مثال: 901 أو S901 أو أحمد" oninput="onSearch(this.value)"><span class="ic">🔍</span></div>
  <div class="tabs">
@@ -1360,6 +1386,7 @@ function renderHome(){
   <button class="${clinicFilter==='abu'?'on':''}" onclick="setFilter('abu')">أبوكبير</button>
   <button class="${clinicFilter==='san'?'on':''}" onclick="setFilter('san')">سنتريس</button>
  </div>
+ <div style="margin:0 0 10px"><button class="btn ${oldOnly?'p':'s'}" style="width:100%;font-size:13px" onclick="toggleOldOnly()">🧾 ملفات قديمة محتاجة مراجعة (${oldN})${oldOnly?' — عرض الكل':''}</button></div>
  <div style="margin:0 0 10px"><button class="btn p" style="width:100%" onclick="go('addpatient')">+ مريض جديد</button></div>
  <button class="menubtn" onclick="toggleMenu(true)" aria-label="القائمة">☰</button>
  <div id="sidemenu" class="sidemenu" onclick="if(event.target===this)toggleMenu(false)"><div class="sidebox">
@@ -1439,6 +1466,7 @@ function listCardsOld(list){
   <div class="meta">${p.age} سنة · ${CLINICS[p.clinic].name} · ${p.visits.length} زيارة</div></div>`).join('');}
 function onSearch(v){
  const q=v.trim().toLowerCase();const list=allPatients().filter(p=>clinicFilter==='all'||p.clinic===clinicFilter)
+  .filter(p=>!oldOnly||needsReview(p))
   .filter(p=>!q||searchHit(p,q));
  document.getElementById('results').innerHTML=listCards(list,q);}
 function setFilter(f){clinicFilter=f;renderHome();const q=document.getElementById('q');q.focus();}
@@ -1897,7 +1925,7 @@ function renderPatient(code){
  const c=CLINICS[p.clinic];
  CURCODE=p.code;
  setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm" id="nmname" onclick="nameEdit('${p.code}')" style="cursor:pointer">${esc(p.name)}<span style="font-size:11px;opacity:.65;font-weight:400"> ✏️</span></div>
-  <div class="meta">كود <b dir="ltr" onclick="go('editcode','${p.code}')" style="direction:ltr;cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.55);padding-bottom:1px">${esc(p.code)}</b> · <b id="npage" onclick="ageEdit('${p.code}')" style="cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.55);padding-bottom:1px">${p.age?esc(p.age)+' سنة':'السن؟'}</b> · ${c.name}${regLine(p)}<br><span id="npaddr" onclick="addrEdit('${p.code}')" style="cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.4)">${esc(p.addr||'العنوان؟')}</span></div></div>`);
+  <div class="meta">كود <b dir="ltr" onclick="go('editcode','${p.code}')" style="direction:ltr;cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.55);padding-bottom:1px">${esc(p.code)}</b>${oldBadge(p)} · <b id="npage" onclick="ageEdit('${p.code}')" style="cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.55);padding-bottom:1px">${p.age?esc(p.age)+' سنة':'السن؟'}</b> · ${c.name}${regLine(p)}<br><span id="npaddr" onclick="addrEdit('${p.code}')" style="cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.4)">${esc(p.addr||'العنوان؟')}</span></div></div>`);
  const visits=[...p.visits].reverse();
  const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='—').join(' + ');
  const hasV=x=>{const s=String(x==null?'':x).trim();return !!s&&s!=='—'};
@@ -1913,12 +1941,14 @@ function renderPatient(code){
  else planBody='';
  const firstCard=(!p.visits.length)?`<div class="visit" style="border:2px solid #c9a227;background:#fffaf0"><div class="row"><b>ملف جديد</b></div><div class="row" style="color:#666;font-size:13px">ابدأ الزيارة الأولى، وأضف التاريخ المرضي والأمراض المزمنة والأدوية من ⚙ خيارات الملف.</div><button class="btn p" style="width:100%;margin-top:6px" onclick="go('addpatient','${p.code}')">ابدأ الزيارة الأولى واستكمل الملف</button></div>`:'';
  const planBlock=plans.length?`<div class="sec">Plan — الخطة</div><div class="visit">${planBody}</div>`:'';
- const medsAll=allV.map(x=>({d:x.v.d,k:x.k,t:medsOf(x.v)})).filter(x=>x.t&&x.t!==String(p.meds||'').trim());
- const medsBlock=(String(p.meds||'').trim()||medsAll.length)?`<div class="sec">العلاج المنتظم</div><div class="visit">
-  ${String(p.meds||'').trim()?`<div class="row" id="medsrow" onclick="medsEdit('${p.code}')" style="cursor:pointer"><b>العلاج الحالي:</b><br><span dir="ltr">${esc(p.meds)}</span></div>`:''}
+ const hxMeds=curMedsFromHx(p);
+ const medsShown=String(p.meds||'').trim()||hxMeds;
+ const medsAll=allV.map(x=>({d:x.v.d,k:x.k,t:medsOf(x.v)})).filter(x=>x.t&&x.t!==medsShown);
+ const medsBlock=(medsShown||medsAll.length)?`<div class="sec">العلاج المنتظم</div><div class="visit">
+  ${medsShown?`<div class="row" id="medsrow" onclick="medsEdit('${p.code}')" style="cursor:pointer"><b>العلاج الحالي:</b>${String(p.meds||'').trim()?'':' <span style="font-size:11px;color:#8a6d1b">(مكتوب في التاريخ المرضي عند الاستيراد)</span>'}<br><span dir="ltr">${esc(medsShown)}</span></div>`:''}
   ${medsAll.length?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">العلاج في الزيارات السابقة (${medsAll.length})</summary>${medsAll.map(x=>`<div class="row" style="margin-top:6px"><b>${fD(x.d)}:</b><br><span dir="ltr">${esc(x.t)}</span></div>`).join('')}</details>`:''}
  </div>`:'';
- const hxLines=String(p.hx||'').split('\n').filter(x=>x.trim());
+ const hxLines=String(p.hx||'').split('\n').filter(x=>x.trim()&&!OLD_MARK.test(x.trim())&&!OLD_PH.test(x.trim()));
  const hxBlock=`<div id="hxbox" style="margin-top:8px">
   ${hxLines.length?hxLines.map((l,i)=>{const k=l.indexOf(':');const lab=k>0?l.slice(0,k).trim():'';const body=k>0?l.slice(k+1).trim():l.trim();
     return `<div class="row" onclick="hxLineEdit('${p.code}',${i})" style="cursor:pointer">${lab?`<b>${esc(lab)}:</b> `:''}${esc(body)}</div>`;}).join(''):''}
@@ -1939,7 +1969,7 @@ function renderPatient(code){
  const chHost=hasCh?'':'<div id="chronicbox" style="display:none"></div>';
  app.innerHTML=summary+firstCard+pregBlock+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
  (visits.map((v,i)=>`<div class="visit" id="vcard-${p.visits.indexOf(v)}">
-   <div class="vd" onclick="visitInlineEdit('${p.code}',${p.visits.indexOf(v)})" style="cursor:pointer">زيارة ${visits.length-i} — ${fD(v.d)} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
+   <div class="vd" onclick="visitInlineEdit('${p.code}',${p.visits.indexOf(v)})" style="cursor:pointer">زيارة ${visits.length-i} — ${v.d?fD(v.d):'<span style="color:#b00020;font-weight:700">بدون تاريخ</span>'} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
    ${hasV(v.cc)?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
    ${hasV(v.vit)?`<div class="row"><b>العلامات الحيوية:</b> <span dir="ltr">${esc(v.vit)}</span></div>`:''}
    ${pregMarker(v).state?`<div class="row"${(pregNow(v)||{}).expired?' style="color:#8a8a8a"':''}><b>حمل ورضاعة:</b> ${esc(pregAr(v))}</div>`:''}
@@ -3812,12 +3842,13 @@ function buildReport(p){
   if(cur.control)ln+='\n  '+ctrlLabel(cur.control);
   hist.push(ln)}
  const anyPreg=vs.some(v=>pregMarker(v).state);
- const hxTxt=String(p.hx||'').split('\n').filter(l=>!(anyPreg&&/^\s*(Pregnancy|Breastfeeding):/i.test(l))).join('\n').trim();
+ const hxTxt=String(p.hx||'').split('\n').filter(l=>!(anyPreg&&/^\s*(Pregnancy|Breastfeeding):/i.test(l))&&!OLD_MARK.test(String(l).trim())&&!OLD_PH.test(String(l).trim())).join('\n').trim();
  if(hxTxt)hist.push('Other history: '+hxTxt);
  addS('MEDICAL HISTORY',hist.join('\n'));
  const _pcs=pregCurrent(p);
  if(_pcs)addS('PREGNANCY/LACTATION (CURRENT)','\u2066'+(_pcs.state==='pregnant'?('Pregnant \u2014 week '+(_pcs.cur||_pcs.w0||'?')):('Breastfeeding \u2014 month '+(_pcs.cur||_pcs.m0||'?')))+'\u2069');
- if(p.meds)addS('LATEST MEDICINE PATIENT ON','\u2066'+p.meds+'\u2069');
+ const _mShown=String(p.meds||'').trim()||curMedsFromHx(p);
+ if(_mShown)addS('LATEST MEDICINE PATIENT ON','\u2066'+_mShown+'\u2069');
  const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='—').join(' + ');
  const visitSec=(v,title)=>{
   const lines=[];const add=(l,val)=>{if(val&&String(val).trim()&&String(val).trim()!=='—')lines.push(`${l}: \u2066${String(val).trim()}\u2069`)};
@@ -3972,4 +4003,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v67';
+const BUILD_TAG='v68';
