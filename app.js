@@ -1640,13 +1640,14 @@ function renderPatient(code){
    <div class="vd" onclick="visitInlineEdit('${p.code}',${p.visits.indexOf(v)})" style="cursor:pointer">زيارة ${visits.length-i} — ${fD(v.d)} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
    ${hasV(v.cc)?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
    ${hasV(v.vit)?`<div class="row"><b>العلامات الحيوية:</b> <span dir="ltr">${esc(v.vit)}</span></div>`:''}
+   ${pregMarker(v).state?`<div class="row"><b>حمل ورضاعة:</b> ${esc(pregAr(v))}</div>`:''}
    ${hasV(v.exam)?`<div class="row"><b>الفحص:</b> ${esc(v.exam)}</div>`:''}
    ${hasV(v.img)?`<div class="row"><b>الأشعة / السونار:</b> ${esc(v.img)}</div>`:''}
    ${hasV(v.labs)?`<div class="row"><b>التحاليل:</b> <span dir="ltr">${esc(v.labs)}</span></div>`:''}
    ${hasV(v.dx)?`<div class="row"><b>التشخيص:</b> ${esc(v.dx)}</div>`:''}
    ${hasV(v.inv)?`<div class="row"><b>فحوصات مطلوبة:</b> ${esc(v.inv)}</div>`:''}
    ${rxTxt(v)?`<div class="row"><b>العلاج:</b> ${esc(rxTxt(v))}</div>`:''}
-   ${hasV(v.notes)?`<div class="row"><b>ملاحظات:</b> ${esc(v.notes)}</div>`:''}
+   ${hasV(notesNoPreg(v.notes))?`<div class="row"><b>ملاحظات:</b> ${esc(notesNoPreg(v.notes))}</div>`:''}
    ${apiVisitDelete()?`<div class="row" style="padding-top:0"><a onclick="visitArchive('${p.code}',${p.visits.indexOf(v)})" style="color:#b00020;font-size:12px;cursor:pointer">🗑 حذف الزيارة</a></div>`:''}
   </div>`).join(''))+`<div style="text-align:center;margin:26px 0 100px"><button class="btn s" style="font-size:12px;color:#888;padding:4px 12px" onclick="fileMenu('${p.code}')">⚙ خيارات الملف</button></div>`;
  fab.style.display='flex';
@@ -1671,9 +1672,9 @@ function renderVisitForm(code){
  <label class="fl">نتايج التحاليل المهمة</label><input class="fi" id="vlabs" placeholder="HbA1c 7.4% - LDL 118" dir="ltr">
  <label class="fl">الفحوصات المطلوبة</label><input class="fi" id="vinv" placeholder="CBC - lipid profile - سونار" dir="ltr" oninput="invRefresh('vinv')">
  <div id="vinv-pick"></div>
- <div id="vpreg-line" style="font-size:12.5px;margin:10px 0 2px;color:var(--mut)">${vPregLine(p)} <a href="#" onclick="document.getElementById('vpreg-box').style.display='block';this.style.display='none';return false" style="color:var(--g,#0b6e5d);font-weight:700">حمل / رضاعة؟ تغيير</a></div>
- <div id="vpreg-box" style="display:none"><div class="chk-grid"><label class="chk"><input type="checkbox" id="vpreg" ${hxFlags(p.hx).preg?'checked':''} onchange="vSafetyRefresh('${p.code}')"> 🤰 حمل</label><label class="chk"><input type="checkbox" id="vbf" ${hxFlags(p.hx).bf?'checked':''} onchange="vSafetyRefresh('${p.code}')"> 🍼 رضاعة</label></div>
- ${triBox('vtri',hxFlags(p.hx).tri,hxFlags(p.hx).preg,`vSafetyRefresh('${p.code}')`)}</div>
+ <label class="fl">حمل ورضاعة في الزيارة دي</label>
+ <div class="chk-grid" id="vpreg-box"><label class="chk"><input type="checkbox" id="vpreg" ${pregPrefill(p).preg?'checked':''} onchange="vPregChg('${p.code}','preg')"> 🤰 حامل</label><label class="chk"><input type="checkbox" id="vbf" ${pregPrefill(p).bf?'checked':''} onchange="vPregChg('${p.code}','bf')"> 🍼 مرضع</label></div>
+ ${triBox('vtri',pregPrefill(p).tri,pregPrefill(p).preg,`vSafetyRefresh('${p.code}')`)}
  <label class="fl">التشخيص (Diagnosis)</label><input class="fi" id="vdx" placeholder="مثال: GERD">
  <label class="fl">العلاج المكتوب في الزيارة (اختر من القايمة)</label>
  <div class="dd"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" autocomplete="off">
@@ -1900,6 +1901,7 @@ async function saveVisit(code){
  const chronic=[];
  const nf={preg:document.getElementById('vpreg').checked,tri:+document.getElementById('vtri').value||0,bf:document.getElementById('vbf').checked};if(!nf.preg)nf.tri=0;
  const of=hxFlags(p.hx);const flagsChanged=of.preg!==nf.preg||of.bf!==nf.bf||(nf.preg&&of.tri!==nf.tri);
+ {const _pgl=pregNoteLine(nf);if(_pgl)v.notes=_pgl+'\n'+notesNoPreg(v.notes);}
  {const _al=safetyCheck(npvRx.map(m=>textItem(m.t)).concat(regularItems(p)),vCtx(p));
   const _lab=new Set(npvRx.map(m=>m.t));
   const _mine=_al.alerts.filter(a=>a.who.some(w=>_lab.has(w)));
@@ -1959,13 +1961,13 @@ function visitInlineEdit(code,k){
  const p=findPatient(code);if(!p)return;const v=p.visits[k];if(!v)return;
  const el=document.getElementById('vcard-'+k);if(!el)return;
  const pm=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);
- const rest=String(v.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds):/i.test(l)).join('\n');
+ const rest=String(v.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds|Preg):/i.test(l)).join('\n');
  const vm0=medsOf(v)||String(p.meds||'');
  EDRX=(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='\u2014').map(x=>{const kk=rxKindOf(x);return {t:kk.t,al:[],freq:'',reg:kk.reg,tmp:kk.tmp,dur:kk.dur,unc:rxUnc(kk.t)}});
  const T=(id,lb,val,ltr)=>`<label class="fl">${lb}</label><textarea class="fi" id="${id}" ${ltr?'dir="ltr"':''}>${esc(val||'')}</textarea>`;
  el.innerHTML=`<div class="vd">\u0632\u064a\u0627\u0631\u0629 ${fD(v.d)}</div>
   <label class="fl">\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0632\u064a\u0627\u0631\u0629</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="evd" value="${esc(fmtD(v.d))}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
-  ${T('evcc','\u0627\u0644\u0634\u0643\u0648\u0649',v.cc)}${vitFieldsHTML(v)}${T('evexam','\u0627\u0644\u0641\u062d\u0635',v.exam)}${T('evimg','\u0627\u0644\u0623\u0634\u0639\u0629 / \u0627\u0644\u0633\u0648\u0646\u0627\u0631',v.img)}${T('evlabs','\u0627\u0644\u062a\u062d\u0627\u0644\u064a\u0644',v.labs,1)}
+  ${T('evcc','\u0627\u0644\u0634\u0643\u0648\u0649',v.cc)}${vitFieldsHTML(v)}${evPregUI(v)}${T('evexam','\u0627\u0644\u0641\u062d\u0635',v.exam)}${T('evimg','\u0627\u0644\u0623\u0634\u0639\u0629 / \u0627\u0644\u0633\u0648\u0646\u0627\u0631',v.img)}${T('evlabs','\u0627\u0644\u062a\u062d\u0627\u0644\u064a\u0644',v.labs,1)}
   <label class="fl">\u0627\u0644\u0641\u062d\u0648\u0635\u0627\u062a \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629</label><input class="fi" id="evinv" dir="ltr" value="${esc(v.inv||'')}" oninput="invRefresh('evinv')">
   <div id="evinv-pick"></div>
   ${T('evdx','\u0627\u0644\u062a\u0634\u062e\u064a\u0635',v.dx,1)}
@@ -1986,13 +1988,14 @@ function visitInlineEdit(code,k){
   read:()=>{const g=id=>document.getElementById(id).value.trim();const pl=g('evplan').replace(/\s*\n+\s*/g,' / ');
    const r=EDRX.map(x=>x.t+(x.freq?' \u2014 '+x.freq:'')+rxKindTxt(x));
    const md=mergeMeds(g('evmeds'),EDRX.filter(x=>x.reg).map(x=>x.t));
-   return {d:parseD(g('evd')),cc:g('evcc')||'\u2014',vit:readVitFields(),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'\u2014',rx:r.length?r:['\u2014'],notes:medsNotes([pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n'),md)}},
+   const _pg=evPregRead(v);
+   return {d:parseD(g('evd')),cc:g('evcc')||'\u2014',vit:readVitFields(),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'\u2014',rx:r.length?r:['\u2014'],notes:(_pg?_pg+'\n':'')+medsNotes([pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n'),md)}},
   write:f=>{const S=(id,val)=>{const e=document.getElementById(id);if(e)e.value=val==null?'':val};
    S('evd',fmtD(f.d));S('evcc',f.cc);writeVitFields(f.vit);S('evexam',f.exam);S('evimg',f.img);S('evlabs',f.labs);S('evinv',f.inv);S('evdx',f.dx);
    EDRX=(Array.isArray(f.rx)?f.rx:[f.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='\u2014').map(x=>{const kk=rxKindOf(x);return {t:kk.t,al:[],freq:'',reg:kk.reg,tmp:kk.tmp,dur:kk.dur,unc:rxUnc(kk.t)}});edRxHTML();
    const m2=String(f.notes||'').match(/^\s*Plan:\s*(.+)$/mi);S('evplan',m2?m2[1].trim():'');
    S('evmeds',medsOf(f)||String(p.meds||''));
-   S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds):/i.test(l)).join('\n'))},
+   S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds|Preg):/i.test(l)).join('\n'));evPregWrite(f)},
   applyLocal:pf=>{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)},
   commit:async pf=>{let r;if(isGAS)r=await server('apiUpdateVisit',p.clinic,code,vid,pf);else{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)}
    const me=document.getElementById('evmeds');const newest=(p.visits[p.visits.length-1]||{}).id===vid;
@@ -2047,14 +2050,14 @@ function edRxDel(i){EDRX.splice(i,1);edRxHTML();asChanged();}
 function renderEditVisit(arg){
  const [code,ks]=String(arg).split('|');const k=+ks;const p=findPatient(code),v=p.visits[k];
  const pm=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);
- const rest=String(v.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds):/i.test(l)).join('\n');
+ const rest=String(v.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds|Preg):/i.test(l)).join('\n');
  const vm0=medsOf(v)||String(p.meds||'');
  const rx=(Array.isArray(v.rx)?v.rx:[v.rx||'']).join('\n');
  setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">تعديل زيارة</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}</div></div>`);
  const T=(id,lb,val,ltr)=>`<label class="fl">${lb}</label><textarea class="fi" id="${id}" ${ltr?'dir="ltr"':''}>${esc(val||'')}</textarea>`;
  app.innerHTML=`<div class="empty" style="padding:2px 0 8px;color:#0b6e5d">التعديلات بتتحفظ لوحدها أثناء الكتابة. تقدر ترجّع الزيارة الأصلية من الزرار اللي تحت لحد ما تخرج من الصفحة دي.</div>
  <label class="fl">تاريخ الزيارة</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="evd" value="${esc(fmtD(v.d))}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
- ${T('evcc','الشكوى',v.cc)}${vitFieldsHTML(v)}${T('evexam','الفحص',v.exam)}${T('evimg','الأشعة / السونار',v.img)}${T('evlabs','التحاليل',v.labs,1)}${T('evinv','فحوصات مطلوبة',v.inv)}${T('evdx','التشخيص',v.dx,1)}
+ ${T('evcc','الشكوى',v.cc)}${vitFieldsHTML(v)}${evPregUI(v)}${T('evexam','الفحص',v.exam)}${T('evimg','الأشعة / السونار',v.img)}${T('evlabs','التحاليل',v.labs,1)}${T('evinv','فحوصات مطلوبة',v.inv)}${T('evdx','التشخيص',v.dx,1)}
  ${T('evrx','الروشتة (كل دواء في سطر)',rx,1)}${T('evmeds','العلاج المنتظم (بيتحدّث في ملف المريض)',vm0,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}
  <div style="height:6px"></div>
  <button class="btn s" id="asundo" style="display:none;width:100%;margin-bottom:8px" onclick="asUndo()">رجّع الزيارة الأصلية</button>
@@ -2068,13 +2071,14 @@ function renderEditVisit(arg){
   read:()=>{const g=id=>document.getElementById(id).value.trim();const pl=g('evplan').replace(/\s*\n+\s*/g,' / ');
    const r=g('evrx').split('\n').map(x=>x.trim()).filter(Boolean);
    const md=mergeMeds(g('evmeds'),EDRX.filter(x=>x.reg).map(x=>x.t));
-   return {d:parseD(g('evd')),cc:g('evcc')||'—',vit:readVitFields(),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'—',rx:r.length?r:['—'],notes:medsNotes([pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n'),md)}},
+   const _pg=evPregRead(v);
+   return {d:parseD(g('evd')),cc:g('evcc')||'—',vit:readVitFields(),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'—',rx:r.length?r:['—'],notes:(_pg?_pg+'\n':'')+medsNotes([pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n'),md)}},
   write:f=>{const S=(id,val)=>{document.getElementById(id).value=val==null?'':val};
    S('evd',fmtD(f.d));S('evcc',f.cc);writeVitFields(f.vit);S('evexam',f.exam);S('evimg',f.img);S('evlabs',f.labs);S('evinv',f.inv);S('evdx',f.dx);
    S('evrx',(Array.isArray(f.rx)?f.rx:[f.rx||'']).join('\n'));
    const m2=String(f.notes||'').match(/^\s*Plan:\s*(.+)$/mi);S('evplan',m2?m2[1].trim():'');
    S('evmeds',medsOf(f)||String(p.meds||''));
-   S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds):/i.test(l)).join('\n'))},
+   S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds|Preg):/i.test(l)).join('\n'));evPregWrite(f)},
   applyLocal:pf=>{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)},
   commit:async pf=>{let r;if(isGAS)r=await server('apiUpdateVisit',p.clinic,code,vid,pf);else{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)}
    const me=document.getElementById('evmeds');const newest=(p.visits[p.visits.length-1]||{}).id===vid;
@@ -2360,6 +2364,19 @@ function textItem(chunk){const t=chunk.trim();const w=t.split(/[\s\-\/(]/)[0].to
 function textItems(txt){return (txt||'').split(/\s\+\s|\n|،|؛|;/).map(s=>s.trim()).filter(s=>s.length>=3).map(textItem);}
 function tagsOf(it){const s=new Set();for(const g of it.ings)for(const [t,re] of TAGS)if(re.test(g))s.add(t);return s;}
 function hxFlags(hx){hx=hx||'';const m=hx.match(/Pregnancy:\s*yes(?:\s*\(trimester\s*(\d)\))?/i);return{preg:!!m,tri:m&&m[1]?+m[1]:0,bf:/Breastfeeding:\s*yes/i.test(hx)};}
+/* ---- حمل ورضاعة لكل زيارة: بتتخزن في notes كـ "Preg: pregnant (T2)" / "Preg: breastfeeding" ---- */
+function pregMarker(v){const m=String((v&&v.notes)||'').match(/^\s*Preg:\s*(pregnant|breastfeeding)(?:\s*\(T(\d)\))?/mi);return m?{state:String(m[1]).toLowerCase(),tri:m[2]?+m[2]:0}:{state:'',tri:0}}
+function pregEn(v){const f=pregMarker(v);return !f.state?'':(f.state==='pregnant'?'Pregnant'+(f.tri?' (trimester '+f.tri+')':''):'Breastfeeding')}
+function pregAr(v){const f=pregMarker(v);return !f.state?'':(f.state==='pregnant'?'حامل'+(f.tri?' (ثلث '+f.tri+')':''):'مرضع')}
+function pregNoteLine(nf){const st=nf&&nf.preg?('pregnant'+(nf.tri?' (T'+nf.tri+')':'')):(nf&&nf.bf?'breastfeeding':'');return st?'Preg: '+st:''}
+function notesNoPreg(n){return String(n||'').split('\n').filter(l=>!/^\s*Preg:/i.test(l)).join('\n')}
+function pregPrefill(p){for(let i=(p.visits||[]).length-1;i>=0;i--){const f=pregMarker(p.visits[i]);if(f.state)return{preg:f.state==='pregnant',bf:f.state==='breastfeeding',tri:f.tri}}const f=hxFlags(p.hx);return{preg:f.preg,bf:f.bf,tri:f.tri}}
+function vPregChg(code,which){const a=document.getElementById('vpreg'),b=document.getElementById('vbf');if(!a||!b)return;if(which==='preg'&&a.checked)b.checked=false;if(which==='bf'&&b.checked)a.checked=false;triShow('vtri',a.checked);vSafetyRefresh(code);}
+function evPregChg(which){const a=document.getElementById('evpreg'),b=document.getElementById('evbf');if(!a||!b)return;if(which==='preg'&&a.checked)b.checked=false;if(which==='bf'&&b.checked)a.checked=false;asChanged();}
+function evPregUI(v){const f=pregMarker(v);return `<label class="fl">حمل ورضاعة في الزيارة دي</label>
+  <div class="chk-grid"><label class="chk"><input type="checkbox" id="evpreg" ${f.state==='pregnant'?'checked':''} onchange="evPregChg('preg')"> 🤰 حامل</label><label class="chk"><input type="checkbox" id="evbf" ${f.state==='breastfeeding'?'checked':''} onchange="evPregChg('bf')"> 🍼 مرضع</label></div>`}
+function evPregRead(v){const a=document.getElementById('evpreg'),b=document.getElementById('evbf');if(!a&&!b)return pregNoteLine(pregMarker(v));return pregNoteLine({preg:!!(a&&a.checked),bf:!!(b&&b.checked),tri:pregMarker(v).tri})}
+function evPregWrite(f){const _pm=pregMarker(f);const _a=document.getElementById('evpreg'),_b=document.getElementById('evbf');if(_a)_a.checked=_pm.state==='pregnant';if(_b)_b.checked=_pm.state==='breastfeeding'}
 function setHxFlags(hx,f){const lines=(hx||'').split('\n').filter(l=>!/^(Pregnancy|Breastfeeding):/i.test(l.trim()));
  if(f.preg)lines.push('Pregnancy: yes'+(f.tri?` (trimester ${f.tri})`:''));
  if(f.bf)lines.push('Breastfeeding: yes');
@@ -2993,6 +3010,7 @@ function visitFormData(code){
  const nf={preg:!!(document.getElementById('vpreg')||{}).checked,tri:+((document.getElementById('vtri')||{}).value||0)||0,bf:!!(document.getElementById('vbf')||{}).checked};if(!nf.preg)nf.tri=0;
  const of=hxFlags(p?p.hx:'');
  const flagsChanged=of.preg!==nf.preg||of.bf!==nf.bf||(nf.preg&&of.tri!==nf.tri);
+ {const _pgl=pregNoteLine(nf);v.notes=_pgl?(_pgl+'\n'+notesNoPreg(v.notes)):notesNoPreg(v.notes);}
  const has=!!(g('vcc')||v.vit||v.exam||v.labs||v.img||v.inv||g('vdx')||npvRx.length||v.notes);
  return {v:v,flags:flagsChanged?nf:null,has:has};
 }
@@ -3131,16 +3149,18 @@ function buildReport(p){
  const sec=[];const addS=(t,b)=>{if(b&&String(b).trim())sec.push(['',t,String(b).trim()])};
  const hist=[];
  if(p.chronic&&p.chronic.length)for(const c of p.chronic){let ln='- '+c.name+(c.since?' (since '+c.since+')':'');if(c.treatment)ln+='\n  Treatment: \u2066'+c.treatment+'\u2069';if(c.control)ln+='\n  \u2066'+ctrlLabel(c.control)+'\u2069';hist.push(ln)}
- if(p.hx)hist.push('Other history: '+p.hx);
+ const anyPreg=vs.some(v=>pregMarker(v).state);
+ const hxTxt=String(p.hx||'').split('\n').filter(l=>!(anyPreg&&/^\s*(Pregnancy|Breastfeeding):/i.test(l))).join('\n').trim();
+ if(hxTxt)hist.push('Other history: '+hxTxt);
  addS('MEDICAL HISTORY',hist.join('\n'));
  if(p.meds)addS('LATEST MEDICINE PATIENT ON','\u2066'+p.meds+'\u2069');
  const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='—').join(' + ');
  const visitSec=(v,title)=>{
   const lines=[];const add=(l,val)=>{if(val&&String(val).trim()&&String(val).trim()!=='—')lines.push(`${l}: \u2066${String(val).trim()}\u2069`)};
-  add('Complaint',v.cc);add('Vital signs',v.vit);add('Examination',v.exam);
+  add('Complaint',v.cc);add('Vital signs',v.vit);add('Pregnancy/lactation',pregEn(v));add('Examination',v.exam);
   add('Lab results',v.labs);add('Imaging/Ultrasound',v.img);
   add('Investigations requested',v.inv);add('Diagnosis',v.dx);
-  add('Plan',[rxTxt(v),v.notes].filter(x=>x&&String(x).trim()&&String(x).trim()!=='—').join(' — '));
+  add('Plan',[rxTxt(v),notesNoPreg(v.notes)].filter(x=>x&&String(x).trim()&&String(x).trim()!=='—').join(' — '));
   if(lines.length)addS(title,lines.join('\n'));};
  visitSec(first,'FIRST VISIT — '+(fmtD(first.d)||''));
  vs.slice(1).forEach((v,i)=>visitSec(v,`FOLLOW-UP ${i+1} — ${fmtD(v.d)}`));
