@@ -1419,7 +1419,10 @@ function nrmAr(x){return String(x==null?'':x).toLowerCase()
  .replace(/[\u0649\u0626]/g,'\u064A').replace(/\u0624/g,'\u0648').replace(/\u0629/g,'\u0647')
  .replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x0660)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)-0x06F0))
  .replace(/\s+/g,' ').trim()}
-function searchHit(p,q){const n=nrmAr(q);return !n||nrmAr(p.name).includes(n)||nrmAr(p.code).includes(n)}
+function tightAr(x){return nrmAr(x).replace(/\s+/g,'')}
+function searchHit(p,q){const n=nrmAr(q);if(!n)return true;
+ const tn=n.replace(/\s+/g,'');
+ return nrmAr(p.name).includes(n)||tightAr(p.name).includes(tn)||nrmAr(p.code).includes(n)}
 function listCards(list,q){
  list=newestFirst(list);
  if(!list.length)return `<div class="empty">لا يوجد مريض بهذا البحث</div>`;
@@ -3956,4 +3959,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v65';
+const BUILD_TAG='v66';
