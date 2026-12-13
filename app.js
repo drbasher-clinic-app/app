@@ -3151,10 +3151,13 @@ function regLineDose(name,w,row,st){
  if(w.est)return '<span style="color:#b45309">محتاج وزن مقاس بالكيلو — الوزن ده مقدّر من السن ('+fmtNum(w.kg)+' كجم) ومش هطلع حجم بالسم عليه. المرجع: '+esc(o.t)+' مجم/كجم/يوم على '+o.doses+' جرعات ('+freqTxt+') · الجرعة الواحدة تبقى ≈ '+fmtNum(Math.round(mg))+' مجم لو الوزن '+fmtNum(w.kg)+' كجم — تتأكد بعد ما توزنه</span>'+rev;
  return 'الحجم على '+fmtNum(w.kg)+' كجم ('+(w.est?'الوزن مقدّر من السن':'متسجل')+') — '+esc(o.t)+' مجم/كجم/يوم: <b>'+ml+' سم</b> للجرعة ('+fmtNum(Math.round(mg))+' مجم من '+esc(st.comp||'المكوّن الفعّال')+') '+freqTxt+(cap?' · اتحددت بأقصى '+fmtNum(row.maxAbs)+' مجم للجرعة':'')+rev;
 }
-const ADULT_AGE=18;
-function isAdult(w){const a=w&&w.age!=null?Number(w.age):NaN;return !isNaN(a)&&a>=ADULT_AGE}
+const ADULT_AGE=15;                                  /* الطفل تحت ١٥ — فوق كده مفيش قواعد أطفال */
+function ageNum(w){const v=w?w.age:null;if(v==null||String(v).trim()==='')return null;const a=Number(v);return (!isNaN(a)&&a>=0&&a<130)?a:null}
+function isAdult(w){const a=ageNum(w);return a!=null&&a>=ADULT_AGE}
+function noAge(w){return ageNum(w)==null}
 function vialLine(name,w,row){
- if(isAdult(w))return '<span style="color:#b45309">بالغ — الجرعة دي محسوبة بقواعد أطفال. جرعة البالغ من النشرة.</span>';
+ if(isAdult(w))return '<span style="color:#b45309">بالغ (١٥ سنة أو أكثر) — الجرعة دي محسوبة بقواعد أطفال. جرعة البالغ من النشرة.</span>';
+ if(noAge(w))return '<span style="color:#b45309">محتاج سن — من غير سن مفيش حساب جرعة أطفال</span>';
  const a=(w.age!=null&&!isNaN(Number(w.age)))?Number(w.age):null;
  if(a!=null&&a<1)return '<span style="color:#b45309">مراجعة — النشرة فيها جرعة من سنة وأكبر بس، مفيش جرعة معتمدة تحت سنة</span>';
  const v=vialFor(name);
@@ -3217,7 +3220,8 @@ function formPickHTML(name){
 }
 function syrLine(name,w){
  if(!w)return '';
- if(isAdult(w))return '<span style="color:#b45309">بالغ — القواعد المسجلة كلها جرعات أطفال (مجم/كجم)، ومش هطبّق سقف أطفال على بالغ. اكتب جرعة البالغ من النشرة.</span>';
+ if(isAdult(w))return '<span style="color:#b45309">بالغ (١٥ سنة أو أكثر) — القواعد المسجلة كلها جرعات أطفال (مجم/كجم)، ومش هطبّق رقم أطفال على بالغ. جرعة البالغ من النشرة.</span>';
+ if(noAge(w))return '<span style="color:#b45309">محتاج سن — من غير سن مفيش حساب جرعة أطفال</span>';
  const row=doseRuleFor(name);
  if(!row)return '<span style="color:#7c2d12">الجرعة محتاجة مرجع — مفيش حد مرجعي متحقق للدوا ده</span>';
  if(row.vial||isVial(name))return vialLine(name,w,row);
@@ -3250,7 +3254,14 @@ function syrLine(name,w){
  const r1=x=>fmtNum(Math.round(x*10)/10);
  if(w.est){
   const ref=(mgAbs!=null?('الجرعة المرجعية ≈ '+fmtNum(mgAbs)+' مجم للجرعة'):(hi!=null?('المرجع '+fmtNum(lo!=null?lo:hi)+'–'+fmtNum(hi)+' مجم/كجم للجرعة'):('المرجع: '+String(row.src||''))));
-  return '<span style="color:#b45309">محتاج وزن مقاس بالكيلو — الوزن ده مقدّر من السن ('+fmtNum(w.kg)+' كجم) ومش هطلع حجم بالسم عليه · '+esc(ref)+'</span>';
+  let estVol='';
+  if(mgAbs!=null)estVol=r1(mgAbs/st.mgPerMl)+' سم';
+  else if(row.maxAbs!=null&&hi==null)estVol=r1(row.maxAbs/st.mgPerMl)+' سم';
+  else if(hi!=null){
+   const loMl=lo!=null?r1(lo*w.kg/st.mgPerMl):null,hiMl=r1(hi*w.kg/st.mgPerMl);
+   estVol=(loMl&&loMl!==hiMl)?(loMl+'–'+hiMl+' سم'):('لحد '+hiMl+' سم');
+  }
+  return '<span style="color:#b45309">الوزن مقدّر من السن ('+fmtNum(w.kg)+' كجم)'+(estVol?' — الحجم التقديري <b>'+estVol+'</b>':'')+' · '+esc(ref)+' · الوزن التقديري مش بديل عن الوزن المقاس، راجع الجرعة بعد ما توزنه</span>';
  }
  let volTxt='';
  if(mgAbs!=null)volTxt=r1(mgAbs/st.mgPerMl)+' سم';
@@ -3295,12 +3306,14 @@ function doseUnchecked(name,doseTxt,w){
 }
 function doseVerdict(name,doseTxt,w,freq){
  const row=doseRuleFor(name);if(!row)return null;
- const a=(w&&w.age!=null&&!isNaN(Number(w.age)))?Number(w.age):null;
+ const a=ageNum(w);
  /* حد السن: مراجعة مش حكم «زائد» */
  if(row.minAge!=null&&a!=null&&a<row.minAge)
   return{kind:'dose',sev:'m',who:[name],
    ar:'مراجعة — مش موصى بها تحت سن '+fmtNum(row.minAge)+' سنة (السن '+fmtNum(a)+')'+(row.minAgeWhy?' · '+row.minAgeWhy:'')+(row.src?' · '+row.src:'')+'.'};
  if(!w)return null;
+ if(a==null)return null;                              /* من غير سن مفيش حكم أطفال */
+ if(a>=ADULT_AGE)return null;                         /* ١٥+ : مفيش حكم من جدول أطفال */
  const r=mgPerDose(name,doseTxt);if(!r)return null;
  const per=r.mg/w.kg;
  let bandMg=null,bandKg=null;
@@ -3959,4 +3972,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v66';
+const BUILD_TAG='v67';
