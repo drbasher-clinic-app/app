@@ -1121,10 +1121,22 @@ function cairoNow(){return cairoStamp(new Date().toISOString())}
 function isNewToday(p){const c=cairoStamp(p.created);return !!c&&c.slice(0,10)===cairoNow().slice(0,10)}
 function todayKey(){return cairoNow().slice(0,10)}
 function visitToday(p){const t=todayKey();return (p.visits||[]).some(v=>{const d=String(v.d||'').slice(0,10);if(d===t)return true;const c=cairoStamp(v.created||'');return !!c&&c.slice(0,10)===t})}
-function actToday(p){return isNewToday(p)||visitToday(p)}
+let INTK_CACHE=null,INTK_KEY='';
+function intakeTodayMap(){                                  /* تسجيلات واردة النهاردة من السكرتيرة/تليجرام: مفتاح = عيادة|كود */
+ const t=todayKey(),k=t+'|'+((DB.intake||[]).length);
+ if(INTK_CACHE&&INTK_KEY===k)return INTK_CACHE;
+ const m={};(DB.intake||[]).forEach(r=>{
+  const c=cairoStamp(r.t);if(!c||c.slice(0,10)!==t)return;
+  const code=String(r.ref||r.code||'').trim().toUpperCase();if(!code)return;
+  const key=String(r.clinic||'')+'|'+code;if(!m[key])m[key]=r;});
+ INTK_CACHE=m;INTK_KEY=k;return m}
+function intakeRowFor(p){return intakeTodayMap()[String(p.clinic||'')+'|'+String(p.code||'').trim().toUpperCase()]||null}
+function actToday(p){return isNewToday(p)||visitToday(p)||!!intakeRowFor(p)}
+function todayRank(p){if(isNewToday(p))return 0;if(visitToday(p))return 1;return 2}
 function todayBadge(p){
  if(isNewToday(p))return '<span class="codechip" style="background:#c9a227;color:#fff;margin-inline-start:6px">جديد</span>';
  if(visitToday(p))return '<span class="codechip" style="background:#0b6e5d;color:#fff;margin-inline-start:6px">زيارة النهاردة</span>';
+ if(intakeRowFor(p))return '<span class="codechip" style="background:#7a4bd6;color:#fff;margin-inline-start:6px">تسجيل وارد</span>';
  return ''}
 function regText(p){const c=cairoStamp(p.created);if(!c||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(c))return '';const d=c.slice(0,10).split('-');let t=d[2]+'/'+d[1]+'/'+d[0];
  if(c.slice(11,16)!=='00:00'||c.length>10){const h=+c.slice(11,13),m=c.slice(14,16);if(c.slice(11,19)!=='00:00:00')t+=' '+(h%12||12)+':'+m+(h<12?' ص':' م')}
@@ -1147,7 +1159,7 @@ function listCards(list,q){
   <div class="nm">${esc(p.name)}<span class="codechip">${esc(p.code)}</span>${todayBadge(p)}</div>
   <div class="meta">${p.age} سنة · ${CLINICS[p.clinic].name} · ${p.visits.length} زيارة${regLine(p)}</div></div>`;
  const nw=q?[]:list.filter(actToday),rest=q?list:list.filter(p=>!actToday(p));
- nw.sort((a,b)=>{const x=isNewToday(a)?0:1,y=isNewToday(b)?0:1;if(x!==y)return x-y;return newestFirst([a,b]).indexOf(a)===0?-1:1});
+ nw.sort((a,b)=>{const x=todayRank(a),y=todayRank(b);if(x!==y)return x-y;return newestFirst([a,b]).indexOf(a)===0?-1:1});
  return (nw.length?`<div class="sec">جديد النهارده (${nw.length})</div>`+nw.map(card).join('')+(rest.length?`<div class="sec">باقي المرضى</div>`:''):'')+rest.map(card).join('');}
 function listCardsOld(list){
  if(!list.length)return `<div class="empty">لا يوجد مريض بهذا البحث</div>`;
@@ -1202,8 +1214,13 @@ function renderAddPatient(code){
  <label class="fl">ملاحظات (مرض أو حاجة مش موجودة في الاختيارات فوق)</label><textarea class="fi" id="npnotes" placeholder="مثال: صدفية من 2015، أو أي مرض تاني"></textarea>
  <label class="fl">حساسية من أدوية أو حاجة معينة؟</label><input class="fi" id="npallergy" placeholder="مثال: حساسية بنسلين — أو اكتب لا يوجد" oninput="npSafetyRefresh()">
  <label class="fl">حمل / رضاعة (للمريضات)</label>
- <div class="chk-grid"><label class="chk"><input type="checkbox" id="nppreg" onchange="npSafetyRefresh()"> 🤰 حمل</label><label class="chk"><input type="checkbox" id="npbf" onchange="npSafetyRefresh()"> 🍼 رضاعة</label></div>
- ${triBox('nptri',0,false,'npSafetyRefresh()')}
+ <div class="chk-grid"><label class="chk"><input type="checkbox" id="nppreg" onchange="npPregChg('preg')"> 🤰 حمل</label><label class="chk"><input type="checkbox" id="npbf" onchange="npPregChg('bf')"> 🍼 رضاعة</label></div>
+ <div class="tribox" id="nppreg-w" style="display:none"><div class="tl">أسبوع الحمل (١–٤٢)</div>
+  <input class="fi" type="number" inputmode="numeric" min="1" max="42" id="nppregw" value="" dir="ltr" oninput="npSafetyRefresh()" style="text-align:right">
+  <div class="tw" id="nppreg-warn" style="display:block">المدة بتتحسب من تاريخ التسجيل، وبتتقفل تلقائياً بعد ٤٢ أسبوع.</div></div>
+ <div class="tribox" id="npbf-w" style="display:none"><div class="tl">شهر الرضاعة (١–٢٤)</div>
+  <input class="fi" type="number" inputmode="numeric" min="1" max="24" id="npbfm" value="" dir="ltr" oninput="npSafetyRefresh()" style="text-align:right">
+  <div class="tw" id="npbf-warn" style="display:block">المدة بتتحسب من تاريخ التسجيل، وبتتقفل تلقائياً بعد ٢٤ شهر.</div></div>
  <label class="fl">عمليات سابقة؟</label><input class="fi" id="npsurg" placeholder="مثال: استئصال مرارة 2019">
  <label class="fl">الأدوية اللي ماشي عليها حالياً</label>
  <div class="dd"><input class="fi" id="npq" placeholder="اكتب أول حروف الدواء واختاره من القايمة…" oninput="npDrugSearch(this.value)" autocomplete="off">
@@ -1443,7 +1460,8 @@ async function saveNewPatient(){
   toast('اكتب اسم المرض في «أخرى» الأول — مثال: القولون العصبي');const f=document.getElementById('nchq-other-name');if(f)f.focus();return}
  const hxLines=[];
  const allergy=g('npallergy');if(allergy)hxLines.push('Drug allergy: '+allergy);
- {const pg=document.getElementById('nppreg').checked,bf=document.getElementById('npbf').checked,tr=document.getElementById('nptri').value;if(pg)hxLines.push('Pregnancy: yes'+(tr?` (trimester ${tr})`:''));if(bf)hxLines.push('Breastfeeding: yes');}
+ {const pg=document.getElementById('nppreg').checked,bf=document.getElementById('npbf').checked,wk=(document.getElementById('nppregw')||{}).value||'',mo=(document.getElementById('npbfm')||{}).value||'';
+  if(pg)hxLines.push('Pregnancy: yes'+(wk?` (week ${wk})`:''));if(bf)hxLines.push('Breastfeeding: yes'+(mo?` (month ${mo})`:''));}
  const surg=g('npsurg');if(surg)hxLines.push('Previous surgeries: '+surg);
  const notes=g('npnotes');if(notes)hxLines.push(notes);
  const other=g('npother');if(other)hxLines.push(other);
@@ -1636,6 +1654,8 @@ function renderPatient(code){
   <div id="hxadd"></div>
  </div>`;
  const summary=fileSummaryHTML(p);
+ const _pc=pregCurrent(p);
+ const pregBlock=_pc?`<div class="sec">حمل ورضاعة</div><div class="visit"><div class="row"><b>الوضع الحالي:</b> ${esc(pregCurrentAr(_pc))}</div>${_pc.from?`<div class="row" style="font-size:12px;color:#666">محسوب من زيارة ${fD(_pc.from.d)}${_pc.w0?' (كان أسبوع '+_pc.w0+' وقتها)':''}</div>`:''}</div>`:'';
  const hasCh=chGroups(p.chronic).length>0;
  const hxCard=(hasCh||hxLines.length)?`<div class="sec">التاريخ المرضي</div><div class="visit">
   ${chronicBlock}
@@ -1643,12 +1663,12 @@ function renderPatient(code){
   <div style="font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px">باقي التاريخ (عمليات / تاريخ عائلي / حساسية)</div>
   ${hxBlock}`:''}</div>`:'';
  const chHost=hasCh?'':'<div id="chronicbox" style="display:none"></div>';
- app.innerHTML=summary+firstCard+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
+ app.innerHTML=summary+firstCard+pregBlock+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
  (visits.map((v,i)=>`<div class="visit" id="vcard-${p.visits.indexOf(v)}">
    <div class="vd" onclick="visitInlineEdit('${p.code}',${p.visits.indexOf(v)})" style="cursor:pointer">زيارة ${visits.length-i} — ${fD(v.d)} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
    ${hasV(v.cc)?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
    ${hasV(v.vit)?`<div class="row"><b>العلامات الحيوية:</b> <span dir="ltr">${esc(v.vit)}</span></div>`:''}
-   ${pregMarker(v).state?`<div class="row"><b>حمل ورضاعة:</b> ${esc(pregAr(v))}</div>`:''}
+   ${pregMarker(v).state?`<div class="row"${(pregNow(v)||{}).expired?' style="color:#8a8a8a"':''}><b>حمل ورضاعة:</b> ${esc(pregAr(v))}</div>`:''}
    ${hasV(v.exam)?`<div class="row"><b>الفحص:</b> ${esc(v.exam)}</div>`:''}
    ${hasV(v.img)?`<div class="row"><b>الأشعة / السونار:</b> ${esc(v.img)}</div>`:''}
    ${hasV(v.labs)?`<div class="row"><b>التحاليل:</b> <span dir="ltr">${esc(v.labs)}</span></div>`:''}
@@ -1667,10 +1687,11 @@ function renderPatient(code){
 function renderVisitForm(code){
  vAutoReset(code);
  const p=findPatient(code);
+ const _pf=pregPrefill(p);
  setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">زيارة جديدة</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}</div></div>`);
  asDock();
  app.innerHTML=`
- <label class="fl">تاريخ الزيارة</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="vd" value="${fmtD(todayStr())}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
+ <label class="fl">تاريخ الزيارة</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="vd" value="${fmtD(todayStr())}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right" oninput="vPregWarn('${p.code}')">
  <label class="fl">سبب الزيارة</label>
  <div class="chk-grid"><label class="chk"><input type="radio" name="vreason" id="vr-fu" value="متابعة" checked onchange="vReasonChg()"> متابعة</label><label class="chk"><input type="radio" name="vreason" id="vr-new" value="شكوى جديدة" onchange="vReasonChg()"> شكوى جديدة</label></div>
  <label class="fl" id="vcc-l">الشكوى الجديدة (لو في)</label><textarea class="fi" id="vcc" style="min-height:52px" placeholder="مثال: حموضة وألم أعلى البطن من أسبوع"></textarea>
@@ -1681,8 +1702,13 @@ function renderVisitForm(code){
  <label class="fl">الفحوصات المطلوبة</label><input class="fi" id="vinv" placeholder="CBC - lipid profile - سونار" dir="ltr" oninput="invRefresh('vinv')">
  <div id="vinv-pick"></div>
  <label class="fl">حمل ورضاعة في الزيارة دي</label>
- <div class="chk-grid" id="vpreg-box"><label class="chk"><input type="checkbox" id="vpreg" ${pregPrefill(p).preg?'checked':''} onchange="vPregChg('${p.code}','preg')"> 🤰 حامل</label><label class="chk"><input type="checkbox" id="vbf" ${pregPrefill(p).bf?'checked':''} onchange="vPregChg('${p.code}','bf')"> 🍼 مرضع</label></div>
- ${triBox('vtri',pregPrefill(p).tri,pregPrefill(p).preg,`vSafetyRefresh('${p.code}')`)}
+ <div class="chk-grid" id="vpreg-box"><label class="chk"><input type="checkbox" id="vpreg" ${_pf.preg?'checked':''} onchange="vPregChg('${p.code}','preg')"> 🤰 حامل</label><label class="chk"><input type="checkbox" id="vbf" ${_pf.bf?'checked':''} onchange="vPregChg('${p.code}','bf')"> 🍼 مرضع</label></div>
+ <div class="tribox" id="vpreg-w" style="display:${_pf.preg?'block':'none'}"><div class="tl">أسبوع الحمل (١–٤٢)</div>
+  <input class="fi" type="number" inputmode="numeric" min="1" max="42" id="vpregw" value="${_pf.week||''}" dir="ltr" oninput="vPregWarn('${p.code}')" style="text-align:right">
+  <div class="tw" id="vpreg-warn" style="display:none"></div></div>
+ <div class="tribox" id="vbf-w" style="display:${_pf.bf?'block':'none'}"><div class="tl">شهر الرضاعة (١–٢٤)</div>
+  <input class="fi" type="number" inputmode="numeric" min="1" max="24" id="vbfm" value="${_pf.mon||''}" dir="ltr" oninput="vPregWarn('${p.code}')" style="text-align:right">
+  <div class="tw" id="vbf-warn" style="display:none"></div></div>
  <label class="fl">التشخيص (Diagnosis)</label><input class="fi" id="vdx" placeholder="مثال: GERD">
  <label class="fl">العلاج المكتوب في الزيارة (اختر من القايمة)</label>
  <div class="dd"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" autocomplete="off">
@@ -1693,7 +1719,7 @@ function renderVisitForm(code){
  <div class="empty" style="padding:0 0 4px">لو غيّرته هنا بيتحدّث في ملف المريض، والنسخة القديمة بتفضل محفوظة في زيارة اليوم.</div>
  <label class="fl">Plan — الخطة (بتظهر في ملف المريض)</label><textarea class="fi" id="vplan" placeholder="مثال: تعديل جرعة، دايت، متابعة بعد أسبوعين"></textarea>
  <div style="height:12px"></div>`;
- npvRx=[];vCodeCur=p.code;npvRxHTML();invInit('vinv',p.clinic);vSafetyRefresh(p.code);
+ npvRx=[];vCodeCur=p.code;npvRxHTML();invInit('vinv',p.clinic);vSafetyRefresh(p.code);vPregWarn(p.code);
  drRestore('visit:'+String(p.code).toUpperCase());}
 let vCodeCur='';
 function vPregLine(p){const f=hxFlags(p.hx);const a=[];if(f.preg)a.push('🤰 حمل'+(f.tri?' (ثلث '+f.tri+')':''));if(f.bf)a.push('🍼 رضاعة');return a.length?'مسجّل: '+a.join(' · '):''}
@@ -1907,8 +1933,9 @@ async function saveVisit(code){
  const regNames=npvRx.filter(x=>x.reg).map(x=>x.t);
  if(regNames.length){vmedsNow=mergeMeds(vmedsNow,regNames);const me0=document.getElementById('vmeds');if(me0)me0.value=vmedsNow;v.notes=medsNotes(v.notes,vmedsNow);}
  const chronic=[];
- const nf={preg:document.getElementById('vpreg').checked,tri:+document.getElementById('vtri').value||0,bf:document.getElementById('vbf').checked};if(!nf.preg)nf.tri=0;
- const of=hxFlags(p.hx);const flagsChanged=of.preg!==nf.preg||of.bf!==nf.bf||(nf.preg&&of.tri!==nf.tri);
+ const nf={preg:document.getElementById('vpreg').checked,week:+((document.getElementById('vpregw')||{}).value||0)||0,
+  bf:document.getElementById('vbf').checked,mon:+((document.getElementById('vbfm')||{}).value||0)||0};if(!nf.preg)nf.week=0;if(!nf.bf)nf.mon=0;
+ const of=hxFlags(p.hx);const flagsChanged=of.preg!==nf.preg||of.bf!==nf.bf||(nf.preg&&of.week!==nf.week);
  {const _pgl=pregNoteLine(nf);if(_pgl)v.notes=_pgl+'\n'+notesNoPreg(v.notes);}
  {const _al=safetyCheck(npvRx.map(m=>textItem(m.t)).concat(regularItems(p)),vCtx(p));
   const _lab=new Set(npvRx.map(m=>m.t));
@@ -2371,20 +2398,122 @@ function textItem(chunk){const t=chunk.trim();const w=t.split(/[\s\-\/(]/)[0].to
  return{label:t,ings:[lc],known:hit};}
 function textItems(txt){return (txt||'').split(/\s\+\s|\n|،|؛|;/).map(s=>s.trim()).filter(s=>s.length>=3).map(textItem);}
 function tagsOf(it){const s=new Set();for(const g of it.ings)for(const [t,re] of TAGS)if(re.test(g))s.add(t);return s;}
-function hxFlags(hx){hx=hx||'';const m=hx.match(/Pregnancy:\s*yes(?:\s*\(trimester\s*(\d)\))?/i);return{preg:!!m,tri:m&&m[1]?+m[1]:0,bf:/Breastfeeding:\s*yes/i.test(hx)};}
+function hxFlags(hx){hx=hx||'';const m=hx.match(/Pregnancy:\s*yes(?:\s*\(\s*(?:trimester\s*(\d)|week\s*(\d{1,2}))\s*\))?/i);
+ const bm=hx.match(/Breastfeeding:\s*yes(?:\s*\(\s*month\s*(\d{1,2})\s*\))?/i);
+ const tri=m&&m[1]?+m[1]:0,week=m&&m[2]?+m[2]:0;
+ return{preg:!!m,tri:tri||triOfWeek(week),week:week,bf:!!bm,bfMon:bm&&bm[1]?+bm[1]:0};}
 /* ---- حمل ورضاعة لكل زيارة: بتتخزن في notes كـ "Preg: pregnant (T2)" / "Preg: breastfeeding" ---- */
-function pregMarker(v){const m=String((v&&v.notes)||'').match(/^\s*Preg:\s*(pregnant|breastfeeding)(?:\s*\(T(\d)\))?/mi);return m?{state:String(m[1]).toLowerCase(),tri:m[2]?+m[2]:0}:{state:'',tri:0}}
-function pregEn(v){const f=pregMarker(v);return !f.state?'':(f.state==='pregnant'?'Pregnant'+(f.tri?' (trimester '+f.tri+')':''):'Breastfeeding')}
-function pregAr(v){const f=pregMarker(v);return !f.state?'':(f.state==='pregnant'?'حامل'+(f.tri?' (ثلث '+f.tri+')':''):'مرضع')}
-function pregNoteLine(nf){const st=nf&&nf.preg?('pregnant'+(nf.tri?' (T'+nf.tri+')':'')):(nf&&nf.bf?'breastfeeding':'');return st?'Preg: '+st:''}
+/* ---- حمل ورضاعة لكل زيارة: مربوطة بتاريخ الزيارة، والوضع الحالي بيتحسب كل مرة ----
+   التخزين في notes: "Preg: pregnant (W12)" / "Preg: breastfeeding (M5)"
+   والقديم "Preg: pregnant (T2)" بيتقرا كمان (الثلث بيتحوّل لأسبوع تقريبي للحساب بس). */
+const PREG_WEEKS=42,BF_MONTHS=24;
+function pregMarker(v){const m=String((v&&v.notes)||'').match(/^\s*Preg:\s*(pregnant|breastfeeding)(?:\s*\(\s*([TWM])\s*(\d{1,2})\s*\))?/mi);
+ if(!m)return{state:'',unit:'',n:0};
+ return{state:String(m[1]).toLowerCase(),unit:String(m[2]||'').toUpperCase(),n:m[3]?+m[3]:0}}
+function triOfWeek(w){return !w||w<1?0:(w<=13?1:(w<=27?2:3))}
+function pregWeekOf(m){if(!m||m.state!=='pregnant')return 0;if(m.unit==='W')return m.n;if(m.unit==='T')return [9,20,33][Math.min(Math.max(m.n||1,1),3)-1];return 0}
+function pregAnchor(v){const d=String((v&&v.d)||'').trim();const iso=/^\d{4}-\d{2}-\d{2}/.test(d)?d.slice(0,10):parseD(d);
+ if(iso)return iso;const c=cairoStamp((v&&v.created)||'');return c?c.slice(0,10):''}
+function daysSinceIso(iso){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(iso||'')))return NaN;
+ const a=String(iso).split('-').map(Number),b=cairoNow().slice(0,10).split('-').map(Number);
+ return Math.round((Date.UTC(b[0],b[1]-1,b[2])-Date.UTC(a[0],a[1]-1,a[2]))/86400000)}
+function pregNow(v){                                  /* وضع الزيارة دي دلوقتي */
+ const m=pregMarker(v);if(!m.state)return null;
+ const days=daysSinceIso(pregAnchor(v));
+ if(m.state==='pregnant'){const w0=pregWeekOf(m);const w=isNaN(days)?w0:w0+Math.floor(days/7);
+  return{state:'pregnant',unit:m.unit,n:m.n,w0:w0,cur:w,tri:triOfWeek(w),expired:!!w&&w>PREG_WEEKS,noDate:isNaN(days)||!w0}}
+ const m0=(m.unit==='M'?m.n:0);const mo=isNaN(days)?m0:m0+Math.floor(days/30.4375);
+ return{state:'breastfeeding',unit:m.unit,n:m.n,m0:m0,cur:mo,tri:0,expired:!!mo&&mo>BF_MONTHS,noDate:isNaN(days)||!m0}}
+function pregCurrent(p){                              /* الوضع الحالي للملف: من آخر زيارة فيها تسجيل */
+ const vs=(p&&p.visits)||[];let best=null;
+ vs.forEach(v=>{const m=pregMarker(v);if(!m.state)return;const a=pregAnchor(v);if(!best||(a&&a>best.a))best={v:v,a:a}});
+ if(best){const s=pregNow(best.v);if(!s)return null;
+  if(s.expired)return null;                           /* عدّت المدة → الحالة اتقفلت */
+  return Object.assign({},s,{from:best.v})}
+ const f=hxFlags(p&&p.hx);                            /* توافق قديم: من التاريخ المرضي */
+ if(f.preg){const days=daysSinceIso((cairoStamp(p&&p.created)||'').slice(0,10));
+  const w0=f.week||(f.tri?[9,20,33][Math.min(Math.max(f.tri,1),3)-1]:0);
+  const w=(w0&&!isNaN(days))?w0+Math.floor(days/7):w0;
+  if(w&&w>PREG_WEEKS)return null;
+  return{state:'pregnant',unit:'W',n:w0,w0:w0,cur:w,tri:triOfWeek(w),legacy:true,noDate:!w0||isNaN(days)}}
+ if(f.bf){const mo0=f.bfMon||0;const days=daysSinceIso((cairoStamp(p&&p.created)||'').slice(0,10));
+  const mo=(mo0&&!isNaN(days))?mo0+Math.floor(days/30.4375):mo0;
+  if(mo&&mo>BF_MONTHS)return null;
+  return{state:'breastfeeding',m0:mo0,cur:mo,legacy:true,noDate:!mo0||isNaN(days)}}
+ return null}
+function pregVisitAr(v){const s=pregNow(v);if(!s)return '';
+ if(s.state==='pregnant'){const own=s.w0?('أسبوع '+s.w0+(s.unit==='T'?' — ثلث '+s.n:'')+' في الزيارة'):'';
+  if(s.expired)return 'حامل'+(own?' ('+own+')':'')+' — عدّى ٤٢ أسبوع، الحالة اتقفلت';
+  if(s.cur&&s.w0&&s.cur!==s.w0)return 'حامل ('+own+') — دلوقتي أسبوع '+s.cur;
+  return 'حامل'+(own?' ('+own+')':'')}
+ const own=s.m0?('شهر '+s.m0+' في الزيارة'):'';
+ if(s.expired)return 'مرضع'+(own?' ('+own+')':'')+' — عدّى ٢٤ شهر، الحالة اتقفلت';
+ if(s.cur&&s.m0&&s.cur!==s.m0)return 'مرضع ('+own+') — دلوقتي شهر '+s.cur;
+ return 'مرضع'+(own?' ('+own+')':'')}
+function pregCurrentAr(s){if(!s)return '';
+ if(s.state==='pregnant')return s.noDate?'حامل (بدون تاريخ بداية — محسوبة من التاريخ المرضي)':('حامل — أسبوع '+(s.cur||s.w0||'؟'));
+ return s.noDate?'مرضع (بدون تاريخ بداية — محسوبة من التاريخ المرضي)':('مرضع — شهر '+(s.cur||s.m0||'؟'))}
+function pregEn(v){const m=pregMarker(v);if(!m.state)return '';
+ if(m.state==='pregnant'){const w=pregWeekOf(m);return 'Pregnant'+(w?' (week '+w+')':(m.unit==='T'?' (trimester '+m.n+')':''))}
+ return 'Breastfeeding'+(m.unit==='M'&&m.n?' (month '+m.n+')':'')}
+function pregAr(v){return pregVisitAr(v)}
+function pregNoteLine(nf){if(!nf)return '';
+ const st=nf.preg?('pregnant'+(nf.week?' (W'+nf.week+')':(nf.tri?' (T'+nf.tri+')':''))):(nf.bf?('breastfeeding'+(nf.mon?' (M'+nf.mon+')':'')):'');
+ return st?'Preg: '+st:''}
 function notesNoPreg(n){return String(n||'').split('\n').filter(l=>!/^\s*Preg:/i.test(l)).join('\n')}
-function pregPrefill(p){for(let i=(p.visits||[]).length-1;i>=0;i--){const f=pregMarker(p.visits[i]);if(f.state)return{preg:f.state==='pregnant',bf:f.state==='breastfeeding',tri:f.tri}}const f=hxFlags(p.hx);return{preg:f.preg,bf:f.bf,tri:f.tri}}
-function vPregChg(code,which){const a=document.getElementById('vpreg'),b=document.getElementById('vbf');if(!a||!b)return;if(which==='preg'&&a.checked)b.checked=false;if(which==='bf'&&b.checked)a.checked=false;triShow('vtri',a.checked);vSafetyRefresh(code);}
-function evPregChg(which){const a=document.getElementById('evpreg'),b=document.getElementById('evbf');if(!a||!b)return;if(which==='preg'&&a.checked)b.checked=false;if(which==='bf'&&b.checked)a.checked=false;asChanged();}
-function evPregUI(v){const f=pregMarker(v);return `<label class="fl">حمل ورضاعة في الزيارة دي</label>
-  <div class="chk-grid"><label class="chk"><input type="checkbox" id="evpreg" ${f.state==='pregnant'?'checked':''} onchange="evPregChg('preg')"> 🤰 حامل</label><label class="chk"><input type="checkbox" id="evbf" ${f.state==='breastfeeding'?'checked':''} onchange="evPregChg('bf')"> 🍼 مرضع</label></div>`}
-function evPregRead(v){const a=document.getElementById('evpreg'),b=document.getElementById('evbf');if(!a&&!b)return pregNoteLine(pregMarker(v));return pregNoteLine({preg:!!(a&&a.checked),bf:!!(b&&b.checked),tri:pregMarker(v).tri})}
-function evPregWrite(f){const _pm=pregMarker(f);const _a=document.getElementById('evpreg'),_b=document.getElementById('evbf');if(_a)_a.checked=_pm.state==='pregnant';if(_b)_b.checked=_pm.state==='breastfeeding'}
+function pregPrefill(p){const s=pregCurrent(p);if(!s)return{preg:false,bf:false,week:'',mon:''};
+ if(s.state==='pregnant')return{preg:true,bf:false,week:(s.cur||s.w0||''),mon:''};
+ return{preg:false,bf:true,week:'',mon:(s.cur||s.m0||'')}}
+function vPregChg(code,which){const a=document.getElementById('vpreg'),b=document.getElementById('vbf');if(!a||!b)return;
+ if(which==='preg'&&a.checked)b.checked=false;if(which==='bf'&&b.checked)a.checked=false;
+ const w=document.getElementById('vpreg-w'),m=document.getElementById('vbf-w');
+ if(w)w.style.display=a.checked?'block':'none';if(m)m.style.display=b.checked?'block':'none';
+ vPregWarn(code);vSafetyRefresh(code);}
+function pregWarnText(kind,n,dateIso){                       /* تنبيه بس — مش رفض */
+ const max=kind==='preg'?PREG_WEEKS:BF_MONTHS;
+ if(!n)return{t:'اكتب '+(kind==='preg'?'أسبوع الحمل':'شهر الرضاعة')+' عشان الحالة تتحسب صح',amber:false};
+ if(n<1||n>max)return{t:'الرقم لازم يكون من ١ لـ'+max+' — تنبيه للعلم بس، مش رفض',amber:true};
+ const days=daysSinceIso(dateIso);
+ if(!isNaN(days)&&days>0){const adv=kind==='preg'?Math.floor(days/7):Math.floor(days/30.4375);const now=n+adv;
+  if(now>max)return{t:'بالحساب من تاريخ الزيارة المدة دي خلصت فعلاً ('+(kind==='preg'?'أسبوع ':'شهر ')+now+') — الحالة هتتسجّل زي ما هي وهتتقفل تلقائياً. تنبيه للعلم، مش رفض.',amber:true}}
+ return{t:'',amber:false}}
+function pregPutWarn(id,kind,n,iso){const el=document.getElementById(id);if(!el)return;const r=pregWarnText(kind,n,iso);
+ el.style.display=r.t?'block':'none';el.textContent=r.t;el.style.color=r.amber?'#b06a00':'#556'}
+function vPregWarn(code){const dEl=document.getElementById('vd');const iso=dEl?parseD(dEl.value):'';
+ const a=document.getElementById('vpreg'),b=document.getElementById('vbf');
+ const w=+(document.getElementById('vpregw')||{}).value||0,m=+(document.getElementById('vbfm')||{}).value||0;
+ pregPutWarn('vpreg-warn','preg',a&&a.checked?w:0,iso);
+ pregPutWarn('vbf-warn','bf',b&&b.checked?m:0,iso);}
+function evPregUI(v){const f=pregMarker(v);const w=pregWeekOf(f),mo=(f.state==='breastfeeding'&&f.unit==='M')?f.n:'';
+ return `<label class="fl">حمل ورضاعة في الزيارة دي</label>
+  <div class="chk-grid"><label class="chk"><input type="checkbox" id="evpreg" ${f.state==='pregnant'?'checked':''} onchange="evPregChg('preg')"> 🤰 حامل</label><label class="chk"><input type="checkbox" id="evbf" ${f.state==='breastfeeding'?'checked':''} onchange="evPregChg('bf')"> 🍼 مرضع</label></div>
+  <div class="tribox" id="evpreg-w" style="display:${f.state==='pregnant'?'block':'none'}"><div class="tl">أسبوع الحمل (١–٤٢)</div>
+   <input class="fi" type="number" inputmode="numeric" min="1" max="42" id="evpregw" value="${w||''}" dir="ltr" oninput="evPregWarn()" style="text-align:right">
+   <div class="tw" id="evpreg-warn" style="display:none"></div></div>
+  <div class="tribox" id="evbf-w" style="display:${f.state==='breastfeeding'?'block':'none'}"><div class="tl">شهر الرضاعة (١–٢٤)</div>
+   <input class="fi" type="number" inputmode="numeric" min="1" max="24" id="evbfm" value="${mo||''}" dir="ltr" oninput="evPregWarn()" style="text-align:right">
+   <div class="tw" id="evbf-warn" style="display:none"></div></div>`}
+function evPregChg(which){const a=document.getElementById('evpreg'),b=document.getElementById('evbf');if(!a||!b)return;
+ if(which==='preg'&&a.checked)b.checked=false;if(which==='bf'&&b.checked)a.checked=false;
+ const w=document.getElementById('evpreg-w'),m=document.getElementById('evbf-w');
+ if(w)w.style.display=a.checked?'block':'none';if(m)m.style.display=b.checked?'block':'none';
+ evPregWarn();asChanged()}
+function evPregWarn(){const dEl=document.getElementById('evd');const iso=dEl?parseD(dEl.value):'';
+ const a=document.getElementById('evpreg'),b=document.getElementById('evbf');
+ const w=+(document.getElementById('evpregw')||{}).value||0,m=+(document.getElementById('evbfm')||{}).value||0;
+ pregPutWarn('evpreg-warn','preg',a&&a.checked?w:0,iso);
+ pregPutWarn('evbf-warn','bf',b&&b.checked?m:0,iso)}
+function evPregRead(v){const a=document.getElementById('evpreg'),b=document.getElementById('evbf');
+ if(!a&&!b)return pregNoteLine(pregMarker(v));
+ const w=+(document.getElementById('evpregw')||{}).value||0,m=+(document.getElementById('evbfm')||{}).value||0;
+ return pregNoteLine({preg:!!(a&&a.checked),week:w,bf:!!(b&&b.checked),mon:m})}
+function evPregWrite(f){const _pm=pregMarker(f);const _a=document.getElementById('evpreg'),_b=document.getElementById('evbf');
+ if(_a)_a.checked=_pm.state==='pregnant';if(_b)_b.checked=_pm.state==='breastfeeding';
+ const _w=document.getElementById('evpregw'),_m=document.getElementById('evbfm');
+ if(_w)_w.value=pregWeekOf(_pm)||'';if(_m)_m.value=(_pm.state==='breastfeeding'&&_pm.unit==='M')?_pm.n:'';
+ const ww=document.getElementById('evpreg-w'),mm=document.getElementById('evbf-w');
+ if(ww)ww.style.display=_pm.state==='pregnant'?'block':'none';if(mm)mm.style.display=_pm.state==='breastfeeding'?'block':'none';
+ evPregWarn()}
 function setHxFlags(hx,f){const lines=(hx||'').split('\n').filter(l=>!/^(Pregnancy|Breastfeeding):/i.test(l.trim()));
  if(f.preg)lines.push('Pregnancy: yes'+(f.tri?` (trimester ${f.tri})`:''));
  if(f.bf)lines.push('Breastfeeding: yes');
@@ -2862,7 +2991,8 @@ function triSet(id,n,fn){const h=document.getElementById(id);h.value=(+h.value==
  document.querySelectorAll('#'+id+'-chips .chipbtn').forEach((b,i)=>b.classList.toggle('on',+h.value===i+1));
  document.getElementById(id+'-warn').style.display=h.value?'none':'block';new Function(fn)();}
 function triShow(id,on){const w=document.getElementById(id+'-wrap');if(w)w.style.display=on?'block':'none';}
-function ctxFor(p){const f=hxFlags(p.hx);return{preg:f.preg,tri:f.tri,bf:f.bf,allergy:allergyOf(p.hx),age:p.age||'',wt:weightFor(p.age,lastVit(p))};}
+function ctxFor(p){const s=pregCurrent(p);return{preg:s?s.state==='pregnant':false,tri:(s&&s.tri)||0,bf:s?s.state==='breastfeeding':false,
+ allergy:allergyOf(p.hx),age:p.age||'',wt:weightFor(p.age,lastVit(p))};}
 function regularItems(p){let it=textItems(p.meds);for(const c of (p.chronic||[]))it=it.concat(textItems(c.treatment));it.forEach(x=>x.reg=true);return it;}
 function covHTML(){return `<details class="scov"><summary>إيه اللي بيفحصه التنبيه وإيه اللي مش مغطى؟</summary><div>${esc(SAFE_COVER)}</div></details>`;}
 let rxCtx=null,rxAck=false,rxCode='';
@@ -2883,7 +3013,14 @@ function rxSafetyRefreshOld(){const el=document.getElementById('rxsafe');if(!el)
  el.innerHTML=rxItems.length?safeHTML(r,rxCtx):'';}
 function pickWarnHTML(d){const p=findPatient(rxCode);const items=[drugItem(d.n)].concat(rxItems.map(m=>drugItem(m.n))).concat(regularItems(p));
  const r=safetyCheck(items,rxCtx,d.n);return safeHTML(r,rxCtx,{focus:true});}
-function npCtx(){const g=id=>document.getElementById(id);const age=g('npage')?g('npage').value:'';return{preg:!!(g('nppreg')&&g('nppreg').checked),tri:g('nptri')?+g('nptri').value||0:0,bf:!!(g('npbf')&&g('npbf').checked),allergy:g('npallergy')?g('npallergy').value:'',age:age,wt:weightFor(age)};}
+function npPregChg(which){const a=document.getElementById('nppreg'),b=document.getElementById('npbf');if(!a||!b)return;
+ if(which==='preg'&&a.checked)b.checked=false;if(which==='bf'&&b.checked)a.checked=false;
+ const w=document.getElementById('nppreg-w'),m=document.getElementById('npbf-w');
+ if(w)w.style.display=a.checked?'block':'none';if(m)m.style.display=b.checked?'block':'none';
+ npSafetyRefresh()}
+function npCtx(){const g=id=>document.getElementById(id);const age=g('npage')?g('npage').value:'';
+ const _w=+((document.getElementById('nppregw')||{}).value||0)||0;
+ return{preg:!!(g('nppreg')&&g('nppreg').checked),tri:triOfWeek(_w),week:_w,bf:!!(g('npbf')&&g('npbf').checked),allergy:g('npallergy')?g('npallergy').value:'',age:age,wt:weightFor(age)};}
 function npSafetyRefresh(){if(document.getElementById('vsafe')&&!document.getElementById('npsafe')){vSafetyRefresh(vCodeCur);return}const el=document.getElementById('npsafe');if(!el)return;const g=id=>(document.getElementById(id)||{value:''}).value;
  triShow('nptri',(document.getElementById('nppreg')||{}).checked);
  let items=npvRx.map(m=>drugItem(m.t.split(/ \d/)[0].trim().length?m.t:m.t));
@@ -2891,7 +3028,9 @@ function npSafetyRefresh(){if(document.getElementById('vsafe')&&!document.getEle
  items=items.concat(npItems.map(n=>drugItem(n))).concat(textItems(g('npmedsfree')));
  for(const [id] of CHRONIC_DEFS){const e=document.getElementById('nchq-'+id+'-rx');const b=document.getElementById('nchk-'+id);if(e&&b&&b.checked)items=items.concat(textItems(e.value));}
  const ctx=npCtx();el.innerHTML=items.length||ctx.preg||ctx.bf?safeHTML(safetyCheck(items,ctx),ctx):covHTML()+`<div class="snote">${SAFE_NOTE}</div>`;}
-function vCtx(p){const g=id=>document.getElementById(id);const vit=(document.getElementById('vvit')||{}).value||'';return{preg:!!(g('vpreg')&&g('vpreg').checked),tri:g('vtri')?+g('vtri').value||0:0,bf:!!(g('vbf')&&g('vbf').checked),allergy:allergyOf(p.hx),age:(p&&p.age)||'',wt:weightFor(p&&p.age,vit||lastVit(p))};}
+function vCtx(p){const g=id=>document.getElementById(id);const vit=(document.getElementById('vvit')||{}).value||'';
+ const _pw=+((document.getElementById('vpregw')||{}).value||0)||0;
+ return{preg:!!(g('vpreg')&&g('vpreg').checked),tri:triOfWeek(_pw),week:_pw,bf:!!(g('vbf')&&g('vbf').checked),allergy:allergyOf(p.hx),age:(p&&p.age)||'',wt:weightFor(p&&p.age,vit||lastVit(p))};}
 function vSafetyRefresh(code){const el=document.getElementById('vsafe');if(!el)return;const p=findPatient(code);
  triShow('vtri',(document.getElementById('vpreg')||{}).checked);
  const items=npvRx.map(m=>textItem(m.t));const lab=new Set(items.map(i=>i.label));
@@ -3015,9 +3154,10 @@ function visitFormData(code){
   vit:g('vvit'),exam:g('vexam'),img:g('vimg'),labs:g('vlabs'),inv:g('vinv'),dx:g('vdx')||'—',
   rx:(()=>{const a=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')});return a.length?a:['—']})(),
   notes:[g('vplan')?'Plan: '+g('vplan').replace(/\s*\n+\s*/g,' / '):'',''].filter(Boolean).join('\n')};
- const nf={preg:!!(document.getElementById('vpreg')||{}).checked,tri:+((document.getElementById('vtri')||{}).value||0)||0,bf:!!(document.getElementById('vbf')||{}).checked};if(!nf.preg)nf.tri=0;
+ const nf={preg:!!(document.getElementById('vpreg')||{}).checked,week:+((document.getElementById('vpregw')||{}).value||0)||0,
+  bf:!!(document.getElementById('vbf')||{}).checked,mon:+((document.getElementById('vbfm')||{}).value||0)||0};if(!nf.preg)nf.week=0;if(!nf.bf)nf.mon=0;
  const of=hxFlags(p?p.hx:'');
- const flagsChanged=of.preg!==nf.preg||of.bf!==nf.bf||(nf.preg&&of.tri!==nf.tri);
+ const flagsChanged=of.preg!==nf.preg||of.bf!==nf.bf||(nf.preg&&of.week!==nf.week);
  {const _pgl=pregNoteLine(nf);v.notes=_pgl?(_pgl+'\n'+notesNoPreg(v.notes)):notesNoPreg(v.notes);}
  const has=!!(g('vcc')||v.vit||v.exam||v.labs||v.img||v.inv||g('vdx')||npvRx.length||v.notes);
  return {v:v,flags:flagsChanged?nf:null,has:has};
@@ -3058,9 +3198,9 @@ function npFormData(){
    .map(([id,ar,en])=>({name:chNameFrom('nchq',id,en),since:g('nchq-'+id+'-since'),treatment:g('nchq-'+id+'-rx'),control:g('nchq-'+id+'-ctrl')}));
  const hxLines=[];
  const allergy=g('npallergy');if(allergy)hxLines.push('Drug allergy: '+allergy);
- const pg=(document.getElementById('nppreg')||{}).checked,bf=(document.getElementById('npbf')||{}).checked,tr=(document.getElementById('nptri')||{}).value||'';
- if(pg)hxLines.push('Pregnancy: yes'+(tr?` (trimester ${tr})`:''));
- if(bf)hxLines.push('Breastfeeding: yes');
+ const pg=(document.getElementById('nppreg')||{}).checked,bf=(document.getElementById('npbf')||{}).checked,wk=(document.getElementById('nppregw')||{}).value||'',mo=(document.getElementById('npbfm')||{}).value||'';
+ if(pg)hxLines.push('Pregnancy: yes'+(wk?` (week ${wk})`:''));
+ if(bf)hxLines.push('Breastfeeding: yes'+(mo?` (month ${mo})`:''));
  const surg=g('npsurg');if(surg)hxLines.push('Previous surgeries: '+surg);
  const notes=g('npnotes');if(notes)hxLines.push(notes);
  const other=g('npother');if(other)hxLines.push(other);
@@ -3161,6 +3301,8 @@ function buildReport(p){
  const hxTxt=String(p.hx||'').split('\n').filter(l=>!(anyPreg&&/^\s*(Pregnancy|Breastfeeding):/i.test(l))).join('\n').trim();
  if(hxTxt)hist.push('Other history: '+hxTxt);
  addS('MEDICAL HISTORY',hist.join('\n'));
+ const _pcs=pregCurrent(p);
+ if(_pcs)addS('PREGNANCY/LACTATION (CURRENT)','\u2066'+(_pcs.state==='pregnant'?('Pregnant \u2014 week '+(_pcs.cur||_pcs.w0||'?')):('Breastfeeding \u2014 month '+(_pcs.cur||_pcs.m0||'?')))+'\u2069');
  if(p.meds)addS('LATEST MEDICINE PATIENT ON','\u2066'+p.meds+'\u2069');
  const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='—').join(' + ');
  const visitSec=(v,title)=>{
@@ -3239,7 +3381,7 @@ function init(){
  if(/drugprops/i.test(h)){startRx('901');renderRx('901');pickDrug(DRUGS.findIndex(d=>d.n==='Glucophage 500 Mg tab'));return}
  if(/safepick/i.test(h)){startRx('901');renderRx('901');rxCtx.preg=true;rxCtx.tri=0;rxItems=[{n:'Marevan 5 mg tab',d:'',f:'',t:'',freq:'',note:''}];renderRx('901');pickDrug(DRUGS.findIndex(d=>d.n==='Klacid 500 mg tab'));return}
  if(/padfreq/i.test(h)){startRx('901');renderRx('901');rxCtx.preg=false;rxAck=true;rxItems=[{n:'Mellitofix Met 12.5/1000 tab',d:'',f:'',t:'',freq:'مرتين يوميًا',note:'بعد الأكل'},{n:'Concor 5 Mg tab',d:'',f:'',t:'',freq:'مرة يوميًا',note:'الصبح'}];previewPad('901');return}
- if(/npsafetest/i.test(h)){go('addpatient');document.getElementById('nppreg').checked=true;document.getElementById('nptri').value='1';document.getElementById('npallergy').value='حساسية بنسلين';npvRx=[{t:'Augmentin 1 Gm tab',note:'',freq:'مرتين يوميًا'},{t:'Renitec 20 mg tab',note:'',freq:''}];npvRxHTML();npSafetyRefresh();document.getElementById('npallergy').scrollIntoView();return}
+ if(/npsafetest/i.test(h)){go('addpatient');document.getElementById('nppreg').checked=true;npPregChg('preg');document.getElementById('nppregw').value='20';document.getElementById('npallergy').value='حساسية بنسلين';npvRx=[{t:'Augmentin 1 Gm tab',note:'',freq:'مرتين يوميًا'},{t:'Renitec 20 mg tab',note:'',freq:''}];npvRxHTML();npSafetyRefresh();document.getElementById('npallergy').scrollIntoView();return}
  if(/drugtest/i.test(h)){go('addpatient');const i=document.getElementById('npvrxq');i.value='mellitofix';npvDrugSearch('mellitofix');i.scrollIntoView({block:'center'});return}
  if(/dupdemo/i.test(h)){go('addpatient');document.getElementById('npclinic').value='abu';document.getElementById('npcode').value='901';document.getElementById('npname').value='احمد عبدالعزيز محمود';npDupCheck();return}
  if(/addpatientdemo/i.test(h)){go('addpatient');
