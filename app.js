@@ -1627,21 +1627,7 @@ function renderPatient(code){
   <div class="row" onclick="hxAdd('${p.code}')" style="cursor:pointer;color:#0b6e5d;font-weight:700;font-size:13px">＋ إضافة بند (من إمتى / العلاج إيه)</div>
   <div id="hxadd"></div>
  </div>`;
- const ptSum=(function(){
-  const hasHx=!!String(p.hx||'').trim(),hasMeds=!!String(p.meds||'').trim();
-  if(!(p.visits.length>=2||hasHx||hasMeds||chCur.length))return '';
-  const one=x=>{const q=String(x==null?'':x).trim();return (q&&q!=='—')?q:''};
-  const vs=allV.slice(0,6).map(x=>{const cc=one(x.v.cc),dx=one(x.v.dx);
-    const line=[cc?esc(cc):'',dx?'<b>'+esc(dx)+'</b>':''].filter(Boolean).join(' · ');
-    return `<div class="row" style="font-size:12.5px;padding:2px 0"><b>${fD(x.v.d)}</b>${line?' — '+line:''}</div>`}).join('');
-  const chNow=chCur.map(ch=>esc(ch.name)+(ch.treatment?' <span style="color:#666">('+esc(ch.treatment)+')</span>':'')).join(' · ');
-  const more=allV.length>6?`<div class="row" style="font-size:12px;color:#888">و ${allV.length-6} زيارة أقدم تحت في السجل</div>`:'';
-  return `<div class="visit" id="ptsummary" style="border:2px solid #0b6e5d;background:#f7fbf9;padding:10px 12px">
-   <div class="row" style="font-size:15.5px;font-weight:700"><span>${esc(p.name)}</span> · <span dir="ltr" style="font-weight:600">${esc(p.code)}</span>${p.age?' · <span>'+esc(p.age)+' سنة</span>':''}</div>
-   ${hasHx?`<div class="row"><b>التاريخ المرضي:</b> ${esc(String(p.hx).replace(/\n/g,' · '))}</div>`:''}
-   ${(hasMeds||chNow)?`<div class="row">${hasMeds?'<b>العلاج المنتظم:</b> <span dir="ltr">'+esc(p.meds)+'</span>':''}${(hasMeds&&chNow)?' · ':''}${chNow?'<b>أمراض مزمنة:</b> '+chNow:''}</div>`:''}
-   ${vs?`<div class="row" style="margin-top:4px"><b>الزيارات (الأحدث الأول):</b></div>${vs}`:''}${more}
-  </div>`})();
+ const summary=fileSummaryHTML(p);
  const hasCh=chGroups(p.chronic).length>0;
  const hxCard=(hasCh||hxLines.length)?`<div class="sec">التاريخ المرضي</div><div class="visit">
   ${chronicBlock}
@@ -1649,7 +1635,7 @@ function renderPatient(code){
   <div style="font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px">باقي التاريخ (عمليات / تاريخ عائلي / حساسية)</div>
   ${hxBlock}`:''}</div>`:'';
  const chHost=hasCh?'':'<div id="chronicbox" style="display:none"></div>';
- app.innerHTML=ptSum+firstCard+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
+ app.innerHTML=summary+firstCard+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
  (visits.map((v,i)=>`<div class="visit" id="vcard-${p.visits.indexOf(v)}">
    <div class="vd" onclick="visitInlineEdit('${p.code}',${p.visits.indexOf(v)})" style="cursor:pointer">زيارة ${visits.length-i} — ${fD(v.d)} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
    ${hasV(v.cc)?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
@@ -3121,6 +3107,25 @@ window.addEventListener('pagehide',()=>{
  if(view&&view.name==='addpatient'){clearTimeout(NAUTO.timer);npAutoCommit()}});
 
 /* ================= CLINICAL REPORT ================= */
+/* ===== كارت أول الملف بنفس شكل التقرير (PATIENT CLINICAL REPORT) ===== */
+function fileSummaryHTML(p){
+ const vs=p.visits||[];
+ const secs=buildReport(p);
+ const follow=secs.filter(x=>/^FOLLOW-UP/i.test(x[1]));
+ const last=follow[follow.length-1];
+ const keep=[];let skipped=0;
+ for(const sec of secs){
+  if(/^MEDICAL HISTORY/i.test(sec[1])||/^FIRST VISIT/i.test(sec[1]))keep.push(sec);
+  else if(/^FOLLOW-UP/i.test(sec[1])){if(sec===last)keep.push(sec);else skipped++;}
+ }
+ if(!keep.length)return '';
+ const first=vs[0]||{};
+ let h=`<div class="rep-outer" id="filesum"><div class="rep-doc"><div class="rep-title">PATIENT CLINICAL REPORT</div>
+ <div class="rep-head"><div><b>PATIENT:</b> <bdi>${esc(p.name)}</bdi></div><div><b>CODE:</b> ${esc(p.code)}${p.age?` &nbsp;&nbsp; <b>AGE:</b> ${esc(p.age)}`:''}</div>${fmtD(first.d)?`<div><b>FIRST VISIT:</b> ${fmtD(first.d)}</div>`:''}</div>`;
+ for(const [n,ti,b] of keep)h+=`<div class="rep-sec"><div class="rep-h">\u2756 ${[n,ti].filter(Boolean).join(' | ')} \u2756</div><div class="rep-b">${esc(b)}</div></div>`;
+ if(skipped)h+=`<div class="rep-sec"><div class="rep-b" style="color:#666">+ ${skipped} older visit(s) in the log below</div></div>`;
+ return h+'</div></div>';
+}
 function buildReport(p){
  const vs=p.visits,first=vs[0]||{};
  const sec=[];const addS=(t,b)=>{if(b&&String(b).trim())sec.push(['',t,String(b).trim()])};
@@ -3148,7 +3153,7 @@ function reportText(p){
 function reportHTML(p,brk,showClinic){
  const first=p.visits[0]||{};
  let h=`<div class="rep-doc"${brk?' style="page-break-after:always"':''}><div class="rep-title">PATIENT CLINICAL REPORT</div>
- <div class="rep-head">${showClinic?`<div><b>CLINIC:</b> ${esc(CLINICS[p.clinic].name)}</div>`:''}<div><b>PATIENT:</b> ${esc(p.name)}</div><div><b>CODE:</b> ${esc(p.code)}${p.age?` &nbsp;&nbsp; <b>AGE:</b> ${esc(p.age)}`:''}</div>${fmtD(first.d)?`<div><b>FIRST VISIT:</b> ${fmtD(first.d)}</div>`:''}</div>`;
+ <div class="rep-head">${showClinic?`<div><b>CLINIC:</b> ${esc(CLINICS[p.clinic].name)}</div>`:''}<div><b>PATIENT:</b> <bdi>${esc(p.name)}</bdi></div><div><b>CODE:</b> ${esc(p.code)}${p.age?` &nbsp;&nbsp; <b>AGE:</b> ${esc(p.age)}`:''}</div>${fmtD(first.d)?`<div><b>FIRST VISIT:</b> ${fmtD(first.d)}</div>`:''}</div>`;
  for(const [n,ti,b] of buildReport(p))h+=`<div class="rep-sec"><div class="rep-h">❖ ${[n,ti].filter(Boolean).join(' | ')} ❖</div><div class="rep-b">${esc(b)}</div></div>`;
  return h+'</div>';}
 function renderReport(code){
