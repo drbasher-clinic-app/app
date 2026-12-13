@@ -339,7 +339,28 @@ function rxMatchIdx(str){
  }
  return null;
 }
-function rxFreqBuild(){
+/* بصمة بيانات الزيارات: بتتغير بس لما الزيارات أو الروشتات تتغير — عليها بنكاش الحساب */
+function rxFreqKey(){
+ let n=0,h=0;
+ for(const p of (DB&&DB.patients)||[]){
+  for(const v of (p.visits||[])){
+   n++;
+   const s=String(v.id||v.cvid||'')+'|'+String(v.d||'')+'|'+(v.rx==null?'':String(v.rx));
+   for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;
+  }}
+ return 'n'+n+'_h'+h;
+}
+function rxFreqBuild(force){
+ const key=rxFreqKey();
+ if(!force){
+  try{
+   const c=JSON.parse(localStorage.getItem('clinic_rxf')||'null');
+   if(c&&c.k===key&&Array.isArray(c.san)&&Array.isArray(c.abu)){
+    RXF={san:new Map(c.san),abu:new Map(c.abu),dirty:false,distinct:c.d||0,hits:c.h||0,cached:true};
+    return RXF;
+   }
+  }catch(e){}
+ }
  const san=new Map(),abu=new Map();const seen=new Set();let hits=0;
  for(const p of (DB&&DB.patients)||[]){
   const cl=p.clinic==='abu'?'abu':'san',mp=cl==='abu'?abu:san;
@@ -349,7 +370,8 @@ function rxFreqBuild(){
     const i=rxMatchIdx(String(x==null?'':x));if(i==null)continue;
     mp.set(i,(mp.get(i)||0)+1);seen.add(i);hits++;
    }}}
- RXF={san:san,abu:abu,dirty:false,distinct:seen.size,hits:hits};
+ RXF={san:san,abu:abu,dirty:false,distinct:seen.size,hits:hits,cached:false};
+ try{localStorage.setItem('clinic_rxf',JSON.stringify({k:key,san:[...san],abu:[...abu],d:seen.size,h:hits}))}catch(e){}
  return RXF;
 }
 function curClinic(){
@@ -3849,4 +3871,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v59';
+const BUILD_TAG='v60';
