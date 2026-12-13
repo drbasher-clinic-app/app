@@ -1306,7 +1306,7 @@ function renderAddPatient(code){
  <div id="npvinv-pick"></div>
  <label class="fl">Plan — الخطة</label><textarea class="fi" id="npvplan" placeholder="مثال: تعديل جرعة، دايت، متابعة بعد أسبوعين"></textarea>
  <label class="fl">Treatment — الروشتة (اختر من القايمة)</label>
- <div class="dd"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" autocomplete="off">
+ <div class="dd inline"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
   <div class="ddlist" id="npvrxl" style="display:none"></div></div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="npsafe"></div>
@@ -1328,7 +1328,7 @@ function renderAddPatient(code){
 let npvRx=[];
 function npvDrugSearch(q){
  const l=document.getElementById('npvrxl');q=q.trim();
- if(!q){l.style.display='none';return}
+ if(!q){npvDrugFocus();return}
  if(!DRUGS.length){l.innerHTML='<div class="it">⏳ القايمة لسه بتتحمل — استنى ثانية وجرّب تاني</div>';fitDrop(l);l.style.display='block';return}
  const hits=drugHits(q);
  if(hits.length){l.innerHTML=hits.map(d=>`<div class="it" onclick="npvPick(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`).join('');}
@@ -1768,7 +1768,7 @@ function renderVisitForm(code){
   <div class="tw" id="vbf-warn" style="display:none"></div></div>
  <label class="fl">التشخيص (Diagnosis)</label><input class="fi" id="vdx" placeholder="مثال: GERD">
  <label class="fl">العلاج المكتوب في الزيارة (اختر من القايمة)</label>
- <div class="dd"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" autocomplete="off">
+ <div class="dd inline"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
   <div class="ddlist" id="npvrxl" style="display:none"></div></div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="vsafe"></div>
@@ -2064,7 +2064,7 @@ function visitInlineEdit(code,k){
   <div id="evinv-pick"></div>
   ${T('evdx','\u0627\u0644\u062a\u0634\u062e\u064a\u0635',v.dx,1)}
   <label class="fl">\u0627\u0644\u0639\u0644\u0627\u062c \u0627\u0644\u0645\u0643\u062a\u0648\u0628 \u0641\u064a \u0627\u0644\u0632\u064a\u0627\u0631\u0629 (\u0627\u062e\u062a\u0631 \u0645\u0646 \u0627\u0644\u0642\u0627\u064a\u0645\u0629)</label>
-  <div class="dd"><input class="fi" id="edrxq" placeholder="\u0627\u0643\u062a\u0628 \u0623\u0648\u0644 \u062d\u0631\u0648\u0641 \u0627\u0644\u062f\u0648\u0627\u0621 \u0648\u0627\u062e\u062a\u0627\u0631\u0647\u2026" oninput="edDrugSearch(this.value)" autocomplete="off">
+  <div class="dd inline"><input class="fi" id="edrxq" placeholder="\u0627\u0643\u062a\u0628 \u0623\u0648\u0644 \u062d\u0631\u0648\u0641 \u0627\u0644\u062f\u0648\u0627\u0621 \u0648\u0627\u062e\u062a\u0627\u0631\u0647\u2026" oninput="edDrugSearch(this.value)" onfocus="edDrugFocus()" onblur="edDrugBlur()" autocomplete="off">
    <div class="ddlist" id="edrxl" style="display:none"></div></div>
   <div id="edrxlist" style="margin-top:6px"></div>
   ${T('evmeds','\u0627\u0644\u0639\u0644\u0627\u062c \u0627\u0644\u0645\u0646\u062a\u0638\u0645 (\u0628\u064a\u062a\u062d\u062f\u0651\u062b \u0641\u064a \u0645\u0644\u0641 \u0627\u0644\u0645\u0631\u064a\u0636)',vm0,1)}${T('evplan','Plan \u2014 \u0627\u0644\u062e\u0637\u0629',pm?pm[1].trim():'')}${T('evn','\u0645\u0644\u0627\u062d\u0638\u0627\u062a',rest)}
@@ -2096,7 +2096,7 @@ function visitInlineEdit(code,k){
  const f0=document.getElementById('edrxq');if(f0)f0.focus();}
 function edDrugSearch(q){
  const l=document.getElementById('edrxl');if(!l)return;q=q.trim();
- if(!q){l.style.display='none';return}
+ if(!q){edDrugFocus();return}
  if(!DRUGS.length){l.innerHTML='<div class="it">\u23f3 \u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u0644\u0633\u0647 \u0628\u062a\u062a\u062d\u0645\u0644 \u2014 \u0627\u0633\u062a\u0646\u0649 \u062b\u0627\u0646\u064a\u0629 \u0648\u062c\u0631\u0651\u0628 \u062a\u0627\u0646\u064a</div>';fitDrop(l);l.style.display='block';return}
  const hits=drugHits(q);
  if(hits.length){l.innerHTML=hits.map(d=>`<div class="it" onclick="edPick(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`).join('');}
@@ -3126,6 +3126,32 @@ function renderRx(code){
  <label class="fl">التحاليل المطلوبة (كل تحليل في سطر)</label><textarea class="fi" id="xlabs" dir="ltr" placeholder="CBC&#10;HbA1c&#10;Lipid profile" oninput="padX.labs=this.value">${esc(padX.labs)}</textarea>
  <div style="height:14px"></div>
  <button class="btn p" style="width:100%" ${rxItems.length?'':'disabled'} onclick="previewPad('${p.code}')">👁 معاينة الروشتة على الباد وطباعتها</button>`;rxSafetyRefresh();}
+function ddInlineCSS(){
+ if(document.getElementById('ddinline-css'))return;
+ const s=document.createElement('style');s.id='ddinline-css';
+ s.textContent='.dd.inline .ddlist{position:static!important;left:auto!important;right:auto!important;top:auto!important;margin-top:6px;max-height:300px;overflow:auto;box-shadow:none}';
+ document.head.appendChild(s);}
+function ddOpenTop(listId,pickFn,inpId){
+ const inp=document.getElementById(inpId),l=document.getElementById(listId);
+ if(!inp||!l)return;
+ if(inp.value.trim())return;
+ ddInlineCSS();
+ if(!DRUGS.length){l.innerHTML='<div class="it">⏳ القايمة لسه بتتحمل — استنى ثانية وجرّب تاني</div>';l.style.display='block';return}
+ l.innerHTML=ddTopDrugs(12).map(d=>`<div class="it" onmousedown="event.preventDefault()" onclick="${pickFn}(${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`).join('');
+ l.scrollTop=0;l.style.display='block';}
+function ddCloseList(listId,inpId){
+ const l=document.getElementById(listId);
+ setTimeout(()=>{
+  const inp=document.getElementById(inpId);
+  if(!inp||!l)return;
+  const a=document.activeElement;
+  if(a&&(a===inp||l.contains(a)))return;
+  l.style.display='none';
+ },120);}
+function npvDrugFocus(){ddOpenTop('npvrxl','npvPick','npvrxq')}
+function npvDrugBlur(){ddCloseList('npvrxl','npvrxq')}
+function edDrugFocus(){ddOpenTop('edrxl','edPick','edrxq')}
+function edDrugBlur(){ddCloseList('edrxl','edrxq')}
 function drugFocus(){
  const inp=document.getElementById('dq'),l=document.getElementById('dlist');
  if(!inp||!l)return;
