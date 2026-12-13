@@ -1546,7 +1546,7 @@ function npvKind(i,k){const m=npvRx[i];if(!m)return;
 function npvRxHTML(){
  const el=document.getElementById('npvrxlist');if(!el)return;
  const _cw=curWt();
- el.innerHTML=npvRx.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div>${(()=>{const l=mgkgLine(m.n,String(m.t).slice(String(m.n).length),_cw);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,_cw);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,String(m.t).slice(String(m.n).length),_cw);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,String(m.t).slice(String(m.n).length),_cw);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}</div>
+ el.innerHTML=npvRx.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div>${(()=>{const l=mgkgLine(m.n,String(m.t).slice(String(m.n).length),_cw);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,_cw);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,String(m.t).slice(String(m.n).length),_cw,m.f);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,String(m.t).slice(String(m.n).length),_cw);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}</div>
   <button class="rm" onclick="npvRx.splice(${i},1);npvRxHTML()">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}
   <div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" onclick="npvKind(${i},'reg')">منتظم</button><button type="button" class="chipbtn ${m.tmp?'on':''}" onclick="npvKind(${i},'tmp')">مؤقت</button></div>
   ${m.tmp?`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" placeholder="المدة — مثال: 5 أيام" value="${esc(m.dur||'')}" oninput="npvRx[${i}].dur=this.value">`:''}
@@ -3012,9 +3012,9 @@ const DOSE_RULES=[
  {re:/^montelukast/,ageBands:[[5,4],[14,5],[999,10]],maxAbs:10,minAge:0.5,minAgeWhy:'مفيش بيانات كفاية تحت 6 شهور',
   src:'FDA label — montelukast: 4 مجم (2-5 سنين) · 5 مجم (6-14 سنة) · 10 مجم (15 سنة وأكثر)',
   url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=04b3faff-1ea1-4d2a-aa31-9d6e742e1759'},
- {re:/^(paracetamol|acetaminophen)/,max:15,maxAbs:1000,src:'FDA label — acetaminophen: 15 mg/kg q6h، حد 75 mg/kg/يوم',
+ {re:/^(paracetamol|acetaminophen)/,max:15,maxAbs:1000,maxDay:75,maxDayAbs:4000,src:'FDA label — acetaminophen: 15 mg/kg q6h، حد 75 mg/kg/يوم (وأقصى ٤ جم/يوم)',
   url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0f67c1bd-915b-4681-88dd-22f5154a80b3'},
- {re:/^ibuprofen/,max:10,maxAbs:400,src:'FDA OTC children\u2019s ibuprofen dosing chart (5-10 mg/kg للجرعة)',
+ {re:/^ibuprofen/,max:10,maxAbs:400,maxDay:40,maxDayAbs:2400,src:'FDA OTC children\u2019s ibuprofen dosing chart (5-10 mg/kg للجرعة، وأقصى ٤٠ مجم/كجم/يوم)',
   url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=009dde4c-d944-4206-8c9f-35bc8fd92715'},
  {re:/^ampicillin/,max:50,maxAbs:3000,minAge:1,minAgeWhy:'النشرة فيها جرعة من سنة وأكبر بس',vial:true,
   src:'UNASYN label (مراجعة ١١/٢٠٢٥) — ٣٠٠ مجم/كجم/يوم إجمالي (٢٠٠ أمبيسيلين + ١٠٠ سلباكتام) وريد كل ٦ ساعات = ٥٠ مجم/كجم للجرعة، وأقصى ٣ جم للجرعة، وسلباكتام أقصى ٤ جم/يوم، والعضل في الأطفال مش متحقق',
@@ -3038,7 +3038,7 @@ const DOSE_RULES=[
   url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=378461f2-7271-44a3-9da3-b39970b65d3a'},
  {re:/^(cotrimoxazole|sulfamethoxazole|trimethoprim)/,max:24,maxAbs:960,src:'FDA label — cotrimoxazole: 40 mg/kg سلفاميثوكسازول + 8 mg/kg تريميثوبريم في اليوم على جرعتين (≈24 mg/kg للجرعة من الملح الكلي)',
   url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=079c828c-148f-45b9-966e-d8906043b2a2'},
- {re:/^cetirizine/,max:0.5,maxAbs:10,src:'FDA OTC children\u2019s cetirizine: 2.5 مجم من 2 لأقل من 6 سنين (بحد 5 مجم/24 ساعة)، و5-10 مجم من 6 سنين',
+ {re:/^cetirizine/,max:0.5,maxAbs:10,maxDayAbs:10,src:'FDA OTC children\u2019s cetirizine: 2.5 مجم من 2 لأقل من 6 سنين (بحد 5 مجم/24 ساعة)، و5-10 مجم من 6 سنين',
   url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=013ce40e-37c9-4b84-b530-ed895f60ce0e'},
  {re:/^metronidazole/,max:17,maxAbs:null,src:'FDA label — metronidazole للأطفال: 35-50 mg/kg/24 ساعة على 3 جرعات (أقصى 16.7 mg/kg للجرعة)',
   url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=02046a22-a5eb-4bb7-bec7-e5a2aa55e142'}];
@@ -3228,6 +3228,21 @@ function syrLine(name,w){
  return s+localNote;
 }
 /* ليه الجرعة مش مفحوصة — سطر بيبان في سطر الدوا بدل السكوت */
+/* عدد الجرعات في اليوم من التكرار المكتوب — null يعني مش مفهوم، ومنعملش حساب يومي */
+function dosesPerDay(f){
+ const s=arNum(String(f||'')).toLowerCase().trim();
+ if(!s)return null;
+ let m=s.match(/^\s*(\d+)\s*[*x×]\s*(\d+)\s*$/);            /* 1*2 = جرعة مرتين */
+ if(m)return Math.max(1,parseInt(m[2],10));
+ m=s.match(/q\s*(\d+)\s*h/);if(m)return Math.max(1,Math.round(24/parseInt(m[1],10)));
+ m=s.match(/كل\s*(\d+)\s*ساع/);if(m)return Math.max(1,Math.round(24/parseInt(m[1],10)));
+ if(/once|مرة واحدة|مرة يومي|يوميًا|يوميا/.test(s))return 1;
+ if(/twice|مرتين/.test(s))return 2;
+ m=s.match(/(\d+)\s*(?:مرات|مرة)/);if(m)return Math.max(1,parseInt(m[1],10));
+ m=s.match(/(\d+)\s*(?:times|times a day|\/day|\/d)/);if(m)return Math.max(1,parseInt(m[1],10));
+ m=s.match(/^(\d+)$/);if(m)return Math.max(1,parseInt(m[1],10));
+ return null;
+}
 function doseUnchecked(name,doseTxt,w){
  if(!String(doseTxt||'').trim())return '';
  const row=doseRuleFor(name);if(!row)return '';
@@ -3238,7 +3253,7 @@ function doseUnchecked(name,doseTxt,w){
  if(!mgPerDose(name,doseTxt))return 'مش مفحوصة — الكمية المكتوبة مش مفهومة';
  return '';
 }
-function doseVerdict(name,doseTxt,w){
+function doseVerdict(name,doseTxt,w,freq){
  const row=doseRuleFor(name);if(!row)return null;
  const a=(w&&w.age!=null&&!isNaN(Number(w.age)))?Number(w.age):null;
  /* حد السن: مراجعة مش حكم «زائد» */
@@ -3256,8 +3271,23 @@ function doseVerdict(name,doseTxt,w){
  const overAge=ageMg!=null&&r.mg>ageMg;
  const overKg=row.max!=null&&per>row.max;
  const overAbs=row.maxAbs!=null&&r.mg>row.maxAbs;
- if(!overKg&&!overAbs&&!overBand&&!overAge)return null;
+ /* الحد اليومي: بيحسب بس لو التكرار المكتوب مفهوم */
+ let overDay=false,dayTxt='';
+ const dpd=dosesPerDay(freq);
+ if(!overKg&&!overAbs&&!overBand&&!overAge&&dpd&&(row.maxDay!=null||row.maxDayAbs!=null)){
+  const dayMg=r.mg*dpd;
+  const dayPerKg=w.kg?dayMg/w.kg:null;
+  const badKg=row.maxDay!=null&&dayPerKg!=null&&dayPerKg>row.maxDay;
+  const badAbs=row.maxDayAbs!=null&&dayMg>row.maxDayAbs;
+  if(badKg||badAbs){
+   overDay=true;
+   dayTxt='المجموع اليومي '+fmtNum(Math.round(dayMg))+' مجم على '+dpd+' جرعات'+(dayPerKg!=null?' (≈ '+fmtNum(dayPerKg)+' mg/kg/يوم)':'')+'، والحد اليومي '+(row.maxDay!=null&&badKg?(row.maxDay+' mg/kg/يوم'):'')+((row.maxDay!=null&&badKg&&row.maxDayAbs!=null)?' أو ':'')+((row.maxDayAbs!=null&&badAbs)?(fmtNum(row.maxDayAbs)+' مجم/يوم'):'');
+  }
+ }
+ if(!overKg&&!overAbs&&!overBand&&!overAge&&!overDay)return null;
  const okSrc=row.src&&row.src!=='مش متحقق';
+ if(overDay&&!overKg&&!overAbs&&!overBand&&!overAge)
+  return{kind:'dose',sev:'h',who:[name],ar:dayTxt+' — راجع التكرار أو الجرعة.'+(row.src?' · '+row.src:'')+'.'};
  let why=overAge?('الجرعة '+fmtNum(r.mg)+' مجم، وحد شريحة السن دي ('+fmtNum(ageLim)+' سنة) هو '+fmtNum(ageMg)+' مجم')
    :overBand?('الجرعة '+fmtNum(r.mg)+' مجم، وجرعة شريحة الوزن دي ('+fmtNum(w.kg)+' كجم) لحد '+fmtNum(bandKg)+' كجم هي '+fmtNum(bandMg)+' مجم')
    :(overKg?('≈ '+fmtNum(per)+' mg/kg والحد '+row.max+' mg/kg'):('الجرعة '+fmtNum(r.mg)+' مجم وأقصى جرعة '+row.maxAbs+' مجم'));
@@ -3546,7 +3576,7 @@ function addDrug(name){
 function rxListHTML(){
  if(!rxItems.length)return '<div class="empty">لسه مفيش أدوية — اختر من القايمة فوق</div>';
  const _p=findPatient(rxCode);const _r=rxCtx?rxAlertsAll(_p):{alerts:[],unchecked:[]};
- return rxItems.map((m,i)=>`<div class="rxitem"><div class="tx"><div class="a">${esc(m.n)}</div><div class="b">${esc(m.d)} · ${esc(m.f)} · ${esc(m.t)}</div>${fnote(m)?`<div class="b" dir="rtl" style="text-align:right;color:#0b6e5d;font-weight:700">${esc(fnote(m))}</div>`:''}${(()=>{const l=mgkgLine(m.n,m.d,rxCtx&&rxCtx.wt);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,rxCtx&&rxCtx.wt);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,m.d,rxCtx&&rxCtx.wt);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,m.d,rxCtx&&rxCtx.wt);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}${alertsOnly(_r.alerts.filter(a=>a.who.includes(m.n)))}${_r.unchecked.includes(m.n)?'<div class="sun">غير مفحوص (مفيش generic معروف)</div>':''}${(m.unc||rxUncName(m.n))?'<div class="sun" style="color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</div>':''}</div>
+ return rxItems.map((m,i)=>`<div class="rxitem"><div class="tx"><div class="a">${esc(m.n)}</div><div class="b">${esc(m.d)} · ${esc(m.f)} · ${esc(m.t)}</div>${fnote(m)?`<div class="b" dir="rtl" style="text-align:right;color:#0b6e5d;font-weight:700">${esc(fnote(m))}</div>`:''}${(()=>{const l=mgkgLine(m.n,m.d,rxCtx&&rxCtx.wt);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,rxCtx&&rxCtx.wt);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,m.d,rxCtx&&rxCtx.wt,m.f);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,m.d,rxCtx&&rxCtx.wt);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}${alertsOnly(_r.alerts.filter(a=>a.who.includes(m.n)))}${_r.unchecked.includes(m.n)?'<div class="sun">غير مفحوص (مفيش generic معروف)</div>':''}${(m.unc||rxUncName(m.n))?'<div class="sun" style="color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</div>':''}</div>
  <button class="rm" onclick="rxItems.splice(${i},1);rxAck=false;document.getElementById('rxlist').innerHTML=rxListHTML();rxSafetyRefresh()">✕</button></div>`).join('');}
 /* ================= PREVIEW + PRINT ON THE PAD ================= */
 function previewPad(code){
@@ -3888,4 +3918,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v61';
+const BUILD_TAG='v62';
