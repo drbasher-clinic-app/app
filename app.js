@@ -587,10 +587,12 @@ async function api(fn,args,ms){
  if(!API_URL)throw apiErr('التطبيق لسه مش متوصل بالسيرفر','NOCFG');
  const tok=getTok();if(!tok)throw apiErr('محتاج الكود السري','AUTH');
  if(!navigator.onLine)throw apiErr('مفيش نت — الإجراء ده محتاج اتصال','OFFLINE');
- const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),ms||25000);
+ const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),ms||45000);   /* أطول من قفل السيرفر (٢٠ ثانية) */
  let r;
  try{r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:tok,fn:fn,args:args||[]}),redirect:'follow',signal:ac.signal});}
- catch(e){throw apiErr('مفيش اتصال بالسيرفر','OFFLINE')}
+ catch(e){
+  if(e&&(e.name==='AbortError'||e.code===20||/abort/i.test(String(e&&e.message))))throw apiErr('السيرفر اتأخر في الرد — مش معروف إذا اتحفظ','TIMEOUT');
+  throw apiErr('مفيش اتصال بالسيرفر','OFFLINE')}
  finally{clearTimeout(tm)}
  let o;try{o=await r.json()}catch(e){throw apiErr('رد غير مفهوم من السيرفر','OFFLINE')}
  if(!o.ok){if(o.error==='AUTH')throw apiErr('الكود السري غلط','AUTH');throw apiErr(o.error||'خطأ','SERVER')}
@@ -1055,7 +1057,30 @@ const app=document.getElementById('app'),topbar=document.getElementById('topbar'
 function esc(s){return String(s??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]))}
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
 function setTop(html){topbar.innerHTML=html}
-function errToast(e){toast('حصل خطأ: '+((e&&e.message)||e))}
+function saveFailMsg(e){
+ const c=e&&e.code;
+ if(c==='TIMEOUT')return 'السيرفر اتأخر في الرد — مش معروف إذا اتحفظ. حدّث وشوف قبل ما تعيد.';
+ if(c==='OFFLINE')return 'مفيش نت — الحفظ مش اتحصل. اتأكد إن النت رجع وجرّب تاني.';
+ if(c==='AUTH')return 'الكود السري غلط — الحفظ مش اتحصل.';
+ if(c==='SERVER')return 'السيرفر رفض الحفظ: '+String((e&&e.message)||'').slice(0,120);
+ return '';
+}
+function saveUncertain(e){
+ try{
+  const old=document.getElementById('savemsg');if(old)old.remove();
+  const d=document.createElement('div');d.id='savemsg';
+  d.style.cssText='position:fixed;left:8px;right:8px;top:10px;z-index:100000;background:#7c2d12;color:#fff;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.5;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer;direction:rtl';
+  const msg=saveFailMsg(e)||('حصل خطأ: '+String((e&&e.message)||e||'').slice(0,120));
+  d.innerHTML=esc(msg)+'<div style="font-weight:800;margin-top:4px">اضغط هنا للتحديث</div>';
+  d.onclick=()=>{d.remove();try{refreshData(true)}catch(_){}};
+  document.body.appendChild(d);
+  setTimeout(()=>{try{d.remove()}catch(_){}},12000);
+ }catch(_){toast(saveFailMsg(e)||'حصل خطأ')}
+}
+function errToast(e){
+ const m=saveFailMsg(e);
+ if(m){saveUncertain(e);return}
+ toast('حصل خطأ: '+((e&&e.message)||e))}
 /* ================= PAD RENDER (A4, positions measured from his pad PDF) ================= */
 const PADW=595.92,PADH=841.92;
 function padFieldsHTML(p,items,x,mode){
@@ -1918,7 +1943,7 @@ async function chTxApply(code,gi,kind){
   toast(kind==='change'?'اتغير العلاج — القديم في العلاج السابق':kind==='add'?'اتضاف العلاج التاني':kind==='stop'?'العلاج اتوقف':'زي ما هو');
  }catch(e){
   replacePatient(Object.assign({},p,{chronic:list}));
-  toast('مش اتحفظ على السيرفر — '+String((e&&e.message)||e||'').slice(0,120));
+  saveUncertain(e);
  }
  CHBUSY=false;
  go('patient',code);
@@ -1979,7 +2004,7 @@ async function chronicSave(code){
    enqEdit({eid:newEid(),key:'patient:'+p.clinic+':'+String(code).toUpperCase()+':chronic',kind:'patient',clinic:p.clinic,code:String(code).toUpperCase(),vid:null,fields:{chronic:list},base:{},ts:Date.now(),status:'pending',err:''});
    toast('هيتحفظ لما النت يرجع');return;
   }
-  toast('مش اتحفظ — '+String((e&&e.message)||e||'').slice(0,160));
+  saveUncertain(e);
  }
 }
 function renderChronicChecklist(p){
