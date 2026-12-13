@@ -1546,7 +1546,7 @@ function npvKind(i,k){const m=npvRx[i];if(!m)return;
 function npvRxHTML(){
  const el=document.getElementById('npvrxlist');if(!el)return;
  const _cw=curWt();
- el.innerHTML=npvRx.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div>${(()=>{const l=mgkgLine(m.n,String(m.t).slice(String(m.n).length),_cw);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,_cw);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,String(m.t).slice(String(m.n).length),_cw);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}</div>
+ el.innerHTML=npvRx.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div>${(()=>{const l=mgkgLine(m.n,String(m.t).slice(String(m.n).length),_cw);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,_cw);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,String(m.t).slice(String(m.n).length),_cw);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,String(m.t).slice(String(m.n).length),_cw);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}</div>
   <button class="rm" onclick="npvRx.splice(${i},1);npvRxHTML()">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}
   <div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" onclick="npvKind(${i},'reg')">منتظم</button><button type="button" class="chipbtn ${m.tmp?'on':''}" onclick="npvKind(${i},'tmp')">مؤقت</button></div>
   ${m.tmp?`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" placeholder="المدة — مثال: 5 أيام" value="${esc(m.dur||'')}" oninput="npvRx[${i}].dur=this.value">`:''}
@@ -3111,7 +3111,9 @@ function regLineDose(name,w,row,st){
  if(cap)mg=row.maxAbs;
  const r1=x=>fmtNum(Math.round(x*10)/10);
  const ml=r1(mg/st.mgPerMl);
- return 'الحجم على '+fmtNum(w.kg)+' كجم ('+(w.est?'الوزن مقدّر من السن':'متسجل')+') — '+esc(o.t)+' مجم/كجم/يوم: <b>'+ml+' سم</b> للجرعة ('+fmtNum(Math.round(mg))+' مجم من '+esc(st.comp||'المكوّن الفعّال')+') كل ١٢ ساعة'+(cap?' · اتحددت بأقصى '+fmtNum(row.maxAbs)+' مجم للجرعة':'')+rev;
+ const freqTxt=o.doses===1?'مرة يوميًا':(o.doses===2?'كل ١٢ ساعة':(o.doses===3?'كل ٨ ساعات':('كل '+Math.round(24/o.doses)+' ساعة')));
+ if(w.est)return '<span style="color:#b45309">محتاج وزن مقاس بالكيلو — الوزن ده مقدّر من السن ('+fmtNum(w.kg)+' كجم) ومش هطلع حجم بالسم عليه. المرجع: '+esc(o.t)+' مجم/كجم/يوم على '+o.doses+' جرعات ('+freqTxt+') · الجرعة الواحدة تبقى ≈ '+fmtNum(Math.round(mg))+' مجم لو الوزن '+fmtNum(w.kg)+' كجم — تتأكد بعد ما توزنه</span>'+rev;
+ return 'الحجم على '+fmtNum(w.kg)+' كجم ('+(w.est?'الوزن مقدّر من السن':'متسجل')+') — '+esc(o.t)+' مجم/كجم/يوم: <b>'+ml+' سم</b> للجرعة ('+fmtNum(Math.round(mg))+' مجم من '+esc(st.comp||'المكوّن الفعّال')+') '+freqTxt+(cap?' · اتحددت بأقصى '+fmtNum(row.maxAbs)+' مجم للجرعة':'')+rev;
 }
 function vialLine(name,w,row){
  const a=(w.age!=null&&!isNaN(Number(w.age)))?Number(w.age):null;
@@ -3206,6 +3208,10 @@ function syrLine(name,w){
   }
  }
  const r1=x=>fmtNum(Math.round(x*10)/10);
+ if(w.est){
+  const ref=(mgAbs!=null?('الجرعة المرجعية ≈ '+fmtNum(mgAbs)+' مجم للجرعة'):(hi!=null?('المرجع '+fmtNum(lo!=null?lo:hi)+'–'+fmtNum(hi)+' مجم/كجم للجرعة'):('المرجع: '+String(row.src||''))));
+  return '<span style="color:#b45309">محتاج وزن مقاس بالكيلو — الوزن ده مقدّر من السن ('+fmtNum(w.kg)+' كجم) ومش هطلع حجم بالسم عليه · '+esc(ref)+'</span>';
+ }
  let volTxt='';
  if(mgAbs!=null)volTxt=r1(mgAbs/st.mgPerMl)+' سم';
  else if(row.maxAbs!=null&&hi==null)volTxt=r1(row.maxAbs/st.mgPerMl)+' سم';
@@ -3220,6 +3226,17 @@ function syrLine(name,w){
  const md=(srcTxt||'').replace(/^FDA labels? — /,'').replace(/^FDA OTC (label|children’s [a-z]+) — /,'');
  if(md)s+=' · المرجع: '+esc(md.slice(0,140))+localTag;
  return s+localNote;
+}
+/* ليه الجرعة مش مفحوصة — سطر بيبان في سطر الدوا بدل السكوت */
+function doseUnchecked(name,doseTxt,w){
+ if(!String(doseTxt||'').trim())return '';
+ const row=doseRuleFor(name);if(!row)return '';
+ if(row.vial||isVial(name))return '';
+ const st=drugStrength(name);
+ if(!st||!st.mgPerMl)return 'مش مفحوصة — مفيش تركيز مقروء من اسم المنتج';
+ if(!w)return 'مش مفحوصة — مفيش وزن مسجل';
+ if(!mgPerDose(name,doseTxt))return 'مش مفحوصة — الكمية المكتوبة مش مفهومة';
+ return '';
 }
 function doseVerdict(name,doseTxt,w){
  const row=doseRuleFor(name);if(!row)return null;
@@ -3529,7 +3546,7 @@ function addDrug(name){
 function rxListHTML(){
  if(!rxItems.length)return '<div class="empty">لسه مفيش أدوية — اختر من القايمة فوق</div>';
  const _p=findPatient(rxCode);const _r=rxCtx?rxAlertsAll(_p):{alerts:[],unchecked:[]};
- return rxItems.map((m,i)=>`<div class="rxitem"><div class="tx"><div class="a">${esc(m.n)}</div><div class="b">${esc(m.d)} · ${esc(m.f)} · ${esc(m.t)}</div>${fnote(m)?`<div class="b" dir="rtl" style="text-align:right;color:#0b6e5d;font-weight:700">${esc(fnote(m))}</div>`:''}${(()=>{const l=mgkgLine(m.n,m.d,rxCtx&&rxCtx.wt);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,rxCtx&&rxCtx.wt);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,m.d,rxCtx&&rxCtx.wt);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${alertsOnly(_r.alerts.filter(a=>a.who.includes(m.n)))}${_r.unchecked.includes(m.n)?'<div class="sun">غير مفحوص (مفيش generic معروف)</div>':''}${(m.unc||rxUncName(m.n))?'<div class="sun" style="color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</div>':''}</div>
+ return rxItems.map((m,i)=>`<div class="rxitem"><div class="tx"><div class="a">${esc(m.n)}</div><div class="b">${esc(m.d)} · ${esc(m.f)} · ${esc(m.t)}</div>${fnote(m)?`<div class="b" dir="rtl" style="text-align:right;color:#0b6e5d;font-weight:700">${esc(fnote(m))}</div>`:''}${(()=>{const l=mgkgLine(m.n,m.d,rxCtx&&rxCtx.wt);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,rxCtx&&rxCtx.wt);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,m.d,rxCtx&&rxCtx.wt);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,m.d,rxCtx&&rxCtx.wt);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}${alertsOnly(_r.alerts.filter(a=>a.who.includes(m.n)))}${_r.unchecked.includes(m.n)?'<div class="sun">غير مفحوص (مفيش generic معروف)</div>':''}${(m.unc||rxUncName(m.n))?'<div class="sun" style="color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</div>':''}</div>
  <button class="rm" onclick="rxItems.splice(${i},1);rxAck=false;document.getElementById('rxlist').innerHTML=rxListHTML();rxSafetyRefresh()">✕</button></div>`).join('');}
 /* ================= PREVIEW + PRINT ON THE PAD ================= */
 function previewPad(code){
@@ -3871,4 +3888,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v60';
+const BUILD_TAG='v61';
