@@ -1158,6 +1158,7 @@ function renderHome(){
   <button class="btn s" style="width:100%;margin-bottom:8px;color:#b00020" onclick="toggleMenu(false);wipeDevice()">🔒 خروج ومسح بيانات الجهاز</button>
   ${isGAS?`<button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doDriveBackup()">☁️ نسخة احتياطية على Drive دلوقتي (غير النسخة الأسبوعية التلقائية)</button>`:''}
   <button class="btn s" style="width:100%;margin-top:6px" onclick="toggleMenu(false)">إغلاق</button>
+  <div id="buildtag" style="text-align:center;font-size:11.5px;color:#8b9aa3;margin-top:10px;direction:rtl">نسخة ${BUILD_TAG}</div>
  </div></div>
  <div id="lastref" onclick="refreshData(true)" style="text-align:center;font-size:11px;color:#6b7c85;margin:2px 0 6px;cursor:pointer"></div>
  ${intakeSection()}
@@ -3564,14 +3565,5 @@ if('serviceWorker' in navigator){
 }
 
 
-/* ===== بصمة النسخة الظاهرة على الشاشة ===== */
-const BUILD_TAG='v52';
-(function(){
- try{
-  const d=document.createElement('div');
-  d.id='buildtag';d.textContent='نسخة '+BUILD_TAG;
-  d.style.cssText='position:fixed;bottom:3px;left:6px;font-size:10px;color:#8b9aa3;opacity:.8;z-index:99999;pointer-events:none;direction:rtl;background:rgba(255,255,255,.6);padding:1px 5px;border-radius:8px';
-  document.addEventListener('DOMContentLoaded',()=>{try{document.body.appendChild(d)}catch(e){}});
-  if(document.body&&document.body.appendChild){try{document.body.appendChild(d)}catch(e){}}
- }catch(e){}
-})();
+/* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
+const BUILD_TAG='v53';
