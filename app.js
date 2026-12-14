@@ -188,6 +188,19 @@ function invTick(tid,test,on){
  inp.value=parts.join(' - ');invFreqRender(tid);
  const sel=document.getElementById(tid+'-invsel');
  if(sel){const sr=document.getElementById(tid+'-invsrch');if(sr&&sr.value.trim())invSearch(tid,sr.value);else invShow(tid,sel.value);}}
+let TOKSHORT=false;
+function menuRefresh(){
+ const b=document.getElementById('bkline');
+ if(b){
+  server('apiBackupStatus').then(function(r){
+   const L=(r&&r.latest)||[];
+   if(L.length&&L[0].at){const d=cairoStamp(L[0].at)||'';b.textContent='آخر نسخة على Drive: '+(d?d.replace('T',' ').slice(0,16):L[0].name);}
+   else b.textContent='آخر نسخة على Drive: مفيش نسخة مسجلة';
+  }).catch(function(){b.textContent='آخر نسخة على Drive: مش معروفة دلوقتي'});
+ }
+ const t=document.getElementById('tokwarn');
+ if(t)t.style.display=TOKSHORT?'block':'none';
+}
 const DEMO_DRUGS=[
  {n:'Gastreg 200 mg tab',d:'1 tab',f:'3 times daily before meals',t:'2 weeks',c:'GI'},
  {n:'Colona tab',d:'1 tab',f:'3 times daily',t:'2 weeks',c:'GI'},
@@ -499,7 +512,7 @@ function drugAltHits(q){
  }
  if(!gen&&out.length)gen=out[0].gen||'';
  out.sort((a,b)=>rxFreqScore(b.d)-rxFreqScore(a.d));
- return{gen:gen,list:out.slice(0,8).map(x=>x.d)};
+ return{gen:gen,list:out.slice(0,8).map(x=>x.d),total:out.length};
 }
 function strengthOf(s){const m=String(s||'').match(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|gm|g|iu|ml|%)\b(?:\s*\/\s*\d+(?:\.\d+)?\s*(?:ml|mg|gm|g))?/i);return m?m[0]:''}
 function formOf(s){const f=String(s||'').match(/\b(tab|tabs|cap|caps|syr|susp|supp|cream|oint|drop|drops|sachet|vial|amp|inj)\b/i);return f?f[1]:''}
@@ -577,7 +590,7 @@ function newDrugHTML(q,pickFn,addFn,listId){
  const alt=drugAltHits(ADDQ);
  let h='';
  if(alt.list.length){
-  h+=`<div class="it" style="background:#eef6ff;color:#0b4a6f;font-weight:700">🔎 أدوية شبه موجودة${alt.gen?' — '+esc(alt.gen):''} (اختار واحد لاستكمال بيانات «${esc(ADDQ)}»)</div>`;
+  h+=`<div class="it" style="background:#eef6ff;color:#0b4a6f;font-weight:700">🔎 أدوية شبه موجودة${alt.gen?' — '+esc(alt.gen):''}${(alt.total&&alt.total>alt.list.length)?' (أول '+alt.list.length+' من '+alt.total+')':''} — اختار واحد لاستكمال بيانات «${esc(ADDQ)}»</div>`;
   h+=alt.list.map(d=>`<div class="it" onpointerdown="ddRowTap(event,()=>altFillNew('${addFn}','${listId}',${DRUGS.indexOf(d)}))" onclick="ddRowClick(()=>altFillNew('${addFn}','${listId}',${DRUGS.indexOf(d)}))">${esc(d.n)}<small>${esc(doseFormTxt(d))}${d.c?' · '+esc(String(d.c).split('|')[0].trim()):''}</small></div>`).join('');
  }else if(ADDQ.length>=3){
   h+=`<div class="it" style="background:#fff7ed;color:#7c2d12">مفيش دوا شبه في القايمة — كمّل بياناته يدوي</div>`;
@@ -694,13 +707,13 @@ async function syncQueue(){
     q.status='error';q.err=e.message;await queueSave();   /* kept, never dropped */
    }
   }
- }finally{syncing=false;renderSync();if(view&&view.name==='patient'&&typeof go==='function'&&!document.querySelector('input:focus,textarea:focus')){}}
+ }finally{syncing=false;renderSync();try{attFlush()}catch(e){}if(view&&view.name==='patient'&&typeof go==='function'&&!document.querySelector('input:focus,textarea:focus')){}}
 }
 window.addEventListener('online',()=>{renderSync();syncQueue();eqFlush()});
 window.addEventListener('offline',renderSync);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)asFlush();else{syncQueue();eqFlush()}});
 window.addEventListener('pagehide',()=>asFlush());
-setInterval(()=>{if(QUEUE.length)syncQueue();if(EDITS.length)eqFlush()},30000);
+setInterval(()=>{if(QUEUE.length)syncQueue();if(EDITS.length)eqFlush();if(ATTPEND.length)attFlush()},30000);
 
 /* ================= AUTOSAVE (groups A+B) ================= */
 /* small fixed pill that shows the save state while editing */
@@ -943,6 +956,7 @@ async function refreshData(manual){
   if(!nd||!nd.patients)throw new Error('bad');
   if(view.name!=='home'&&!manual){return}
   DB=nd;try{for(const _p of DB.patients){vCapture(_p);vRebaseFrom(_p)}}catch(e){}if(!DRUGS_LOADED)DRUGS=(DB.drugs||DRUGS);setTimeout(()=>{try{drugIdx()}catch(e){}},500);applyPendingAll();applyEditsAll();
+  try{await attLoadList()}catch(e){}
   try{await KV.set('db',DB);await KV.set('db_at',new Date().toISOString())}catch(e){}
   fromCache=false;lastRefAt=Date.now();lastFp='';
   if(view.name==='home'){const qi=document.getElementById('q');const q=qi?qi.value.trim().toLowerCase():'';
@@ -963,7 +977,7 @@ async function probeTick(){
  if(noVerApi||document.hidden||view.name!=='home'||!navigator.onLine||!getTok()||!API_URL||refreshing||syncing)return;
  try{
   const fp=await api('apiVersion',[],8000);if(fp&&fp.code)API_CODE=String(fp.code);
-  if(fp&&fp.tokShort&&!localStorage.getItem('tok_short_warned')){localStorage.setItem('tok_short_warned','1');try{toast('الكود السري قصير — الأفضل تغيّره لكود ١٢ حرف على الأقل')}catch(e){}}
+  if(fp&&fp.tokShort)TOKSHORT=true;
   const s=JSON.stringify(fp);
   if(!lastFp){lastFp=s;return}
   if(s!==lastFp){lastFp=s;refreshData(true)}
@@ -1300,6 +1314,7 @@ async function boot(){
   setTimeout(()=>{try{drugIdx()}catch(e){}},500);applyPendingAll();applyEditsAll();
   setTimeout(()=>{try{rxFreqBuild()}catch(e){}},600);
   try{intakeSyncServer()}catch(e){}
+  try{await attBoot()}catch(e){}
  }catch(e){toast('مشكلة في تحميل البيانات: '+e.message);if(!DB||!DB.patients)DB={patients:[],drugs:[],testMode:false};}
  init();renderSync();syncQueue();}
 /* ================= HELPERS ================= */
@@ -1480,6 +1495,8 @@ function renderMyDrugs(){
  </div>`}
  <div style="font-weight:700;margin:0 4px 8px">اللي ضفته قبل كده (${list.length})</div>
  <input class="fi" id="mdq" placeholder="دوّر في اللي ضفته…" oninput="mdFilter(this.value)" autocomplete="off" style="margin:0 0 10px">
+ <input class="fi" id="mdall" placeholder="دوّر في كل الأدوية…" oninput="mdAllSearch(this.value)" autocomplete="off" style="margin:0 0 10px">
+ <div id="mdallrows"></div>
  <div id="mdrows">
  ${list.length?list.map(d=>`<div class="card" style="padding:10px 12px;margin-bottom:8px">
    <div dir="ltr" style="font-weight:700;text-align:left">${esc(d.n)}</div>
@@ -1494,6 +1511,14 @@ function renderMyDrugs(){
 }
 /* شيل الدوا من «الأدوية الجديدة» بس — الدوا بيفضل في القاعدة وبيظهر في بحث الزيارة */
 /* فلتر شاشة «الأدوية الجديدة» — بيفلتر المعروض بس */
+function mdAllSearch(q){
+ const box=document.getElementById('mdallrows');if(!box)return;
+ const t=nName(q);
+ if(!t){box.innerHTML='';return}
+ const hits=drugHits(q).slice(0,20);
+ box.innerHTML=hits.length?hits.map(function(d){const c=String(d.c||'');const i=c.indexOf('|');
+  return '<div class="card" style="padding:9px 12px;margin-bottom:6px"><div dir="ltr" style="font-weight:700;text-align:left">'+esc(d.n)+'</div><div dir="ltr" style="font-size:11.5px;color:#0b6e5d;text-align:left">'+esc((i<0?c:c.slice(0,i)).trim()||'—')+'</div><div dir="ltr" style="font-size:11px;color:#6b7c85;text-align:left">'+esc(i<0?'بدون تصنيف':c.slice(i+1).trim())+'</div></div>'}).join(''):'<div class="empty">مفيش دوا بالاسم ده في القايمة</div>';
+}
 function mdFilter(q){
  const box=document.getElementById('mdrows');if(!box)return;
  const t=nName(q);
@@ -1616,8 +1641,10 @@ function renderHome(){
   <div style="font-weight:700;margin-bottom:12px">نسخ احتياطية</div>
   <button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doBackupPrint()">📦 نسخة PDF لكل المرضى</button>
   <button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doExportJSON()">⬇ نسخة JSON</button>
+  <div id="bkline" style="font-size:11.5px;color:#6b7c85;margin:-2px 0 10px">آخر نسخة على Drive: …</div>
   <button class="btn s" style="width:100%;margin-bottom:8px;color:#b00020" onclick="toggleMenu(false);wipeDevice()">🔒 خروج ومسح بيانات الجهاز</button>
   <button class="btn s" style="width:100%;margin-top:6px" onclick="toggleMenu(false)">إغلاق</button>
+  <div id="tokwarn" style="display:none;font-size:11px;color:#8a6d1b;margin-top:8px;line-height:1.5">الكود السري قصير (أقل من ١٢ حرف) — تحسين مش شرط، والتطبيق شغال بيه عادي</div>
   <div id="buildtag" style="text-align:center;font-size:11.5px;color:#8b9aa3;margin-top:10px;direction:rtl">نسخة ${BUILD_TAG}</div>
  </div></div>
  <div id="lastref" onclick="refreshData(true)" style="text-align:center;font-size:11px;color:#6b7c85;margin:2px 0 6px;cursor:pointer"></div>
@@ -1625,7 +1652,7 @@ function renderHome(){
  <div id="results">${listCards(list)}</div>`;
  updateRef();
 }
-function toggleMenu(o){document.getElementById("sidemenu").classList.toggle("open",!!o)}
+function toggleMenu(o){const _m=document.getElementById("sidemenu");if(_m)_m.classList.toggle("open",!!o);if(o){try{menuRefresh()}catch(e){}}}
 
 /* ---- registration date (Cairo time) ---- */
 const CAIRO_FMT=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
@@ -2318,8 +2345,10 @@ function renderPatient(code){
    ${hasV(v.inv)?`<div class="row"><b>فحوصات مطلوبة:</b> ${esc(v.inv)}</div>`:''}
    ${rxTxt(v)?`<div class="row"><b>العلاج:</b> ${esc(rxTxt(v))}</div>`:''}
    ${hasV(notesNoPreg(v.notes))?`<div class="row"><b>ملاحظات:</b> ${esc(notesNoPreg(v.notes))}</div>`:''}
+   <div id="attbox-${p.visits.indexOf(v)}"></div>
    ${apiVisitDelete()?`<div class="row" style="padding-top:0"><a onclick="visitArchive('${p.code}',${p.visits.indexOf(v)})" style="color:#b00020;font-size:12px;cursor:pointer">🗑 حذف الزيارة</a></div>`:''}
   </div>`).join(''))+`<div style="text-align:center;margin:26px 0 100px"><button class="btn s" style="font-size:12px;color:#888;padding:4px 12px" onclick="fileMenu('${p.code}')">⚙ خيارات الملف</button></div>`;
+ try{attMountAll(p)}catch(e){}
  fab.style.display='flex';
  fab.innerHTML=`<button class="btn p" onclick="startRx('${p.code}')">🖨 روشتة جديدة</button>
  <button class="btn p" onclick="go('report','${p.code}')">📄 التقرير</button>
@@ -2365,9 +2394,10 @@ function renderVisitForm(code){
  <div id="vmedsint"></div>
  <div class="empty" style="padding:0 0 4px">الاختيار من القايمة بيضيف سطر جديد تحت اللي مكتوب، ومش بيمسح أي نص قديم. لو غيّرته هنا بيتحدّث في ملف المريض، والنسخة القديمة بتفضل محفوظة في زيارة اليوم.</div>
  <label class="fl">Plan — الخطة (بتظهر في ملف المريض)</label><textarea class="fi" id="vplan" placeholder="مثال: تعديل جرعة، دايت، متابعة بعد أسبوعين"></textarea>
+ <div id="attbox-new"></div>
  <div style="height:12px"></div>`;
  npvRx=[];vCodeCur=p.code;npvRxHTML();invInit('vinv',p.clinic);vSafetyRefresh(p.code);vPregWarn(p.code);msReset('v');msChips('v');
- drRestore('visit:'+String(p.code).toUpperCase());}
+ drRestore('visit:'+String(p.code).toUpperCase());try{attMountNew(p)}catch(e){}}
 let vCodeCur='';
 function vPregLine(p){const f=hxFlags(p.hx);const a=[];if(f.preg)a.push('🤰 حمل'+(f.tri?' (ثلث '+f.tri+')':''));if(f.bf)a.push('🍼 رضاعة');return a.length?'مسجّل: '+a.join(' · '):''}
 function vReasonChg(){const n=document.getElementById('vr-new').checked;document.getElementById('vcc-l').textContent=n?'الشكوى الجديدة':'الشكوى الجديدة (لو في)';}
@@ -2700,10 +2730,10 @@ function visitInlineEdit(code,k){
   <div class="dd inline"><input class="fi" id="edrxq" placeholder="\u0627\u0643\u062a\u0628 \u0623\u0648\u0644 \u062d\u0631\u0648\u0641 \u0627\u0644\u062f\u0648\u0627\u0621 \u0648\u0627\u062e\u062a\u0627\u0631\u0647\u2026" oninput="edDrugSearch(this.value)" onfocus="edDrugFocus()" onblur="edDrugBlur()" autocomplete="off">
    <div class="ddlist" id="edrxl" style="display:none"></div></div>
   <div id="edrxlist" style="margin-top:6px"></div>
-  ${T('evmeds','\u0627\u0644\u0639\u0644\u0627\u062c \u0627\u0644\u0645\u0646\u062a\u0638\u0645 (\u0628\u064a\u062a\u062d\u062f\u0651\u062b \u0641\u064a \u0645\u0644\u0641 \u0627\u0644\u0645\u0631\u064a\u0636)',vm0,1)}${T('evplan','Plan \u2014 \u0627\u0644\u062e\u0637\u0629',pm?pm[1].trim():'')}${T('evn','\u0645\u0644\u0627\u062d\u0638\u0627\u062a',rest)}
+  ${T('evmeds','\u0627\u0644\u0639\u0644\u0627\u062c \u0627\u0644\u0645\u0646\u062a\u0638\u0645 (\u0628\u064a\u062a\u062d\u062f\u0651\u062b \u0641\u064a \u0645\u0644\u0641 \u0627\u0644\u0645\u0631\u064a\u0636)',vm0,1)}${T('evplan','Plan \u2014 \u0627\u0644\u062e\u0637\u0629',pm?pm[1].trim():'')}${T('evn','\u0645\u0644\u0627\u062d\u0638\u0627\u062a',rest)}<div id="attbox-${v.id}"></div>
   <div class="empty" style="padding:6px 0 0">\u0627\u0644\u062a\u0639\u062f\u064a\u0644\u0627\u062a \u0628\u062a\u062a\u062d\u0641\u0638 \u0644\u0648\u062d\u062f\u0647\u0627 \u0623\u062b\u0646\u0627\u0621 \u0627\u0644\u0643\u062a\u0627\u0628\u0629.</div>
   <button class="btn s" id="asundo" style="display:none;width:100%;margin-top:8px" onclick="asUndo()">\u21a9 \u062a\u0631\u0627\u062c\u0639</button>`;
- edRxHTML();invInit('evinv',p.clinic);
+ edRxHTML();invInit('evinv',p.clinic);try{attMount('attbox-'+v.id,p,v,'edit')}catch(e){}
  const vid=v.id;
  const snap={d:v.d,cc:v.cc,vit:v.vit,exam:v.exam,img:v.img,labs:v.labs,inv:v.inv,dx:v.dx,rx:Array.isArray(v.rx)?v.rx.slice():[v.rx||''],notes:v.notes||''};
  asSet({key:'visit:'+p.clinic+':'+p.code.toUpperCase()+':'+vid,kind:'visit',clinic:p.clinic,code:p.code.toUpperCase(),vid:vid,
@@ -2785,11 +2815,11 @@ function renderEditVisit(arg){
  app.innerHTML=`<div class="empty" style="padding:2px 0 8px;color:#0b6e5d">التعديلات بتتحفظ لوحدها أثناء الكتابة. تقدر ترجّع الزيارة الأصلية من الزرار اللي تحت لحد ما تخرج من الصفحة دي.</div>
  <label class="fl">تاريخ الزيارة</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="evd" value="${esc(fmtD(v.d))}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
  ${T('evcc','الشكوى',v.cc)}${vitFieldsHTML(v)}${evPregUI(v)}${T('evexam','الفحص',v.exam)}${T('evimg','الأشعة / السونار',v.img)}${T('evlabs','التحاليل',v.labs,1)}${T('evinv','فحوصات مطلوبة',v.inv)}${T('evdx','التشخيص',v.dx,1)}
- ${T('evrx','الروشتة (كل دواء في سطر)',rx,1)}${T('evmeds','العلاج المنتظم (بيتحدّث في ملف المريض)',vm0,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}
+ ${T('evrx','الروشتة (كل دواء في سطر)',rx,1)}${T('evmeds','العلاج المنتظم (بيتحدّث في ملف المريض)',vm0,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}<div id="attbox-${v.id}"></div>
  <div style="height:6px"></div>
  <button class="btn s" id="asundo" style="display:none;width:100%;margin-bottom:8px" onclick="asUndo()">رجّع الزيارة الأصلية</button>
  <button class="btn p" style="width:100%" onclick="go('patient','${p.code}')">تم</button>`;
- const vid=v.id;
+ const vid=v.id;setTimeout(function(){try{attMount('attbox-'+vid,p,v,'edit')}catch(e){}},0);
  const snap={d:v.d,cc:v.cc,vit:v.vit,exam:v.exam,img:v.img,labs:v.labs,inv:v.inv,dx:v.dx,rx:Array.isArray(v.rx)?v.rx.slice():[v.rx||''],notes:v.notes||''};
  asSet({key:'visit:'+p.clinic+':'+p.code.toUpperCase()+':'+vid,kind:'visit',clinic:p.clinic,code:p.code.toUpperCase(),vid:vid,
   snap:snap,base:snap,
@@ -4408,4 +4438,276 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v88';
+const BUILD_TAG='v89';
+
+/* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
+   الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
+   في Drive بتاع صاحب الحساب ويسجل سطر في تاب Attachments.
+   العرض بالكود السري من السيرفر — مفيش أي لينك مشاركة على صور المرضى.
+   أي مرفق ما اترفعش بيفضل ظاهر في الزيارة بعلامة حمرا ومحفوظ على الموبايل لحد ما ينجح. */
+const ATT_MAX_IMG=12*1024*1024, ATT_MAX_PDF=8*1024*1024;
+let ATTS=[], ATTPEND=[], ATTBYID={}, ATTTH={}, ATTTHASK={}, ATTBUSY=false, ATTPICK=[], ATTMNT=[];
+function attVerNum(){return parseInt(String(API_CODE||'').replace(/[^0-9]/g,''),10)||0}
+function attReady(){return !!API_URL&&attVerNum()>=24}
+function attOf(visitId){
+ if(!visitId)return [];
+ return ATTS.filter(function(a){return String(a.visit_id)===String(visitId)}).slice().sort(function(a,b){
+  const da=String(a.date||''),db=String(b.date||'');
+  if(da!==db)return da<db?-1:1;
+  const ta=String(a.ts||''),tb=String(b.ts||'');
+  return ta<tb?-1:ta>tb?1:0;
+ });
+}
+function attPendFor(v){
+ if(!v)return [];
+ return ATTPEND.filter(function(x){
+  if(x.visitId&&v.id&&String(x.visitId)===String(v.id))return true;
+  if(x.cvid&&v.cvid&&String(x.cvid)===String(v.cvid))return true;
+  return false;});
+}
+async function attPendLoad(){try{const a=await KV.get('attpend');if(Array.isArray(a))ATTPEND=a}catch(e){}}
+async function attPendSave(){try{await KV.set('attpend',ATTPEND)}catch(e){}}
+async function attLoadList(){
+ if(!attReady())return;
+ try{
+  const r=await server('apiAttList');
+  ATTS=Array.isArray(r)?r:[];
+  ATTBYID={};ATTS.forEach(function(a){ATTBYID[a.file_id]={att:a,clinic:a.clinic}});
+ }catch(e){}
+}
+async function attBoot(){try{await attPendLoad();await attLoadList();attFlush()}catch(e){}}
+function attB64Bytes(du){try{const i=String(du).indexOf(',');return Math.round((String(du).length-i-1)*0.75)}catch(e){return 0}}
+function attClinicOf(p){return (p&&p.clinic)||'san'}
+function attVisitId(v){return (v&&v.id)?String(v.id):''}
+/* ---------- العرض ---------- */
+function attBlockHTML(p,v,mode){
+ if(!attReady()){
+  return mode==='view'?'':'<div class="attnote">المرفقات محتاجة تحديث السيرفر (v24) — من غير تحديث مفيش رفع.</div>';
+ }
+ const vid=attVisitId(v), cvid=(v&&v.cvid)||'';
+ const list=attOf(vid), pend=attPendFor(v);
+ if(mode==='view'&&!list.length&&!pend.length)return '';
+ let cells='';
+ list.forEach(function(a){
+  const lb=esc(a.label||(a.kind==='pdf'?'PDF':''));
+  if(a.kind==='pdf'||/pdf$/i.test(String(a.url||''))){
+   cells+='<button class="attcell" onclick="attOpenDrive(\''+esc(a.url||'')+'\')"><span class="attpdf">PDF</span><span class="attlb">'+lb+'</span></button>';
+  }else{
+   const tid=a.thumb_id||a.file_id;
+   cells+='<button class="attcell" onclick="attOpen(\''+esc(a.file_id)+'\')"><img class="attim" data-att="'+esc(tid)+'" data-clinic="'+esc(a.clinic)+'" alt=""><span class="attlb">'+lb+'</span></button>';
+  }
+ });
+ pend.forEach(function(it){
+  const lb=esc(it.label||(it.kind==='pdf'?'PDF':''));
+  if(it.err){
+   cells+='<button class="attcell fail" onclick="attRetry(\''+esc(it.pid)+'\')"><span class="attpdf">⚠</span><span class="attlb">'+lb+'</span></button>';
+  }else{
+   cells+='<div class="attcell pend"><span class="attph">⏳</span><span class="attlb">'+lb+'</span></div>';
+  }
+ });
+ const add='<button class="attadd" onclick="attAdd(\''+esc(p.code)+'\',\''+esc(vid)+'\',\''+esc(cvid)+'\',\''+esc((v&&v.d)||'')+'\',\''+esc(attClinicOf(p))+'\')">＋ صورة أو ملف</button>';
+ if(!cells&&mode==='view')return '';
+ return '<div class="attbox"><div class="attgrid">'+cells+'</div>'+add+(pend.filter(function(x){return x.err}).length?'<div class="attnote">مرفق ما اترفعش — اضغط عليه يعيد المحاولة</div>':'')+'</div>';
+}
+function attMount(hostId,p,v,mode){
+ const el=document.getElementById(hostId);
+ if(!el)return;
+ ATTMNT=ATTMNT.filter(function(m){return m.hostId!==hostId});
+ ATTMNT.push({hostId:hostId,p:p,v:v,mode:mode});
+ el.innerHTML=attBlockHTML(p,v,mode);
+ attThumbFill();
+}
+function attRemount(){
+ ATTMNT.slice().forEach(function(m){
+  const el=document.getElementById(m.hostId);
+  if(!el){ATTMNT=ATTMNT.filter(function(x){return x!==m});return}
+  el.innerHTML=attBlockHTML(m.p,m.v,m.mode);
+ });
+ attThumbFill();
+}
+function attMountAll(p){
+ ATTMNT=ATTMNT.filter(function(m){return m.mode==='new'});
+ (p.visits||[]).forEach(function(v,i){attMount('attbox-'+i,p,v,'view')});
+}
+function attMountNew(p){attMount('attbox-new',p,null,'new')}
+/* مصغّرات: بتتجاب من السيرفر على دفعات صغيرة وبتتحفظ في الميموري للجلسة */
+async function attThumbFill(){
+ const imgs=[].slice.call(document.querySelectorAll('img[data-att]'));
+ const need=[];
+ imgs.forEach(function(im){
+  const id=im.dataset.att;
+  if(!id)return;
+  if(ATTTH[id]){im.src=ATTTH[id];return}
+  if(!ATTTHASK[id])need.push({id:id,clinic:im.dataset.clinic||'san'});
+ });
+ if(!need.length)return;
+ const byClinic={};
+ need.forEach(function(n){(byClinic[n.clinic]=byClinic[n.clinic]||[]).push(n.id)});
+ Object.keys(byClinic).forEach(async function(cl){
+  const ids=byClinic[cl].slice(0,12);
+  ids.forEach(function(id){ATTTHASK[id]=1});
+  try{
+   const r=await api('apiAttGet',[{clinic:cl,ids:ids,size:'t'}],60000);
+   (r||[]).forEach(function(x){if(x&&x.b64)ATTTH[x.id]='data:'+(x.mime||'image/jpeg')+';base64,'+x.b64});
+   imgs.forEach(function(im){const id=im.dataset.att;if(id&&ATTTH[id])im.src=ATTTH[id]});
+  }catch(e){
+   ids.forEach(function(id){delete ATTTHASK[id]});
+  }
+ });
+}
+async function attOpen(fid){
+ const rec=ATTBYID[fid];
+ const ov=document.createElement('div');ov.className='attfull';ov.id='attfull';
+ ov.innerHTML='<button class="attclose" onclick="document.getElementById(\'attfull\').remove()">✕</button><div class="empty" style="color:#fff">⏳</div>';
+ ov.onclick=function(ev){if(ev.target===ov)ov.remove()};
+ document.body.appendChild(ov);
+ try{
+  const r=await api('apiAttGet',[{clinic:(rec&&rec.clinic)||'san',ids:[fid],size:'f'}],90000);
+  const one=(r||[])[0];
+  if(!one||!one.b64)throw new Error('مش قادر أحمّل الصورة');
+  const src='data:'+(one.mime||'image/jpeg')+';base64,'+one.b64;
+  ov.innerHTML='<button class="attclose" onclick="document.getElementById(\'attfull\').remove()">✕</button><img src="'+src+'" alt="">';
+ }catch(e){
+  ov.innerHTML='<button class="attclose" onclick="document.getElementById(\'attfull\').remove()">✕</button><div class="empty" style="color:#fff">'+esc(e.message||'فشل التحميل')+'</div>';
+ }
+}
+function attOpenDrive(url){
+ if(!url){toast('مفيش لينك للملف ده');return}
+ try{window.open(url,'_blank','noopener')}catch(e){toast('افتحه من متصفح الجهاز')}
+}
+function attRetry(pid){
+ ATTPEND.forEach(function(x){if(x.pid===pid)x.err=''});
+ attPendSave();attRemount();attFlush();
+}
+/* ---------- اختيار الملفات ---------- */
+function attAdd(code,visitId,cvid,date,clinic){
+ const old=document.getElementById('attpickov');if(old)old.remove();
+ const ov=document.createElement('div');ov.id='attpickov';ov.className='attov';
+ const ctx="'"+esc(code)+"','"+esc(visitId||'')+"','"+esc(cvid||'')+"','"+esc(date||'')+"','"+esc(clinic||'san')+"'";
+ ov.innerHTML='<div class="attpanel"><div class="atth">إضافة مرفق للزيارة</div>'+
+  '<button class="attbig" onclick="attInput(\'cam\','+ctx+')">📷 صورة بالكاميرا</button>'+
+  '<button class="attbig" onclick="attInput(\'gal\','+ctx+')">🖼 صور من المعرض</button>'+
+  '<button class="attlink" onclick="attInput(\'pdf\','+ctx+')">أو ارفع ملف PDF</button>'+
+  '<button class="attcancel" onclick="document.getElementById(\'attpickov\').remove()">إلغاء</button></div>';
+ ov.onclick=function(ev){if(ev.target===ov)ov.remove()};
+ document.body.appendChild(ov);
+}
+function attInput(kind,code,visitId,cvid,date,clinic){
+ const old=document.getElementById('attpickov');if(old)old.remove();
+ const inp=document.createElement('input');inp.type='file';inp.style.display='none';
+ if(kind==='pdf')inp.accept='application/pdf';
+ else{inp.accept='image/*';if(kind==='gal')inp.multiple=true;else inp.setAttribute('capture','environment')}
+ inp.onchange=function(){
+  const fs=[].slice.call(inp.files||[]);inp.remove();
+  if(fs.length)attPick(fs,{code:code,visitId:visitId||'',cvid:cvid||'',date:date||'',clinic:clinic||'san'});
+ };
+ document.body.appendChild(inp);inp.click();
+}
+function attBmp(file){
+ return new Promise(function(res,rej){
+  if(window.createImageBitmap){createImageBitmap(file).then(res).catch(function(){attImgEl(file).then(res,rej)});return}
+  attImgEl(file).then(res,rej);
+ });
+}
+function attImgEl(file){
+ return new Promise(function(res,rej){
+  const u=URL.createObjectURL(file);const im=new Image();
+  im.onload=function(){res(im);setTimeout(function(){try{URL.revokeObjectURL(u)}catch(e){}},4000)};
+  im.onerror=function(){rej(new Error('الصورة مش مقروءة'))};
+  im.src=u;
+ });
+}
+function attDraw(bmp,w,h,q){
+ const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+ const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,w,h);
+ cx.drawImage(bmp,0,0,w,h);
+ return cv.toDataURL('image/jpeg',q);
+}
+async function attShrink(file,orig){
+ const bmp=await attBmp(file);
+ const W=bmp.width||bmp.naturalWidth||0, H=bmp.height||bmp.naturalHeight||0;
+ if(!W||!H)throw new Error('الصورة مش مقروءة');
+ const long=Math.max(W,H);
+ const cap=orig?long:Math.min(long,1200);
+ const sc=Math.min(1,cap/long);
+ const w=Math.max(1,Math.round(W*sc)),h=Math.max(1,Math.round(H*sc));
+ const q=orig?0.92:0.78;
+ const du=attDraw(bmp,w,h,q);
+ const ts=Math.min(1,320/long);
+ const th=attDraw(bmp,Math.max(1,Math.round(W*ts)),Math.max(1,Math.round(H*ts)),0.72);
+ try{if(bmp.close)bmp.close()}catch(e){}
+ return {mime:'image/jpeg',dataUrl:du,thumb:th.split(',')[1],w:w,h:h,bytes:attB64Bytes(du)};
+}
+function attReadPdf(file){
+ return new Promise(function(res,rej){
+  const fr=new FileReader();
+  fr.onload=function(){const s=String(fr.result||'');const i=s.indexOf(',');res({mime:'application/pdf',dataUrl:s,thumb:'',w:0,h:0,bytes:file.size})};
+  fr.onerror=function(){rej(new Error('الملف مش مقروء'))};
+  fr.readAsDataURL(file);
+ });
+}
+function attAutoLabel(file,date){
+ const nm=String((file&&file.name)||'').replace(/\.[a-z0-9]+$/i,'').replace(/[_\-.]+/g,' ').replace(/\s+/g,' ').trim();
+ const d=fmtD(date||todayStr());
+ if(!nm)return d;
+ if(/^[0-9 ]+$/.test(nm))return d;
+ if(/^(image|img|photo|file|blob|pxl|screenshot|fullsizeoutput|dsc|dcim|mvimg|whatsapp image|signal)\b/i.test(nm))return d;
+ if(nm.replace(/[^A-Za-z\u0600-\u06FF]/g,'').length<2)return d;
+ return nm.slice(0,24);
+}
+/* اختيار الملفات -> ضغط على الجهاز -> رفع على طول. مفيش أي نافذة في النص. */
+async function attPick(files,ctx){
+ const items=[];
+ for(const f of files){
+  const isPdf=/pdf$/i.test(f.type||'')||/\.pdf$/i.test(f.name||'');
+  try{
+   if(isPdf&&f.size>ATT_MAX_PDF){toast('الملف أكبر من ٨ ميجا');continue}
+   if(!isPdf&&f.size>ATT_MAX_IMG){toast('الصورة أكبر من ١٢ ميجا');continue}
+   const label=attAutoLabel(f,ctx.date);
+   if(isPdf){
+    const r=await attReadPdf(f);
+    items.push({kind:'pdf',label:label,mime:r.mime,dataUrl:r.dataUrl,thumb:'',w:0,h:0,bytes:r.bytes});
+   }else{
+    const r=await attShrink(f,false);
+    items.push({kind:'img',label:label,mime:r.mime,dataUrl:r.dataUrl,thumb:r.thumb,w:r.w,h:r.h,bytes:r.bytes});
+   }
+  }catch(e){toast(e.message||'فشل تجهيز الملف')}
+ }
+ if(!items.length)return;
+ items.forEach(function(it){
+  ATTPEND.push({pid:'at-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),
+   clinic:ctx.clinic||'san',code:ctx.code,visitId:ctx.visitId||'',cvid:ctx.cvid||'',date:ctx.date||todayStr(),
+   kind:it.kind,label:it.label||'',mime:it.mime,b64:String(it.dataUrl||'').split(',')[1]||'',thumb:it.thumb||'',
+   w:it.w,h:it.h,bytes:it.bytes,orig:0,err:''});
+ });
+ await attPendSave();
+ attRemount();
+ attFlush();
+}
+/* ---------- الرفع ---------- */
+async function attUploadOne(it){
+ const r=await api('apiAttAdd',[{clinic:it.clinic,visit_id:it.visitId||'',code:it.code,date:it.date||todayStr(),
+  kind:it.kind,label:it.label||'',mime:it.mime,b64:it.b64,thumb_b64:it.thumb||'',w:it.w,h:it.h,bytes:it.bytes,orig:it.orig?1:0}],150000);
+ if(!r||!r.att)throw new Error('السيرفر مرجّعش المرفق');
+ return r.att;
+}
+async function attFlush(){
+ if(ATTBUSY||!ATTPEND.length||!navigator.onLine||!getTok()||!attReady())return;
+ ATTBUSY=true;
+ try{
+  for(const it of ATTPEND.slice()){
+   if(!it.visitId&&it.cvid){const vid=SYNCVID[it.cvid];if(vid)it.visitId=String(vid)}
+   if(!it.visitId)continue;                      /* الزيارة نفسها لسه ما اترفعتش */
+   try{
+    const att=await attUploadOne(it);
+    ATTS.push(att);ATTBYID[att.file_id]={att:att,clinic:att.clinic||it.clinic};
+    if(it.thumb){if(att.thumb_id)ATTTH[att.thumb_id]='data:image/jpeg;base64,'+it.thumb}
+    ATTPEND=ATTPEND.filter(function(x){return x.pid!==it.pid});
+    await attPendSave();attRemount();
+   }catch(e){
+    it.err=(e&&e.message)||'فشل الرفع';
+    await attPendSave();attRemount();
+   }
+  }
+ }finally{ATTBUSY=false;try{await attPendSave()}catch(e){};attRemount()}
+}

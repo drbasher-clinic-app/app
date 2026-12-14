@@ -46,7 +46,7 @@ input.fi,textarea.fi,select.fi{width:100%;padding:11px 12px;border:1.5px solid v
 input.fi:focus,textarea.fi:focus{border-color:var(--teal)}
 textarea.fi{min-height:56px;resize:vertical}
 .dd{position:relative}
-.ddlist{position:absolute;top:100%;right:0;left:0;background:#fff;border:1.5px solid var(--teal);border-radius:12px;margin-top:4px;max-height:230px;overflow:auto;z-index:20;box-shadow:0 8px 24px #0002}
+.ddlist{position:absolute;top:100%;right:0;left:0;background:#fff;border:1.5px solid var(--teal);border-radius:12px;margin-top:4px;max-height:min(46vh,360px);overflow:auto;z-index:20;box-shadow:0 8px 24px #0002;-webkit-overflow-scrolling:touch}
 .ddlist .it{padding:10px 12px;font-size:14.5px;border-bottom:1px solid #f0f4f5;cursor:pointer}
 .ddlist .it:active,.ddlist .it:hover{background:#eef7f7}
 .ddlist .it small{color:var(--mut);display:block;font-size:11px}
@@ -122,3 +122,31 @@ body{padding-top:env(safe-area-inset-top)}
 .asline.on{opacity:1}
 .asline.off{color:#ffd9a3}.asline.err{color:#ffc9c2}
 #asbadge.ok{background:#166534}#asbadge.off{background:#b7791f}#asbadge.err{background:#c0392b}
+
+/* ===== المرفقات: صور أشعة / رسم قلب / تحاليل ===== */
+.attbox{margin-top:8px}
+.attgrid{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.attcell{position:relative;width:84px;height:84px;border-radius:10px;overflow:hidden;border:1px solid rgba(0,0,0,.12);background:#eef3f2;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.attcell img{width:100%;height:100%;object-fit:cover;display:block}
+.attlb{position:absolute;bottom:0;left:0;right:0;font-size:10px;background:rgba(0,0,0,.55);color:#fff;padding:1px 3px;text-align:center;direction:ltr;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.attpdf{font-size:11px;font-weight:800;color:#b00020;letter-spacing:.5px}
+.attph{font-size:20px;line-height:1}
+.attcell.pend{border:2px dashed #c9a227;background:#fffaf0;color:#8a6d1b}
+.attcell.fail{border:2px solid #b00020;background:#fff5f5;color:#b00020}
+.attadd{margin-top:8px;font-size:12.5px;font-weight:700;color:#0b6e5d;background:#fff;border:1px dashed rgba(11,110,93,.45);border-radius:8px;padding:7px 12px;cursor:pointer}
+.attnote{font-size:11.5px;color:#8a6d1b;margin-top:5px;line-height:1.5}
+.attov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:flex-end;justify-content:center}
+.attpanel{background:#fff;width:100%;max-width:520px;border-radius:14px 14px 0 0;padding:14px 14px 18px;display:flex;flex-direction:column;gap:8px;max-height:88vh;overflow:auto}
+.atth{font-size:15px;font-weight:800;color:#0b6e5d;margin-bottom:2px}
+.attbig{padding:12px;font-size:15px;font-weight:700;border:1px solid #0b6e5d;color:#0b6e5d;background:#f3fbf9;border-radius:10px;cursor:pointer}
+.attcancel{padding:10px;font-size:14px;background:none;border:none;color:#666;cursor:pointer}
+.attrow{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #eee}
+.attrow>div{flex:1 1 auto;min-width:0}
+.attrow .fi{width:100%;box-sizing:border-box}
+.attrow .rm{flex:0 0 auto;align-self:center;background:none;border:1px solid #ddd;border-radius:8px;padding:4px 8px;color:#b00020;font-size:14px;cursor:pointer}
+.attrow img{width:56px;height:56px;object-fit:contain;background:#f4f6f6;border:1px solid #e6eceb;border-radius:8px;flex:0 0 auto}
+.attrow .f{width:56px;height:56px;display:flex;align-items:center;justify-content:center;background:#f6f6f6;border-radius:8px;font-weight:800;color:#b00020;font-size:12px;flex:0 0 auto}
+.attfull{position:fixed;inset:0;background:#000;z-index:10000;display:flex;align-items:center;justify-content:center}
+.attfull img{max-width:100%;max-height:100%;object-fit:contain}
+.attclose{position:absolute;top:12px;left:12px;background:rgba(255,255,255,.92);border:none;border-radius:20px;padding:7px 13px;font-size:14px;font-weight:700;cursor:pointer;z-index:2}
+.attlink{background:none;border:none;color:#5b6f6c;font-size:12.5px;text-decoration:underline;cursor:pointer;padding:6px 0}
