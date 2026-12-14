@@ -43,34 +43,190 @@ const INVEST_GROUPS=[
  ['bone','العظام والروماتيزم (Bone / Rheum)',['X-ray (joint / spine)','DEXA scan','Vitamin D (25-OH)','Calcium + Phosphorus + ALP','PTH','Uric acid','RF + Anti-CCP','ANA','ESR + CRP','Bone scan','MRI joint','Joint aspirate analysis']],
  ['img','أشعة وتصوير (Imaging)',['Chest X-ray','Abdominal ultrasound','Pelvic ultrasound','Thyroid ultrasound','Neck Doppler','Venous Doppler (lower limbs)','Arterial Doppler (lower limbs)','Renal ultrasound','Echo','CT brain','CT chest','CT abdomen + pelvis','CT with contrast','MRI brain','MRI spine','MRI abdomen','MRCP','Upper GI endoscopy','Colonoscopy','Bronchoscopy','PET-CT','Bone scan']]];
 const INVEST_KW={dm:['dm','diabetes','سكر'],htn:['htn','hypertens','ضغط'],ihd:['ihd','angina','ischem','شرايين'],hf:['heart failure','هبوط'],ckd:['ckd','renal','kidney','كلي'],liver:['liver','hepat','كبد'],thyroid:['thyroid','غدة'],anemia:['anemia','anaemia','أنيميا','انيميا'],chest:['asthma','copd','ربو','صدر'],fever:['fever','infect','سخون'],immuno:['lupus','sle','autoimmun','rheum','vasculitis','sjogren','scleroderma','مناعة','روماتيزم','ذئبة'],celiac:['celiac','coeliac','سيلياك','gluten'],gi:['gerd','dyspepsia','pylori','ibs','crohn','colitis','gastr','هضم','معدة','قولون'],haem:['anemia','thalass','leuk','lymphoma','pancytopenia','thrombocytop','دم'],coag:['dvt','pulmonary embol','thrombo','coagul','تجلط'],endo:['cushing','addison','pcos','prolactin','hyperthyroid','adrenal','pituitary','غدد'],cardiac:['chest pain','palpitation','afib','arrhythm','cardiomyop','قلب'],renal:['aki','nephr','proteinuria','hyperkal','hyponat','كلى'],liver2:['cirrhosis','hepatitis','hcv','hbv','nafld','fatty liver','jaundice','تليف'],inf:['tb','tuberc','typhoid','brucell','hiv','malaria','bilharz','pneumonia','uti','سل','تيفود'],neuro:['stroke','epilep','migraine','neuropath','parkinson','dementia','سكتة','صرع'],pulm:['ild','pulmonary fibrosis','pneumonia','bronchiect','osa','رئوي'],bone:['osteopor','gout','arthritis','هشاشة','نقرس'],tumor:['cancer','tumor','malignan','mass','ورم']};
+
+/* ---- الأمراض المزمنة: تسمية إنجليزي، المدة بالشهور، أكتر من دوا لنفس المرض، ومرض جديد يتضاف للقايمة ---- */
+const CHCUSTOM_KEY='clinic_chronic_custom_v1';
+let NCHX=[];
+/* المدة بالشهور: رقم صغير = شهور، ورقم كبير (سنة كاملة) بيتساب زي ما هو */
+function chSince(v){
+ const t=String(v==null?'':v).trim();
+ if(!t)return '';
+ if(/^\d+$/.test(t)){
+  const n=parseInt(t,10);
+  if(n>=100)return t;
+  if(n<=0)return t;
+  if(n===1)return 'شهر';
+  if(n===2)return 'شهرين';
+  return n<=10?(n+' شهور'):(n+' شهر');
+ }
+ return t;
+}
+function chRxSplit(t){const x=String(t==null?'':t).trim();if(!x)return [];return x.split(/\s*\+\s*/).map(y=>y.trim()).filter(Boolean)}
+/* الأمراض اللي كتبها بنفسه قبل كده: من ملفات المرضى المحمّلة + آخر اللي اتكتب على الجهاز ده */
+function chCustomNames(){
+ const out=[],seen=new Set();
+ const add=nm=>{const n=String(nm==null?'':nm).trim();if(n.length<2)return;const k=chKey(n);if(!k||seen.has(k))return;
+  if(CHRONIC_DEFS.some(d=>nName(d[2])===k))return;seen.add(k);out.push(n)};
+ try{(DB&&DB.patients||[]).forEach(p=>{(p&&p.chronic||[]).forEach(c=>{if(c&&c.name)add(c.name)})})}catch(e){}
+ try{JSON.parse(localStorage.getItem(CHCUSTOM_KEY)||'[]').forEach(add)}catch(e){}
+ return out;
+}
+function chCustomSave(name){
+ const n=String(name==null?'':name).trim();if(!n)return;
+ try{const a=JSON.parse(localStorage.getItem(CHCUSTOM_KEY)||'[]');
+  if(!a.some(x=>chKey(x)===chKey(n)))a.push(n);
+  localStorage.setItem(CHCUSTOM_KEY,JSON.stringify(a.slice(-80)))}catch(e){}
+}
+/* صندوق تفاصيل المرض: واحد للثابت وواحد للمرض اللي كتبه بنفسه */
+function chBoxHTML(key,name){
+ return `<div class="chronic-q" id="nchq-${key}" style="display:none">
+  <div class="qt" dir="ltr" style="text-align:left">${esc(name)}</div>
+  ${key==='other'?`<input class="fi" id="nchq-other-name" placeholder="اسم المرض — مثال: القولون العصبي" oninput="npSafetyRefresh()">`:''}
+  <input class="fi" id="nchq-${key}-since" inputmode="numeric" placeholder="من كام شهر؟ مثال: 24">
+  <div class="dd"><input class="fi" id="nchq-${key}-rxq" placeholder="العلاج — اكتب أو اختار من القايمة (تقدر تضيف أكتر من دوا)" oninput="npChronicDrugSearch('${key}',this.value)" autocomplete="off">
+   <div class="ddlist" id="nchq-${key}-rxl" style="display:none"></div></div>
+  <div class="chiprow" id="nchq-${key}-rxlist" style="margin:0"></div>
+  <input class="fi" type="hidden" id="nchq-${key}-rx" oninput="chRxRender('${key}')">
+  <div id="nchq-${key}-tx" style="font-size:12px;color:#666"></div>
+  <select class="fi" id="nchq-${key}-ctrl">${ctrlOptionsHTML('')}</select>
+ </div>`;
+}
+function npChRender(){
+ const g=document.getElementById('npChkGrid'),q=document.getElementById('npChkQs');
+ if(!g||!q)return;
+ g.innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>`<label class="chk"><input type="checkbox" id="nchk-${id}" onchange="npChkToggle('${id}')"> ${en}</label>`).join('');
+ q.innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>chBoxHTML(id,en)).join('');
+ NCHX=chCustomNames();
+ const eg=document.getElementById('npChExtraGrid'),eq=document.getElementById('npChExtraQs');
+ if(eg)eg.innerHTML=NCHX.map((nm,i)=>`<label class="chk"><input type="checkbox" id="nchk-c${i}" onchange="npChkToggle('c${i}')"> ${esc(nm)}</label>`).join('');
+ if(eq)eq.innerHTML=NCHX.map((nm,i)=>chBoxHTML('c'+i,nm)).join('');
+}
+/* مرض مش في القايمة: بيتضاف، وبيفضل ظاهر المرات الجاية */
+function npChAdd(){
+ const el=document.getElementById('npchnew');if(!el)return;
+ const nm=String(el.value||'').trim();
+ if(nm.length<2){toast('اكتب اسم المرض الأول');el.focus();return}
+ chCustomSave(nm);npChRender();
+ const i=NCHX.findIndex(x=>chKey(x)===chKey(nm));
+ if(i<0){toast('مش قادر يضيف المرض — جرّب تاني');return}
+ const b=document.getElementById('nchk-c'+i);if(b){b.checked=true;npChkToggle('c'+i)}
+ el.value='';npAutoSoon();
+ toast('اتضاف للمرض المزمن: '+nm);
+ const si=document.getElementById('nchq-c'+i+'-since');
+ if(si)setTimeout(()=>{try{si.scrollIntoView({block:'center',behavior:'smooth'});si.focus()}catch(e){}},80);
+}
+/* الأدوية بتتخزن نص واحد مفصول بـ + زي الأول بالظبط — الخانات بقت شرائح بس */
+function chRxRender(key){
+ const box=document.getElementById('nchq-'+key+'-rxlist');if(!box)return;
+ const hid=document.getElementById('nchq-'+key+'-rx');
+ const list=chRxSplit(hid?hid.value:'');
+ box.innerHTML=list.map((t,i)=>`<span class="chipbtn on" style="display:inline-flex;align-items:center;gap:6px;max-width:100%"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t)}</span><span onclick="chRxDel('${key}',${i})" style="cursor:pointer;font-weight:800;padding:0 2px">✕</span></span>`).join('');
+}
+function chRxSet(key,text){const hid=document.getElementById('nchq-'+key+'-rx');if(hid)hid.value=String(text==null?'':text).trim();chRxRender(key)}
+function chRxAdd(key,text){
+ const hid=document.getElementById('nchq-'+key+'-rx');if(!hid)return;
+ const add=String(text==null?'':text).trim();if(!add)return;
+ const list=chRxSplit(hid.value);
+ if(!list.some(x=>chKey(x)===chKey(add)))list.push(add);
+ hid.value=list.join(' + ');
+ chRxRender(key);npSafetyRefresh();npAutoSoon();
+}
+function chRxDel(key,i){
+ const hid=document.getElementById('nchq-'+key+'-rx');if(!hid)return;
+ const list=chRxSplit(hid.value);list.splice(i,1);hid.value=list.join(' + ');
+ chRxRender(key);npSafetyRefresh();npAutoSoon();
+}
+/* لو المسودة رجعت والقيم موجودة، نعلّم على المرض صاحبه */
+function npChTicksFromValues(){
+ const tick=key=>{const b=document.getElementById('nchk-'+key);if(!b||b.checked)return;
+  const si=document.getElementById('nchq-'+key+'-since'),rx=document.getElementById('nchq-'+key+'-rx');
+  if((si&&si.value.trim())||(rx&&rx.value.trim())){b.checked=true;npChkToggle(key)}};
+ CHRONIC_DEFS.forEach(d=>tick(d[0]));
+ NCHX.forEach((nm,i)=>tick('c'+i));
+}
+function npChronicCollected(){
+ const out=[],seen=new Set();
+ const push=(nm,si,rx,ct)=>{const k=chKey(nm);if(!k||seen.has(k))return;seen.add(k);
+  out.push({name:nm,since:chSince(si),treatment:String(rx==null?'':rx).trim(),control:ct||''})};
+ for(const [id,ar,en] of CHRONIC_DEFS){
+  const b=document.getElementById('nchk-'+id);if(!b||!b.checked)continue;
+  const nm=chNameFrom('nchq',id,en);if(!nm)continue;
+  const si=document.getElementById('nchq-'+id+'-since'),rx=document.getElementById('nchq-'+id+'-rx'),ct=document.getElementById('nchq-'+id+'-ctrl');
+  push(nm,si?si.value:'',rx?rx.value:'',ct?ct.value:'');
+ }
+ NCHX.forEach((nm,i)=>{
+  const b=document.getElementById('nchk-c'+i);if(!b||!b.checked)return;
+  const si=document.getElementById('nchq-c'+i+'-since'),rx=document.getElementById('nchq-c'+i+'-rx'),ct=document.getElementById('nchq-c'+i+'-ctrl');
+  push(nm,si?si.value:'',rx?rx.value:'',ct?ct.value:'');
+ });
+ return out;
+}
+
 const CHRONIC2INV={dm:'dm',htn:'htn',ihd:'ihd',hf:'hf',ckd:'ckd',asthma:'chest',thyroid:'thyroid',liver:'liver'};
 let invState={};
+/* ---- التحاليل المطلوبة: البحث العام هو نفس خانة الفحص على الشاشة — تكتب، تختار، والاسم يفضل مكتوب فيها ---- */
+let INVMATCH={};
 function invInit(tid,clinic){
  invState[tid]={manual:false,clinic:clinic||null};
  const host=document.getElementById(tid+'-pick');if(!host)return;
- /* الأكثر طلبًا ظاهرة هنا على طول — من غير بوب أب ولا زرار */
- host.innerHTML=`<div class="chk-grid" id="${tid}-usual" style="margin-top:6px"></div>
- <button type="button" class="btn s" style="width:100%;margin-top:6px" onclick="invOpen('${tid}')">🔬 باقي التحاليل</button>`;
+ host.innerHTML=`<div class="chk-grid" id="${tid}-usual" style="margin-top:6px"></div>`;
  invFreqRender(tid);
 }
-/* البلوك مش ثابت في الفورم: بيتفتح في نافذة منبثقة لما يدوس الزرار */
-function invOpen(tid){
- if(document.getElementById(tid+'-invov'))return;
- const ov=document.createElement('div');ov.id=tid+'-invov';
- ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70;display:flex;align-items:flex-end;justify-content:center';
- ov.innerHTML=`<div style="background:#fff;width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
-   <div style="font-weight:800">التحاليل المطلوبة</div>
-   <button type="button" class="btn s" style="padding:4px 18px;width:auto;flex:0 0 auto" onclick="invClose('${tid}')">تم</button></div>
-  <select class="fi" id="${tid}-invsel" onchange="invState['${tid}'].manual=true;invShow('${tid}',this.value)"></select>
-  <input class="fi" id="${tid}-invsrch" style="margin-top:6px" dir="ltr" placeholder="🔍 ابحث في كل التحاليل (مثال: ANA, celiac, vitamin D)" oninput="invSearch('${tid}',this.value)">
-  <div class="chk-grid" id="${tid}-invpanel" style="margin-top:6px"></div>
-  <div class="empty" style="padding:2px 0 4px">اختار تحليل يتحط في الخانة، شيل العلامة يتمسح. وتقدر تكتب أي تحليل بنفسك برضه.</div>
-  <div style="height:6px"></div></div>`;
- ov.onclick=e=>{if(e.target===ov)invClose(tid)};
- document.body.appendChild(ov);
- invRefresh(tid);}
-function invClose(tid){const ov=document.getElementById(tid+'-invov');if(ov)ov.remove();}
+/* الخانة بتتكتب على شكل «تحليل - تحليل - …»؛ اللي بيتكتب دلوقتي هو آخر جزء */
+function invSegs(v){return String(v==null?'':v).split(/\s+-\s+|,|\u060C|\/|\+|؛|;/).map(x=>x.trim()).filter(Boolean)}
+function invQuery(tid){
+ const inp=document.getElementById(tid);if(!inp)return '';
+ const raw=String(inp.value||'');if(!raw.trim())return '';
+ const segs=raw.split(/\s+-\s+|,|\u060C|\/|\+|؛|;/);
+ return String(segs[segs.length-1]||'').trim();
+}
+/* بحث واحد في كل أقسام التحاليل، والنتايج مرتبة: المطابق بالحرف الأول */
+function invMatch(t,limit){
+ const out=[],seen=new Set();
+ const toks=String(t||'').split(' ').filter(Boolean);
+ for(const g of INVEST_GROUPS){
+  const gar=g[1],tests=g[2]||[];
+  const ng=nName(gar);
+  for(const test of tests){
+   if(seen.has(test))continue;
+   const nt=nName(test);
+   let ok=true;for(const k of toks){if(nt.indexOf(k)<0&&ng.indexOf(k)<0){ok=false;break}}
+   if(!ok)continue;
+   seen.add(test);
+   let tier=4;
+   if(nt===t)tier=0;
+   else if(nt.startsWith(t))tier=1;
+   else if(nt.split(' ').some(w=>w.startsWith(t))||ng.split(' ').some(w=>w.startsWith(t)))tier=2;
+   out.push({t:test,s:gar,tier:tier});
+  }
+ }
+ out.sort((a,b)=>a.tier-b.tier||a.t.length-b.t.length||a.t.localeCompare(b.t));
+ return out.slice(0,limit||14).map(x=>({t:x.t,s:x.s}));
+}
+function invType(tid){
+ invFreqRender(tid);
+ const box=document.getElementById(tid+'-invlist');if(!box)return;
+ const t=nName(invQuery(tid));
+ if(!t){box.style.display='none';box.innerHTML='';INVMATCH[tid]=[];return}
+ if(!INVEST_GROUPS.length){box.innerHTML='<div class="it">⏳ قايمة التحاليل لسه بتتحمل — استنى ثانية</div>';box.style.display='block';return}
+ const rows=invMatch(t,14);INVMATCH[tid]=rows;
+ box.innerHTML=rows.length?rows.map((r,i)=>`<div class="it" onmousedown="event.preventDefault()" onclick="invPickInline('${tid}',${i})">${esc(r.t)}<small>${esc(r.s)}</small></div>`).join('')
+  :`<div class="it" style="color:#7c2d12">مفيش تحليل بالاسم ده في القايمة — كمّل كتابته في الخانة وهو هيتحفظ زي ما هو</div>`;
+ box.style.display='block';box.scrollTop=0;
+}
+function invHideLater(tid){setTimeout(()=>{const b=document.getElementById(tid+'-invlist');if(b)b.style.display='none'},200)}
+function invPickInline(tid,i){
+ const r=(INVMATCH[tid]||[])[i];if(!r)return;
+ const inp=document.getElementById(tid);if(!inp)return;
+ const segs=invSegs(inp.value);
+ if(segs.length)segs.pop();                                    /* آخر جزء هو اللي كان بيتكتب */
+ if(!segs.some(x=>x.toLowerCase()===String(r.t).toLowerCase()))segs.push(r.t);
+ inp.value=segs.join(' - ')+' - ';
+ const box=document.getElementById(tid+'-invlist');if(box){box.style.display='none';box.innerHTML=''}
+ invFreqRender(tid);
+ try{npSafetyRefresh()}catch(e){}
+ try{inp.focus()}catch(e){}
+}
 function invSuggestIds(){
  const out=[];
  for(const cid of Object.keys(CHRONIC2INV)){
@@ -83,45 +239,13 @@ function invSuggestIds(){
 function invRefresh(tid){
  const st=invState[tid];if(!st)return;
  invFreqRender(tid);
- const sel=document.getElementById(tid+'-invsel');if(!sel)return;      /* البوب أب مش مفتوح: خلاص */
- const sug=invSuggestIds();
- const ordered=[...INVEST_GROUPS].sort((a,b)=>(sug.includes(b[0])?1:0)-(sug.includes(a[0])?1:0));
- sel.innerHTML=ordered.map(([gid,ar])=>`<option value="${gid}">${sug.includes(gid)?'⭐ ':''}${ar}</option>`).join('');
- if(!st.manual)sel.value=sug[0]||'general';
- invShow(tid,sel.value);}
-function invSearch(tid,q){
- const raw=q.trim();
- const sel=document.getElementById(tid+'-invsel');
- const panel=document.getElementById(tid+'-invpanel');
- if(!raw){const s0=document.getElementById(tid+'-invsel');if(s0)invShow(tid,s0.value);return}
- if(!INVEST_GROUPS.length){panel.innerHTML='<div class="empty">⏳ قايمة التحاليل لسه بتتحمل — استنى ثانية</div>';return}
- const t=nName(raw);const toks=t.split(' ').filter(Boolean);
- const cur=' '+document.getElementById(tid).value.toLowerCase()+' ';
- const T=[[],[],[],[],[]];const seen=new Set();
- for(const g of INVEST_GROUPS){
-  const gid=g[0],gar=g[1],tests=g[2]||[];
-  const ng=nName(gar);
-  for(const test of tests){
-   if(seen.has(test))continue;
-   const nt=nName(test);
-   let ok=true;for(const k of toks){if(nt.indexOf(k)<0&&ng.indexOf(k)<0){ok=false;break}}
-   if(!ok)continue;
-   seen.add(test);
-   let tier;
-   if(nt===t)tier=0;
-   else if(nt.startsWith(t))tier=1;
-   else if(nt.split(' ').some(w=>w.startsWith(t))||ng.split(' ').some(w=>w.startsWith(t)))tier=2;
-   else tier=4;
-   T[tier].push({t:test,s:gar});
-  }
- }
- const rows=[];for(const tier of T)for(const x of tier)rows.push(x);
- const secOn=!!(invState[tid]&&invState[tid].manual);
- const curName=(()=>{const g=INVEST_GROUPS.find(x=>x[0]===sel.value);return g?g[1]:''})();
- const head='<div class="empty" style="padding:0 0 6px;font-size:12px;text-align:start">🔎 بتبحث في كل الأقسام'+
-  (secOn&&curName?' — القسم المفتوح ('+esc(curName)+') مش بيحدد النتايج':'')+'</div>';
- invFreqRender(tid);
- panel.innerHTML=head+(rows.slice(0,80).map(x=>`<label class="chk"><input type="checkbox" ${cur.includes(' '+x.t.toLowerCase()+' ')?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${esc(x.t)}"> ${esc(x.t)} <small style="color:#888">· ${esc(x.s)}</small></label>`).join('')||'<div class="empty">مفيش نتيجة — اكتب التحليل في الخانة فوق</div>');}
+ const box=document.getElementById(tid+'-invlist');
+ if(box&&box.style.display!=='none')invType(tid);
+}
+function invClose(tid){const ov=document.getElementById(tid+'-invov');if(ov)ov.remove();}
+function invOpen(tid){invType(tid);}
+function invSearch(tid,q){const inp=document.getElementById(tid);if(inp&&q!=null)inp.value=q;invType(tid);}
+
 /* ---- الأكثر طلبًا: من زياراته هو، آخر ١٢ شهر، بنفس كتابته ---- */
 let INV_FREQ_DB=null,INV_FREQ_CACHE=null,INV_FREQ_CLINIC='';
 function invFreqPass(cut,clinic){
@@ -932,6 +1056,7 @@ function drRestore(k){
  Object.keys(o.checks||{}).forEach(id=>{const el=document.getElementById(id);if(el&&el.checked!==!!o.checks[id]){el.checked=!!o.checks[id];el.dispatchEvent(new Event('change',{bubbles:true}))}});
  Object.keys(o.vals||{}).forEach(id=>{const el=document.getElementById(id);if(el){el.value=o.vals[id];el.dispatchEvent(new Event('input',{bubbles:true}))}});
  if(view.name==='addpatient'&&o.npItems&&o.npItems.length){npItems=o.npItems.slice();npMedsHTML()}
+ if(view.name==='addpatient'){try{npChTicksFromValues()}catch(e){}}
  if(o.npvRx&&o.npvRx.length){npvRx=o.npvRx.map(x=>Object.assign({},x));npvRxHTML()}
  drBanner();}
 function drBanner(){
@@ -1768,9 +1893,15 @@ function renderAddPatient(code){
  <label class="fl">الاسم</label><input class="fi" id="npname" placeholder="اسم المريض" oninput="npDupCheck()"><div id="npdup"></div>
  <label class="fl">السن</label><input class="fi" id="npage" type="number" dir="ltr" placeholder="مثال: 45">
  <label class="fl">العنوان</label><input class="fi" id="npaddr" placeholder="القرية / الشارع">
- <label class="fl">التاريخ المرضي — الأمراض المزمنة (اختار الموجود عنده — هتظهر تفاصيله لوحده)</label>
+ <label class="fl">التاريخ المرضي — الأمراض المزمنة (Chronic diseases)</label>
  <div class="chk-grid" id="npChkGrid"></div>
  <div id="npChkQs"></div>
+ <div class="chk-grid" id="npChExtraGrid" style="margin-top:6px"></div>
+ <div id="npChExtraQs"></div>
+ <div style="display:flex;gap:6px;margin-top:6px;align-items:stretch">
+  <input class="fi" id="npchnew" style="flex:1;margin:0" placeholder="مرض تاني مش في القايمة؟ اكتبه وضيفه" onkeydown="if(event.key==='Enter'){event.preventDefault();npChAdd()}">
+  <button type="button" class="btn s" style="width:auto;flex:0 0 auto;margin:0;padding:0 14px" onclick="npChAdd()">＋ ضيف</button>
+ </div>
  <div style="font-size:12.5px;font-weight:700;color:var(--mut);margin:10px 0 2px">باقي التاريخ (عمليات / تاريخ عائلي / حساسية)</div>
  <label class="fl">ملاحظات (مرض أو حاجة مش موجودة في الاختيارات فوق)</label><textarea class="fi" id="npnotes" placeholder="مثال: صدفية من 2015، أو أي مرض تاني"></textarea>
  <label class="fl">حساسية من أدوية أو حاجة معينة؟</label><input class="fi" id="npallergy" placeholder="مثال: حساسية بنسلين — أو اكتب لا يوجد" oninput="npSafetyRefresh()">
@@ -1807,7 +1938,8 @@ function renderAddPatient(code){
  <label class="fl">Radiology — أشعة / سونار</label><textarea class="fi" id="npvimg" placeholder="Abdominal US: ..." dir="ltr"></textarea>
  <label class="fl">Problem list</label><textarea class="fi" id="npvpl" placeholder="1. Uncontrolled T2DM  2. HTN  3. Obesity" dir="ltr"></textarea>
  <label class="fl">Diagnosis — التشخيص</label><input class="fi" id="npvdx" placeholder="مثال: T2DM uncontrolled + HTN" dir="ltr" oninput="invRefresh('npvinv')">
- <label class="fl">Investigation needed — فحوصات مطلوبة</label><input class="fi" id="npvinv" placeholder="CBC - HbA1c - lipid profile" dir="ltr" oninput="invRefresh('npvinv')">
+ <label class="fl">Investigation needed — فحوصات مطلوبة</label><div class="dd"><input class="fi" id="npvinv" placeholder="اكتب اسم التحليل — CBC, HbA1c, ANA, سونار…" dir="ltr" oninput="invType('npvinv')" onblur="invHideLater('npvinv')" autocomplete="off">
+  <div class="ddlist" id="npvinv-invlist" style="display:none"></div></div>
  <div id="npvinv-pick"></div>
  <label class="fl">Plan — الخطة</label><textarea class="fi" id="npvplan" placeholder="مثال: تعديل جرعة، دايت، متابعة بعد أسبوعين"></textarea>
  <label class="fl">Treatment — الروشتة (اختر من القايمة)</label>
@@ -1816,17 +1948,7 @@ function renderAddPatient(code){
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="npsafe"></div>
  <div style="height:12px"></div>`;
- document.getElementById('npChkGrid').innerHTML=CHRONIC_DEFS.map(([id,ar])=>`<label class="chk"><input type="checkbox" id="nchk-${id}" onchange="npChkToggle('${id}')"> ${ar}</label>`).join('');
- document.getElementById('npChkQs').innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>`<div class="chronic-q" id="nchq-${id}" style="display:none">
-  <div class="qt">${ar} (${en})</div>
-  ${id==='other'?`<input class="fi" id="nchq-other-name" placeholder="اسم المرض — مثال: القولون العصبي" oninput="npSafetyRefresh()">`:''}
-  <input class="fi" id="nchq-${id}-since" placeholder="من امتى؟ مثال: 2021">
-  <div class="dd"><input class="fi" id="nchq-${id}-rxq" placeholder="العلاج اللي بياخده ليه — اكتب أو اختر من القايمة" oninput="npChronicDrugSearch('${id}',this.value)" autocomplete="off">
-   <div class="ddlist" id="nchq-${id}-rxl" style="display:none"></div></div>
-  <input class="fi" id="nchq-${id}-rx" dir="ltr" oninput="npSafetyRefresh()" placeholder="العلاج (بيتملي من القايمة أو اكتبه بنفسك)">
-  <div id="nchq-${id}-tx" style="font-size:12px;color:#666"></div>
-  <select class="fi" id="nchq-${id}-ctrl">${ctrlOptionsHTML('')}</select>
- </div>`).join('');
+ npChRender();
  npItems=[];npMedsHTML();npvRx=[];npvRxHTML();invInit('npvinv');npChTxLines();
  npDupCodeAck=false;NPC=null;const ep=code?findPatient(code):null;if(ep)npCompleteSetup(ep);
  drRestore('addpatient:'+(NPC||'new'));}
@@ -1901,7 +2023,7 @@ function npvRxHTML(){
   <button class="rm" onclick="npvRx.splice(${i},1);npvRxHTML()">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}
   <div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" onclick="npvKind(${i},'reg')">منتظم</button><button type="button" class="chipbtn ${m.tmp?'on':''}" onclick="npvKind(${i},'tmp')">مؤقت</button></div>
   ${m.tmp?`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" placeholder="المدة — مثال: 5 أيام" value="${esc(m.dur||'')}" oninput="npvRx[${i}].dur=this.value">`:''}
-  <div style="margin-top:6px;font-size:12px;color:var(--mut)">كام مرة؟</div>${freqChipsHTML(m.freq,'npvFreqSet',i,m.al)}${(()=>{const _al=drugAlts(m.n);if(!_al.length)return '';const _op=!!m._alts;return `<div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${_op?'on':''}" onclick="npvAltToggle(${i})">بدائل بنفس المادة (${_al.length})</button></div>`+(_op?`<div class="chiprow" style="margin-top:4px;flex-wrap:wrap">`+_al.map(d=>`<button type="button" class="chipbtn" onclick="npvSwap(${i},${DRUGS.indexOf(d)})">${esc(d.n)}</button>`).join('')+`</div>`:'')})()}
+  <div style="margin-top:6px;font-size:12px;color:var(--mut)">كام مرة؟${m.freq?` <b style="color:#0b6e5d">${esc(m.freq)}</b>`:''}</div>${freqChipsHTML(m.freq,'npvFreqSet',i,m.al)}${(()=>{const _al=drugAlts(m.n);if(!_al.length)return '';const _op=!!m._alts;return `<div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${_op?'on':''}" onclick="npvAltToggle(${i})">بدائل بنفس المادة (${_al.length})</button></div>`+(_op?`<div class="chiprow" style="margin-top:4px;flex-wrap:wrap">`+_al.map(d=>`<button type="button" class="chipbtn" onclick="npvSwap(${i},${DRUGS.indexOf(d)})">${esc(d.n)}</button>`).join('')+`</div>`:'')})()}
   ${m.fixm?`<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none">${esc(m.note)}</span></div>`:`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" list="npvnotes" placeholder="طريقة الإعطاء / امتى — بالعربي (اختياري)" value="${esc(m.note)}" oninput="npvRx[${i}].note=this.value">`}${m.unv||''}</div>`).join('');
  setTimeout(npSafetyRefresh,0);
  if(!document.getElementById('npvnotes')){const dl=document.createElement('datalist');dl.id='npvnotes';dl.innerHTML=['بعد الأكل','قبل الأكل','الصبح','بالليل','قبل النوم','على معدة فاضية','عند اللزوم'].map(c=>`<option value="${c}">`).join('');document.body.appendChild(dl);}
@@ -1914,17 +2036,36 @@ function npChkToggle(id){
  }
  invRefresh('npvinv');}
 function npChronicDrugSearch(id,q){
- const l=document.getElementById('nchq-'+id+'-rxl');q=q.trim().toLowerCase();
+ const l=document.getElementById('nchq-'+id+'-rxl');if(!l)return;
+ q=String(q==null?'':q).trim();
  if(!q){l.style.display='none';return}
+ if(!DRUGS.length){l.innerHTML='<div class="it">⏳ القايمة لسه بتتحمل — استنى ثانية وجرّب تاني</div>';l.style.display='block';return}
  const hits=drugHits(q);
- l.innerHTML=hits.map(d=>`<div class="it" onclick="npChronicPick('${id}',${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`).join('')||'<div class="it">لا يوجد في القايمة</div>';
- l.style.display='block';}
+ l.innerHTML=hits.map(d=>`<div class="it" onclick="npChronicPick('${id}',${DRUGS.indexOf(d)})">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`).join('')
+  +`<div class="it" style="color:#0b6e5d;font-weight:700" onclick="npChronicAddNew('${id}')">➕ ضيف «${esc(q)}» كدوا جديد للقايمة</div>`;
+ l.style.display='block';l.scrollTop=0;}
 function npChronicPick(id,i){
- const d=DRUGS[i];
- const rx=document.getElementById('nchq-'+id+'-rx');
- rx.value=rx.value.trim()?rx.value.trim()+' + '+d.n+' '+d.d+' '+d.f:d.n+' '+d.d+' '+d.f;
- document.getElementById('nchq-'+id+'-rxq').value='';
- document.getElementById('nchq-'+id+'-rxl').style.display='none';npSafetyRefresh();}
+ const d=DRUGS[i];if(!d)return;
+ chRxAdd(id,(d.n+' '+(d.d||'')+' '+(d.f||'')).replace(/\s+/g,' ').trim());
+ const q=document.getElementById('nchq-'+id+'-rxq');if(q)q.value='';
+ const l=document.getElementById('nchq-'+id+'-rxl');if(l)l.style.display='none';}
+async function npChronicAddNew(id){
+ const q=document.getElementById('nchq-'+id+'-rxq');
+ const name=q?String(q.value||'').trim():'';
+ if(!name)return;
+ const l=document.getElementById('nchq-'+id+'-rxl');
+ try{
+  if(l){l.innerHTML='<div class="it">⏳ بيضيف «'+esc(name)+'»…</div>';l.style.display='block'}
+  const d=await addDrugToList(name);
+  chRxAdd(id,(d.n+' '+(d.d||'')+' '+(d.f||'')).replace(/\s+/g,' ').trim());
+  toast('اتضاف للقايمة: '+d.n);
+ }catch(e){
+  addDrugQueued(name);
+  chRxAdd(id,name);
+  toast(drugWaitMsg(e));
+ }
+ if(q)q.value='';
+ if(l)l.style.display='none';}
 /* الاسم المخزّن: القائمة الثابتة زي ما هي، و«أخرى» بياخد الاسم المكتوب */
 function chNameFrom(prefix,id,en){
  if(id!=='other')return en;
@@ -2060,6 +2201,7 @@ function npChTxMenu(code,id){
 function npChronicPrefill(p){
  const cur=(p&&p.chronic||[]).filter(c=>!c.stop);
  const free=freeChActive(p&&p.chronic);
+ const seen=new Set();
  for(const [id,ar,en] of CHRONIC_DEFS){
   const l=id==='other'?(free||cur.filter(c=>c.name===en).pop()):cur.filter(c=>c.name===en).pop();
   if(!l)continue;
@@ -2067,9 +2209,22 @@ function npChronicPrefill(p){
   b.checked=true;npChkToggle(id);
   if(id==='other'){const nm=document.getElementById('nchq-other-name');if(nm)nm.value=l.name||''}
   const si=document.getElementById('nchq-'+id+'-since');if(si)si.value=l.since||'';
-  const rx=document.getElementById('nchq-'+id+'-rx');if(rx)rx.value=l.treatment||'';
+  chRxSet(id,l.treatment||'');
   const ct=document.getElementById('nchq-'+id+'-ctrl');if(ct)ct.value=l.control||'';
- }}
+  seen.add(chKey(id==='other'?String(l.name||''):en));
+ }
+ NCHX.forEach((nm,i)=>{
+  const k=chKey(nm);
+  if(seen.has(k))return;                       /* ظاهر فوق في «أخرى» — مفيش تكرار */
+  const l=cur.filter(c=>chKey(c.name)===k).pop();if(!l)return;
+  const b=document.getElementById('nchk-c'+i);if(!b)return;
+  b.checked=true;npChkToggle('c'+i);
+  const si=document.getElementById('nchq-c'+i+'-since');if(si)si.value=l.since||'';
+  chRxSet('c'+i,l.treatment||'');
+  const ct=document.getElementById('nchq-c'+i+'-ctrl');if(ct)ct.value=l.control||'';
+  seen.add(k);
+ });
+}
 function npDupInfo(){
  if(NPC)return {codeHit:null,codeSame:false,nameHits:[],otherHits:[]};
  const clinic=document.getElementById('npclinic').value,code=document.getElementById('npcode').value.trim(),name=nName(document.getElementById('npname').value);
@@ -2109,11 +2264,7 @@ async function saveNewPatient(){
   if(r.codeHit&&!r.codeSame){if(!apiCodeReuse()){toast('الكود ده مستخدم — الحفظ بنفس الكود هيتفتح بعد تحديث السيرفر. غيّر الكود');npDupCheck();return}
    if(!npDupCodeAck){toast('الكود ده مستخدم لشخص تاني — راجع التنبيه وكمّل');npDupCheck();return}dupOwner=r.codeHit.name||''}
   if(r.nameHits.length&&npNameParts()>=3){toast('الاسم ده متسجل قبل كده — افتح ملف العيان القديم');npDupCheck();return}}
-  const chronic=CHRONIC_DEFS.filter(([id])=>{const b=document.getElementById('nchk-'+id);return b&&b.checked})
-  .map(([id,ar,en])=>({name:chNameFrom('nchq',id,en),
-   since:document.getElementById('nchq-'+id+'-since').value.trim(),
-   treatment:document.getElementById('nchq-'+id+'-rx').value.trim(),
-   control:document.getElementById('nchq-'+id+'-ctrl').value}));
+  const chronic=npChronicCollected();
  if(document.getElementById('nchk-other')&&document.getElementById('nchk-other').checked&&!chNameFrom('nchq','other','Other')){
   toast('اكتب اسم المرض في «أخرى» الأول — مثال: القولون العصبي');const f=document.getElementById('nchq-other-name');if(f)f.focus();return}
  const hxLines=[];
@@ -2383,7 +2534,8 @@ function renderVisitForm(code){
  <label class="fl">الفحص الإكلينيكي</label><input class="fi" id="vexam" placeholder="Chest: clear. Abdomen: lax." dir="ltr">
  <label class="fl">الأشعة / السونار</label><input class="fi" id="vimg" placeholder="Abdominal US: ..." dir="ltr">
  <label class="fl">نتايج التحاليل المهمة</label><input class="fi" id="vlabs" placeholder="HbA1c 7.4% - LDL 118" dir="ltr">
- <label class="fl">الفحوصات المطلوبة</label><input class="fi" id="vinv" placeholder="CBC - lipid profile - سونار" dir="ltr" oninput="invRefresh('vinv')">
+ <label class="fl">الفحوصات المطلوبة</label><div class="dd"><input class="fi" id="vinv" placeholder="اكتب اسم التحليل — CBC, ANA, vitamin D, سونار…" dir="ltr" oninput="invType('vinv')" onblur="invHideLater('vinv')" autocomplete="off">
+  <div class="ddlist" id="vinv-invlist" style="display:none"></div></div>
  <div id="vinv-pick"></div>
  <label class="fl">حمل ورضاعة في الزيارة دي</label>
  <div class="chk-grid" id="vpreg-box"><label class="chk"><input type="checkbox" id="vpreg" ${_pf.preg?'checked':''} onchange="vPregChg('${p.code}','preg')"> 🤰 حامل</label><label class="chk"><input type="checkbox" id="vbf" ${_pf.bf?'checked':''} onchange="vPregChg('${p.code}','bf')"> 🍼 مرضع</label></div>
@@ -2630,11 +2782,11 @@ function renderChronicChecklist(p){
  const g=document.getElementById('chkGrid'),q=document.getElementById('chkQs');
  const has=en=>{const l=(p.chronic||[]).filter(c=>c.name===en&&!c.stop);return l.length?l[l.length-1]:null};
  const free=freeChActive(p.chronic);
- g.innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>`<label class="chk"><input type="checkbox" id="chk-${id}" ${(id==='other'?(free||has(en)):has(en))?'checked':''} onchange="chronicToggle('${id}')"> ${ar}</label>`).join('');
+ g.innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>`<label class="chk"><input type="checkbox" id="chk-${id}" ${(id==='other'?(free||has(en)):has(en))?'checked':''} onchange="chronicToggle('${id}')"> ${en}</label>`).join('');
  q.innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>{const ex=id==='other'?(free||has(en)):has(en);return `<div class="chronic-q" id="chq-${id}" style="display:${ex?'grid':'none'}">
-  <div class="qt">${ar} (${en})</div>
+  <div class="qt" dir="ltr" style="text-align:left">${en}</div>
   ${id==='other'?`<input class="fi" id="chq-other-name" placeholder="اسم المرض — مثال: القولون العصبي" value="${free?esc(free.name):''}">`:''}
-  <input class="fi" id="chq-${id}-since" placeholder="من امتى؟ مثال: 2021" value="${ex?esc(ex.since||''):''}">
+  <input class="fi" id="chq-${id}-since" inputmode="numeric" placeholder="من كام شهر؟ مثال: 24" value="${ex?esc(ex.since||''):''}">
   <input class="fi" id="chq-${id}-rx" placeholder="العلاج اللي بياخده ليه" value="${ex?esc(ex.treatment||''):''}">
   <select class="fi" id="chq-${id}-ctrl">${ctrlOptionsHTML(ex?ex.control:'')}</select>
  </div>`}).join('');}
@@ -2649,7 +2801,7 @@ function collectChronic(p){
   if(!box||!box.checked)continue;
   const nm=chNameFrom('chq',id,en);
   if(!nm)continue;                       /* «أخرى» من غير اسم — مفيش صف فاضي */
-  out.push({name:nm,since:document.getElementById('chq-'+id+'-since').value.trim(),
+  out.push({name:nm,since:chSince(document.getElementById('chq-'+id+'-since').value),
    treatment:document.getElementById('chq-'+id+'-rx').value.trim(),control:document.getElementById('chq-'+id+'-ctrl').value});}
  const ob=document.getElementById('chk-other');
  if(ob&&ob.checked&&!chNameFrom('chq','other','Other')&&p){
@@ -2736,7 +2888,8 @@ function visitInlineEdit(code,k){
  el.innerHTML=`<div class="vd">\u0632\u064a\u0627\u0631\u0629 ${fD(v.d)}</div>
   <label class="fl">\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0632\u064a\u0627\u0631\u0629</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="evd" value="${esc(fmtD(v.d))}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
   ${T('evcc','\u0627\u0644\u0634\u0643\u0648\u0649',v.cc)}${vitFieldsHTML(v)}${evPregUI(v)}${T('evexam','\u0627\u0644\u0641\u062d\u0635',v.exam)}${T('evimg','\u0627\u0644\u0623\u0634\u0639\u0629 / \u0627\u0644\u0633\u0648\u0646\u0627\u0631',v.img)}${T('evlabs','\u0627\u0644\u062a\u062d\u0627\u0644\u064a\u0644',v.labs,1)}
-  <label class="fl">\u0627\u0644\u0641\u062d\u0648\u0635\u0627\u062a \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629</label><input class="fi" id="evinv" dir="ltr" value="${esc(v.inv||'')}" oninput="invRefresh('evinv')">
+  <label class="fl">\u0627\u0644\u0641\u062d\u0648\u0635\u0627\u062a \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629</label><div class="dd"><input class="fi" id="evinv" dir="ltr" value="${esc(v.inv||'')}" oninput="invType('evinv')" onblur="invHideLater('evinv')" autocomplete="off">
+  <div class="ddlist" id="evinv-invlist" style="display:none"></div></div>
   <div id="evinv-pick"></div>
   ${T('evdx','\u0627\u0644\u062a\u0634\u062e\u064a\u0635',v.dx,1)}
   <label class="fl">\u0627\u0644\u0639\u0644\u0627\u062c \u0627\u0644\u0645\u0643\u062a\u0648\u0628 \u0641\u064a \u0627\u0644\u0632\u064a\u0627\u0631\u0629 (\u0627\u062e\u062a\u0631 \u0645\u0646 \u0627\u0644\u0642\u0627\u064a\u0645\u0629)</label>
@@ -3868,11 +4021,22 @@ function safeHTML(r,ctx,opts){opts=opts||{};
  if(r.unchecked.length)h+=`<div class="sun">غير مفحوص (مفيش generic معروف): <span dir="ltr">${r.unchecked.map(esc).join(', ')}</span></div>`;
  h+=`<div class="snote">${SAFE_NOTE}</div>`+doseRefsHTML()+`</div>`;return h;}
 
-const FREQS=['مرة يوميًا','مرتين يوميًا','٣ مرات يوميًا','٤ مرات يوميًا','كل ٨ ساعات','كل ١٢ ساعة','مرة أسبوعيًا','عند اللزوم'];
+const FREQS=['مرة يوميًا','مرتين يوميًا','٣ مرات يوميًا','٤ مرات يوميًا','٥ مرات يوميًا','كل ٨ ساعات','كل ١٢ ساعة','مرة أسبوعيًا','عند اللزوم'];
+/* العرض بقى مضغوط: الأرقام ١-٥ في صف، والتوقيتات الحقيقية في صف صغير تحته — القيمة المخزنة زي ما هي */
+const FREQ_SHORT={'مرة يوميًا':'١','مرتين يوميًا':'٢','٣ مرات يوميًا':'٣','٤ مرات يوميًا':'٤','٥ مرات يوميًا':'٥','كل ٨ ساعات':'كل ٨ ساعات','كل ١٢ ساعة':'كل ١٢ ساعة','مرة أسبوعيًا':'مرة أسبوعيًا','عند اللزوم':'عند اللزوم'};
+function freqIsNum(f){return /^[١٢٣٤٥]$/.test(FREQ_SHORT[f]||'')}
 function fnote(m){return [m.freq,m.note].filter(Boolean).join('، ');}
 function dAllowed(d){return String(d&&d.a||'').split('|').map(x=>x.trim()).filter(Boolean)}
 function dUnv(d){return (d&&d.u&&(d.a||d.m))?`<div style="font-size:11.5px;color:#92400e;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:4px 8px;margin:6px 0">اقتراح غير مؤكد (من نشرة FDA على DailyMed). راجع نشرة الدواء المصرية. تتعدل من شيت الأدوية.</div>`:''}
-function freqChipsHTML(sel,fn,ex,list){return `<div class="chiprow">${(list&&list.length?list:FREQS).map(f=>`<button type="button" class="chipbtn ${f===sel?'on':''}" onclick="${fn}(${ex!==undefined?ex+',':''}'${f}')">${f}</button>`).join('')}</div>`;}
+function freqChipsHTML(sel,fn,ex,list){
+ const arr=(list&&list.length?list:FREQS).slice();
+ const btn=f=>{const num=freqIsNum(f),lab=FREQ_SHORT[f]||f;
+  return `<button type="button" class="chipbtn ${f===sel?'on':''}" title="${esc(f)}" style="padding:${num?'5px 0':'3px 9px'};font-size:${num?'13px':'11.5px'};min-width:${num?'32px':'0'};text-align:center" onclick="${fn}(${ex!==undefined?ex+',':''}'${f}')">${esc(lab)}</button>`};
+ const nums=arr.filter(freqIsNum),rest=arr.filter(f=>!freqIsNum(f));
+ let h='';
+ if(nums.length)h+=`<div class="chiprow" style="margin:0">${nums.map(btn).join('')}</div>`;
+ if(rest.length)h+=`<div class="chiprow" style="margin:4px 0 0">${rest.map(btn).join('')}</div>`;
+ return h;}
 function npvFreqSet(i,f){npvRx[i].freq=npvRx[i].freq===f?'':f;npvRxHTML();npSafetyRefresh();}
 function triBox(id,cur,show,fn){return `<div class="tribox" id="${id}-wrap" style="display:${show?'block':'none'}"><div class="tl">الثلث من الحمل (Trimester) <b>*</b></div>
  <input type="hidden" id="${id}" value="${cur||''}"><div class="chiprow" id="${id}-chips" style="margin:0">${[1,2,3].map(n=>`<button type="button" class="chipbtn ${cur===n?'on':''}" onclick="triSet('${id}',${n},'${fn}')">${['الأول','التاني','التالت'][n-1]} (T${n})</button>`).join('')}</div>
@@ -4192,9 +4356,7 @@ async function vAutoPatch(code,p,d){
 function npFormData(){
  const g=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
  const clinic=(document.getElementById('npclinic')||{}).value||'san';
-  const chronic=CHRONIC_DEFS.filter(([id])=>{const b=document.getElementById('nchk-'+id);return b&&b.checked})
-   .filter(([id])=>id!=='other'||!!chNameFrom('nchq',id,'Other'))
-   .map(([id,ar,en])=>({name:chNameFrom('nchq',id,en),since:g('nchq-'+id+'-since'),treatment:g('nchq-'+id+'-rx'),control:g('nchq-'+id+'-ctrl')}));
+  const chronic=npChronicCollected();
  const hxLines=[];
  const allergy=g('npallergy');if(allergy)hxLines.push('Drug allergy: '+allergy);
  const pg=(document.getElementById('nppreg')||{}).checked,bf=(document.getElementById('npbf')||{}).checked,wk=(document.getElementById('nppregw')||{}).value||'',mo=(document.getElementById('npbfm')||{}).value||'';
@@ -4461,7 +4623,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v90';
+const BUILD_TAG='v92';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
