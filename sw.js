@@ -1,4 +1,4 @@
-const V='clinic-shell-v98';
+const V='clinic-shell-v99';
 const FILES=['./','index.html','style.css','app.js','config.js','manifest.webmanifest','icon-192.png','icon-192-maskable.png','icon-512.png','icon-512-maskable.png'];
 const NETFIRST=['/sw.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.all(FILES.map(f=>c.add(new Request(f,{cache:'reload'})).catch(()=>{})))).then(()=>self.skipWaiting()))});
