@@ -4118,14 +4118,14 @@ function fnote(m){return [m.freq,m.note].filter(Boolean).join('، ');}
 function dAllowed(d){return String(d&&d.a||'').split('|').map(x=>x.trim()).filter(Boolean)}
 function dUnv(d){return (d&&d.u&&(d.a||d.m))?`<div style="font-size:11.5px;color:#92400e;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:4px 8px;margin:6px 0">اقتراح غير مؤكد (من نشرة FDA على DailyMed). راجع نشرة الدواء المصرية. تتعدل من شيت الأدوية.</div>`:''}
 function freqChipsHTML(sel,fn,ex,list){
- const arr=(list&&list.length?list:FREQS).slice();
+ /* أرقام ١-٥ بس في الإدخال. التوقيت القديم (كل ٨ ساعات / عند اللزوم / مرة أسبوعيًا / كل ١٢ ساعة)
+    مش بيتعرض كزرار، بس لو هو المخزّن فعلاً في الزيارة بيفضل ظاهر ومعلّم عشان يتشاف ويتغير — مش بيتشال. */
+ const arr=(list&&list.length?list:FREQS).slice().filter(freqIsNum);
+ if(sel&&arr.indexOf(sel)<0)arr.push(sel);
  const btn=f=>{const num=freqIsNum(f),lab=FREQ_SHORT[f]||f;
   return `<button type="button" class="chipbtn ${f===sel?'on':''}" title="${esc(f)}" style="padding:${num?'5px 0':'3px 9px'};font-size:${num?'13px':'11.5px'};min-width:${num?'32px':'0'};text-align:center" onclick="${fn}(${ex!==undefined?ex+',':''}'${f}')">${esc(lab)}</button>`};
- const nums=arr.filter(freqIsNum),rest=arr.filter(f=>!freqIsNum(f));
- let h='';
- if(nums.length)h+=`<div class="chiprow" style="margin:0">${nums.map(btn).join('')}</div>`;
- if(rest.length)h+=`<div class="chiprow" style="margin:4px 0 0">${rest.map(btn).join('')}</div>`;
- return h;}
+ if(!arr.length)return '';
+ return `<div class="chiprow" style="margin:0">${arr.map(btn).join('')}</div>`;}
 function npvFreqSet(i,f){npvRx[i].freq=npvRx[i].freq===f?'':f;npvRxHTML();npSafetyRefresh();}
 function triBox(id,cur,show,fn){return `<div class="tribox" id="${id}-wrap" style="display:${show?'block':'none'}"><div class="tl">الثلث من الحمل (Trimester) <b>*</b></div>
  <input type="hidden" id="${id}" value="${cur||''}"><div class="chiprow" id="${id}-chips" style="margin:0">${[1,2,3].map(n=>`<button type="button" class="chipbtn ${cur===n?'on':''}" onclick="triSet('${id}',${n},'${fn}')">${['الأول','التاني','التالت'][n-1]} (T${n})</button>`).join('')}</div>
@@ -4712,7 +4712,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v96';
+const BUILD_TAG='v97';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
