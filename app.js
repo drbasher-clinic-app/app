@@ -1282,6 +1282,8 @@ function needsReview(p){
 }
 let oldOnly=false;
 function toggleOldOnly(){oldOnly=!oldOnly;renderHome();}
+/* نفس الزرار اللي كان فوق في الرئيسية، بقى في القائمة الجانبية — الوظيفة والعدّاد زي ما هما */
+function oldFilesMenu(){toggleOldOnly();try{window.scrollTo(0,0)}catch(e){}}
 function parseD(x){x=String(x||'').trim().replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));const m=x.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);if(!m)return '';const d=+m[1],mo=+m[2],y=+m[3];const t=new Date(y,mo-1,d);if(t.getFullYear()!==y||t.getMonth()!==mo-1||t.getDate()!==d)return '';return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 let view={name:'home'},clinicFilter='all',rxItems=[];
@@ -1431,15 +1433,15 @@ function renderHome(){
   <button class="${clinicFilter==='abu'?'on':''}" onclick="setFilter('abu')">أبوكبير</button>
   <button class="${clinicFilter==='san'?'on':''}" onclick="setFilter('san')">سنتريس</button>
  </div>
- <div style="margin:0 0 10px"><button class="btn ${oldOnly?'p':'s'}" style="width:100%;font-size:13px" onclick="toggleOldOnly()">🧾 ملفات قديمة محتاجة مراجعة (${oldN})${oldOnly?' — عرض الكل':''}</button></div>
  <div style="margin:0 0 10px"><button class="btn p" style="width:100%" onclick="go('addpatient')">+ مريض جديد</button></div>
  <button class="menubtn" onclick="toggleMenu(true)" aria-label="القائمة">☰</button>
  <div id="sidemenu" class="sidemenu" onclick="if(event.target===this)toggleMenu(false)"><div class="sidebox">
+  <div style="font-weight:700;margin-bottom:10px">الملفات</div>
+  <button class="btn ${oldOnly?'p':'s'}" style="width:100%;margin-bottom:12px;font-size:13px" onclick="toggleMenu(false);oldFilesMenu()">🧾 ملفات قديمة محتاجة مراجعة (${oldN})${oldOnly?' — عرض الكل':''}</button>
   <div style="font-weight:700;margin-bottom:12px">نسخ احتياطية</div>
   <button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doBackupPrint()">📦 نسخة PDF لكل المرضى</button>
   <button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doExportJSON()">⬇ نسخة JSON</button>
   <button class="btn s" style="width:100%;margin-bottom:8px;color:#b00020" onclick="toggleMenu(false);wipeDevice()">🔒 خروج ومسح بيانات الجهاز</button>
-  ${isGAS?`<button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doDriveBackup()">☁️ نسخة احتياطية على Drive دلوقتي (غير النسخة الأسبوعية التلقائية)</button>`:''}
   <button class="btn s" style="width:100%;margin-top:6px" onclick="toggleMenu(false)">إغلاق</button>
   <div id="buildtag" style="text-align:center;font-size:11.5px;color:#8b9aa3;margin-top:10px;direction:rtl">نسخة ${BUILD_TAG}</div>
  </div></div>
@@ -4065,4 +4067,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v72';
+const BUILD_TAG='v73';
