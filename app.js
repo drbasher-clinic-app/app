@@ -947,8 +947,11 @@ let lastRefAt=0,refreshing=false;
 function updateRef(){const el=document.getElementById('lastref');if(!el)return;
  const t=lastRefAt?new Date(lastRefAt).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}):'';
  el.textContent=refreshing?'⏳ بيتحدث…':(fromCache?'⚠ من النسخة المحفوظة — اضغط للتحديث':(t?'آخر تحديث '+t+' · اضغط للتحديث':''))}
+let BOOTED_AT=0;
 async function refreshData(manual){
  if(refreshing||syncing||!navigator.onLine||!getTok()||!API_URL)return;
+ /* بعد الفتح بدقايق: الفتح نفسه جاب أحدث نسخة، فمفيش داعي لنداء تاني فورًا */
+ if(!manual&&BOOTED_AT&&Date.now()-BOOTED_AT<120000&&!fromCache)return;
  if(!manual&&(document.hidden||view.name!=='home'))return;
  refreshing=true;updateRef();
  try{
@@ -1297,10 +1300,19 @@ async function boot(){
   await queueLoad();
   await eqLoad();
   const cached=await KV.get('db');
+  /* الفتح السريع: لو في نسخة محفوظة على الجهاز، اعرضها على طول قبل أي نداء للسيرفر.
+     التحديث بيحصل في الخلفية بعد الرسم، فمش بيوقف الفتح على نت الموبايل. */
+  if(cached&&cached.patients&&cached.patients.length&&API_URL&&getTok()){
+   DB=cached;fromCache=true;
+   try{const t=await KV.get('db_at');cacheAt=t?new Date(t).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}):''}catch(e){}
+   DRUGS=DB.drugs||[];
+   if(DRUGS.length)DRUGS_LOADED=true;
+   init();renderSync();BOOTED_AT=Date.now();
+  }
   try{
    if(!API_URL||!getTok())throw apiErr('setup',API_URL?'AUTH':'NOCFG');
    DB=await apiLoad();
-   try{const vr=await api('apiVersion',[],8000);API_CODE=String((vr&&vr.code)||'')}catch(e){}
+   api('apiVersion',[],8000).then(function(vr){API_CODE=String((vr&&vr.code)||'')}).catch(function(){})
    try{await KV.set('db',DB);await KV.set('db_at',new Date().toISOString())}catch(e){}
    fromCache=false;lastRefAt=Date.now();
   }catch(e){
@@ -1311,10 +1323,11 @@ async function boot(){
   DRUGS=DB.drugs||[];
   if(DRUGS.length){DRUGS_LOADED=true}
   else{try{const cd=await KV.get('drugs');if(Array.isArray(cd)&&cd.length){DRUGS=cd;DRUGS_LOADED=true}}catch(e){}}   /* نسخة محفوظة للأوفلاين */
+  BOOTED_AT=Date.now();
   setTimeout(()=>{try{drugIdx()}catch(e){}},500);applyPendingAll();applyEditsAll();
   setTimeout(()=>{try{rxFreqBuild()}catch(e){}},600);
   try{intakeSyncServer()}catch(e){}
-  try{await attBoot()}catch(e){}
+  setTimeout(function(){try{attBoot()}catch(e){}},0)
  }catch(e){toast('مشكلة في تحميل البيانات: '+e.message);if(!DB||!DB.patients)DB={patients:[],drugs:[],testMode:false};}
  init();renderSync();syncQueue();}
 /* ================= HELPERS ================= */
@@ -4093,7 +4106,17 @@ function rxListHTML(){
  return rxItems.map((m,i)=>`<div class="rxitem"><div class="tx"><div class="a">${esc(m.n)}</div><div class="b">${esc(m.d)} · ${esc(m.f)} · ${esc(m.t)}</div>${fnote(m)?`<div class="b" dir="rtl" style="text-align:right;color:#0b6e5d;font-weight:700">${esc(fnote(m))}</div>`:''}${(()=>{const l=mgkgLine(m.n,m.d,rxCtx&&rxCtx.wt);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,rxCtx&&rxCtx.wt);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,m.d,rxCtx&&rxCtx.wt,m.f);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,m.d,rxCtx&&rxCtx.wt);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}${alertsOnly(_r.alerts.filter(a=>a.who.includes(m.n)))}${_r.unchecked.includes(m.n)?'<div class="sun">غير مفحوص (مفيش generic معروف)</div>':''}${(m.unc||rxUncName(m.n))?'<div class="sun" style="color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</div>':''}</div>
  <button class="rm" onclick="rxItems.splice(${i},1);rxAck=false;document.getElementById('rxlist').innerHTML=rxListHTML();rxSafetyRefresh()">✕</button></div>`).join('');}
 /* ================= PREVIEW + PRINT ON THE PAD ================= */
+let PADBG_TRIED=false;
+function ensurePadbg(cb){
+ if(window.PADBG)return cb();
+ if(PADBG_TRIED)return cb();
+ PADBG_TRIED=true;
+ const s=document.createElement('script');s.src='padbg.js';s.async=true;
+ s.onload=function(){cb()};s.onerror=function(){cb()};
+ document.head.appendChild(s);
+}
 function previewPad(code){
+ if(!window.PADBG){ensurePadbg(function(){previewPad(code)});return}
  IN_PAD=true;
  const p=findPatient(code);rxCode=code;
  setTop(`<button class="back" onclick="renderRx('${p.code}')">→</button><div class="ptitle"><div class="nm">معاينة الروشتة</div><div class="meta">${esc(p.name)} — ${CLINICS[p.clinic].name}</div></div>`);
@@ -4438,7 +4461,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v89';
+const BUILD_TAG='v90';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
