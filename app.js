@@ -758,9 +758,13 @@ async function eqFlush(){
     else if(it.base)conflict=!sameV(sv,it.base);
    }
    if(already){EDITS=EDITS.filter(x=>x.eid!==it.eid);await eqSave();continue}
-   if(conflict){dropped++;EDITS=EDITS.filter(x=>x.eid!==it.eid);await eqSave();replacePatient(sp);continue}
+   if(conflict){it.status='conflict';it.confFields=sv?{cc:String(sv.cc||''),labs:String(sv.labs||''),dx:String(sv.dx||'')}:{};
+    await eqSave();confBar(sp,sv||{id:it.vid},it.confFields,it);replacePatient(sp);continue}
    try{
-    const np=it.kind==='patient'?await api('apiUpdatePatient',[it.clinic,it.code,it.fields]):await api('apiUpdateVisit',[it.clinic,it.code,it.vid,it.fields]);
+    const np=it.kind==='patient'?await api('apiUpdatePatient',[it.clinic,it.code,it.fields]):await api('apiUpdateVisit',[it.clinic,it.code,it.vid,it.fields,it.base||null]);
+    if(np&&np.conflict){it.status='conflict';it.confFields=np.fields||{};await eqSave();
+     const _p=DB.patients.find(x=>x.clinic===it.clinic&&String(x.code).toUpperCase()===String(it.code).toUpperCase());
+     const _v=_p?(_p.visits||[]).find(x=>x.id===it.vid):null;confBar(_p||{clinic:it.clinic,code:it.code},_v||{id:it.vid},np.fields||{},it);continue}
     EDITS=EDITS.filter(x=>x.eid!==it.eid);await eqSave();
     if(np){replacePatient(np);const fi=fresh.patients.findIndex(x=>x.clinic===np.clinic&&String(x.code).toUpperCase()===String(np.code).toUpperCase());if(fi>=0)fresh.patients[fi]=np}
    }catch(e){
@@ -769,7 +773,7 @@ async function eqFlush(){
     it.status='error';it.err=e.message;await eqSave();
    }
   }
-  if(dropped)toast('اتجاهل '+dropped+' تعديل محفوظ على الموبايل لأن السيرفر فيه نسخة أحدث');
+  /* التعديلات المتعارضة بتفضل في الطابور لحد ما المستخدم يختار — مفيش تجاهل صامت */
  }finally{eqSyncing=false;renderSync()}
 }
 /* ---- one active autosave session ---- */
@@ -799,6 +803,11 @@ async function asCommit(sess,pref){
  if(show)badge('⏳ بيحفظ…','');
  try{
   const np=await sess.commit(pf);
+  if(np&&np.conflict){
+   const _p=findPatient(sess.code);const _v=_p?(_p.visits||[]).find(x=>x.id===sess.vid):null;
+   confBar(_p||{clinic:sess.clinic,code:sess.code},_v||{id:sess.vid},np.fields||{},
+    {eid:newEid(),key:sess.key,kind:sess.kind,clinic:sess.clinic,code:String(sess.code).toUpperCase(),vid:sess.vid||null,fields:pf,base:null,ts:Date.now(),status:'pending',err:''});
+   sess.base=f;sess.busy=false;if(show)badge('⚠ اتعدلت من جهاز تاني','err');return}
   if(np)replacePatient(np);
   sess.base=f;
   if(sess.pend){const p2=sess.pend;sess.pend=null;sess.busy=false;asCommit(sess,p2);return}
@@ -902,7 +911,7 @@ async function refreshData(manual){
   const nd=await apiLoad();
   if(!nd||!nd.patients)throw new Error('bad');
   if(view.name!=='home'&&!manual){return}
-  DB=nd;if(!DRUGS_LOADED)DRUGS=(DB.drugs||DRUGS);setTimeout(()=>{try{drugIdx()}catch(e){}},500);applyPendingAll();applyEditsAll();
+  DB=nd;try{for(const _p of DB.patients)vCapture(_p)}catch(e){}if(!DRUGS_LOADED)DRUGS=(DB.drugs||DRUGS);setTimeout(()=>{try{drugIdx()}catch(e){}},500);applyPendingAll();applyEditsAll();
   try{await KV.set('db',DB);await KV.set('db_at',new Date().toISOString())}catch(e){}
   fromCache=false;lastRefAt=Date.now();lastFp='';
   if(view.name==='home'){const qi=document.getElementById('q');const q=qi?qi.value.trim().toLowerCase():'';
@@ -1141,8 +1150,44 @@ function showSetup(e){
 
 function allPatients(){return DB.patients}
 function findPatient(code){const c=String(code).trim().toUpperCase();return DB.patients.find(p=>p.code.toUpperCase()===c)}
+/* ===== item 7: صورة الزيارة وقت ما التطبيق شافها =====
+   كل حفظ بيبعت (base) = القيم اللي كانت معروضة وقت الفتح. لو السيرفر لقى حقل اتغير
+   بعد كده والقيمة الجديدة مختلفة كمان، بيرفض الكتابة ويرجّع الحقول اللي اتغيرت،
+   والمستخدم بيختار: يحتفظ بنسخته ولا ياخد نسخة السيرفر. */
+const VBASE=new Map();
+const VLAB={cc:'الشكوى',vit:'العلامات الحيوية',exam:'الفحص',labs:'التحاليل',img:'الأشعة',inv:'المطلوب',dx:'التشخيص',notes:'الملاحظات',rx:'العلاج',d:'التاريخ'};
+function vkey(p,v){return String(p.clinic)+'|'+String(p.code).toUpperCase()+'|'+String(v&&v.id)}
+function vSnap(v){const o={};for(const k of ['d','cc','vit','exam','labs','img','inv','dx','notes'])o[k]=String((v&&v[k])==null?'':v[k]);
+ o.rx=Array.isArray(v&&v.rx)?(v.rx||[]).slice():[];return o}
+function vCapture(p){for(const v of ((p&&p.visits)||[])){const k=vkey(p,v);if(!VBASE.has(k))VBASE.set(k,vSnap(v))}}
+function vBase(p,v){const k=vkey(p,v);if(!VBASE.has(k))VBASE.set(k,vSnap(v));return VBASE.get(k)}
+function vRebase(p,v){try{VBASE.set(vkey(p,v),vSnap(v))}catch(e){}}
+let CONF=null;
+function confBar(p,v,fields,mine){
+ CONF={clinic:p.clinic,code:String(p.code),vid:String(v&&v.id),fields:fields||{},mine:mine};
+ let el=document.getElementById('confbar');
+ if(!el){el=document.createElement('div');el.id='confbar';document.body.insertBefore(el,document.body.firstChild)}
+ const rows=Object.keys(CONF.fields).map(k=>'<div style="font-size:12px;margin-top:2px"><b>'+(VLAB[k]||k)+':</b> <span dir="ltr">'+esc(String(CONF.fields[k]).slice(0,90))+'</span></div>').join('');
+ el.style.cssText='position:fixed;left:8px;right:8px;top:8px;z-index:10000;background:#fff4d6;border:2px solid #c9a227;border-radius:12px;padding:10px 12px;box-shadow:0 10px 24px rgba(0,0,0,.25);font-size:13px;direction:rtl';
+ el.innerHTML='<b>الزيارة دي اتعدلت من جهاز تاني</b><div style="color:#7a5b12;margin-top:2px">السيرفر فيه قيمة مختلفة عن اللي عندك:</div>'+rows+
+  '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn p" style="flex:1;font-size:12.5px" onclick="confKeepMine()">احتفظ بنسختي</button>'+
+  '<button class="btn s" style="flex:1;font-size:12.5px" onclick="confUseServer()">نسخة السيرفر</button></div>';
+}
+function confHide(){const el=document.getElementById('confbar');if(el)el.remove()}
+function confKeepMine(){
+ const c=CONF;if(!c)return;CONF=null;confHide();
+ if(c.mine){c.mine.force=true;c.mine.base=null;c.mine.status='pending';c.mine.err='';
+  const i=EDITS.findIndex(x=>x.key===c.mine.key);if(i>=0)EDITS[i]=c.mine;else EDITS.push(c.mine);eqSave();eqFlush()}
+ else toast('هيتحفظ لما تفتح الزيارة تاني');
+}
+function confUseServer(){
+ const c=CONF;if(!c)return;CONF=null;confHide();
+ if(c.mine){EDITS=EDITS.filter(x=>x.eid!==c.mine.eid);eqSave()}
+ try{refreshData(true)}catch(e){}
+ toast('خدت نسخة السيرفر');
+}
 function replacePatient(np){try{RXF.dirty=true}catch(e){}
- np=withPending(np);const i=DB.patients.findIndex(p=>p.clinic===np.clinic&&p.code.toUpperCase()===np.code.toUpperCase());if(i>=0)DB.patients[i]=np;else DB.patients.push(np);}
+ np=withPending(np);vCapture(np);const i=DB.patients.findIndex(p=>p.clinic===np.clinic&&p.code.toUpperCase()===np.code.toUpperCase());if(i>=0)DB.patients[i]=np;else DB.patients.push(np);}
 function mergeChronic(p,list){
  if(!list||!list.length)return;
  p.chronic=p.chronic||[];
@@ -2368,7 +2413,7 @@ function visitInlineEdit(code,k){
    S('evmeds',medsOf(f)||String(p.meds||''));
    S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds|Preg):/i.test(l)).join('\n'));evPregWrite(f)},
   applyLocal:pf=>{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)},
-  commit:async pf=>{let r;if(isGAS)r=await server('apiUpdateVisit',p.clinic,code,vid,pf);else{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)}
+  commit:async pf=>{let r;const _q=findPatient(code),_w=_q&&_q.visits.find(x=>x.id===vid);if(isGAS)r=await server('apiUpdateVisit',p.clinic,code,vid,pf,_w?vBase(_q,_w):null);else{if(_w)Object.assign(_w,pf)}
    const me=document.getElementById('evmeds');const newest=(p.visits[p.visits.length-1]||{}).id===vid;
    return await medsSync(p.clinic,code,newest?(medsOf(pf)||(me?me.value.trim():'')):null,r)}});
  ['evd','evcc','ev-rbs','ev-bp','ev-hr','ev-so2','ev-temp','ev-rr','ev-vother','evexam','evimg','evlabs','evinv','evdx','evmeds','evplan','evn'].forEach(id=>{const e=document.getElementById(id);if(e)e.addEventListener('input',asChanged)});
@@ -2452,7 +2497,7 @@ function renderEditVisit(arg){
    S('evmeds',medsOf(f)||String(p.meds||''));
    S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds|Preg):/i.test(l)).join('\n'));evPregWrite(f)},
   applyLocal:pf=>{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)},
-  commit:async pf=>{let r;if(isGAS)r=await server('apiUpdateVisit',p.clinic,code,vid,pf);else{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)}
+  commit:async pf=>{let r;const _q=findPatient(code),_w=_q&&_q.visits.find(x=>x.id===vid);if(isGAS)r=await server('apiUpdateVisit',p.clinic,code,vid,pf,_w?vBase(_q,_w):null);else{if(_w)Object.assign(_w,pf)}
    const me=document.getElementById('evmeds');const newest=(p.visits[p.visits.length-1]||{}).id===vid;
    return await medsSync(p.clinic,code,newest?(medsOf(pf)||(me?me.value.trim():'')):null,r)}});
  ['evd','evcc','ev-rbs','ev-bp','ev-hr','ev-so2','ev-temp','ev-rr','ev-vother','evexam','evimg','evlabs','evinv','evdx','evrx','evmeds','evplan','evn'].forEach(id=>document.getElementById(id).addEventListener('input',asChanged));}
@@ -2813,7 +2858,8 @@ async function pregClose(code){
  const nn=pregCloseNotes(v.notes,ds);
  if(nn===String(v.notes||'')){toast('الحالة مقفولة بالفعل');return}
  try{
-  const np=await server('apiUpdateVisit',p.clinic,p.code,v.id,{notes:nn});
+  const np=await server('apiUpdateVisit',p.clinic,p.code,v.id,{notes:nn},vBase(p,v));
+  if(np&&np.conflict){confBar(p,v,np.fields,{eid:newEid(),key:'visit:'+p.clinic+':'+String(p.code).toUpperCase()+':'+v.id+':preg',kind:'visit',clinic:p.clinic,code:String(p.code).toUpperCase(),vid:v.id,fields:{notes:nn},base:null,ts:Date.now(),status:'pending',err:''});toast('الزيارة اتعدلت من جهاز تاني');return}
   if(np)replacePatient(np);
   try{await KV.set('db',DB)}catch(e){}
   render();toast('اتقفلت الحالة — اتسجلت في ملاحظات زيارة '+fmtD(v.d));
@@ -3724,7 +3770,13 @@ async function vAutoCommit(){
 async function vAutoPatch(code,p,d){
  const vid=SYNCVID[VAUTO.cvid];if(!vid)return;                  /* upload still in flight; next tick retries */
  const fields={cc:d.v.cc,vit:d.v.vit,exam:d.v.exam,labs:d.v.labs,img:d.v.img,inv:d.v.inv,dx:d.v.dx,rx:d.v.rx,notes:d.v.notes};
- try{const np=await server('apiUpdateVisit',p.clinic,code,vid,fields);if(np)replacePatient(np);asLine('✓ اتحفظ '+asTime())}
+ const _lv=(p.visits||[]).find(x=>x.id===vid);
+ const _base=_lv?vBase(p,_lv):null;
+ try{const np=await server('apiUpdateVisit',p.clinic,code,vid,fields,_base);
+  if(np&&np.conflict){
+   confBar(p,_lv||{id:vid},np.fields,{eid:newEid(),key:'visit:'+p.clinic+':'+String(code).toUpperCase()+':'+vid+':conf',kind:'visit',clinic:p.clinic,code:String(code).toUpperCase(),vid:vid,fields:fields,base:null,ts:Date.now(),status:'pending',err:''});
+   asLine('⚠ اتعدلت من جهاز تاني — اختار','err');return}
+  if(np){replacePatient(np);if(_lv)vRebase(p,_lv)}asLine('✓ اتحفظ '+asTime())}
  catch(e){
   enqEdit({eid:newEid(),key:'visit:'+p.clinic+':'+String(code).toUpperCase()+':'+vid+':auto',kind:'visit',clinic:p.clinic,code:String(code).toUpperCase(),vid:vid,fields:fields,base:{},ts:Date.now(),status:'pending',err:''});
   asLine('⏳ هيتحفظ لما النت يرجع','off');
@@ -4004,4 +4056,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v69';
+const BUILD_TAG='v71';
