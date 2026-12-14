@@ -31,10 +31,10 @@ body{background:var(--bg);color:var(--ink)}
 .ptitle{color:#fff}
 .ptitle .nm{font-size:19px;font-weight:800}
 .ptitle .meta{font-size:12px;opacity:.9;margin-top:3px}
-.sec{font-size:13px;font-weight:800;color:var(--teal-d);margin:16px 2px 8px;letter-spacing:.3px}
+.sec{font-size:15px;font-weight:800;color:var(--teal-d);margin:16px 2px 8px;letter-spacing:.3px}
 .visit{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:9px}
-.visit .vd{font-size:12px;font-weight:700;color:var(--teal);margin-bottom:5px}
-.visit .row{font-size:13.5px;margin:3px 0;line-height:1.65}
+.visit .vd{font-size:13px;font-weight:700;color:var(--teal);margin-bottom:5px}
+.visit .row{font-size:12.5px;color:#3b4a52;margin:3px 0;line-height:1.6}
 .visit .row b{color:var(--mut);font-weight:600;font-size:12px}
 .fab{position:fixed;bottom:16px;left:16px;right:16px;max-width:520px;margin:0 auto;display:flex;gap:8px;z-index:9}
 .btn{flex:1;border:none;border-radius:14px;padding:13px 0;font-size:15px;font-weight:800;cursor:pointer;font-family:inherit}
