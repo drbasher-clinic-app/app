@@ -1976,6 +1976,7 @@ function renderAddPatient(code){
   <div class="ddlist" id="npvrxl" style="display:none"></div></div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="npsafe"></div>
+ <div id="npddi"></div>
  <div style="height:12px"></div>`;
  npChRender();
  npItems=[];npMedsHTML();npvRx=[];npvRxHTML();invInit('npvinv');npChTxLines();
@@ -2640,6 +2641,7 @@ function renderVisitForm(code){
   <div class="ddlist" id="npvrxl" style="display:none"></div></div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="vsafe"></div>
+ <div id="vddi"></div>
  <label class="fl">العلاج المنتظم (اختار من القايمة — أو اكتب بنفسك تحت)</label>
  <div class="dd inline"><input class="fi" id="vmedsq" placeholder="اسم الدوا أو المادة الفعالة…" oninput="vMedsSearch(this.value)" onfocus="vMedsFocus()" onblur="vMedsBlur()" autocomplete="off">
   <div class="ddlist" id="vmedsl" style="display:none"></div></div>
@@ -4170,7 +4172,8 @@ function npSafetyRefresh(){if(document.getElementById('vsafe')&&!document.getEle
  items=items.map(it=>textItem(it.label));
  items=items.concat(npItems.map(n=>drugItem(n))).concat(textItems(g('npmedsfree')));
  for(const [id] of CHRONIC_DEFS){const e=document.getElementById('nchq-'+id+'-rx');const b=document.getElementById('nchk-'+id);if(e&&b&&b.checked)items=items.concat(textItems(e.value));}
- const ctx=npCtx();el.innerHTML=items.length||ctx.preg||ctx.bf?safeHTML(safetyCheck(items,ctx),ctx):covHTML()+`<div class="snote">${SAFE_NOTE}</div>`;}
+ const ctx=npCtx();el.innerHTML=items.length||ctx.preg||ctx.bf?safeHTML(safetyCheck(items,ctx),ctx):covHTML()+`<div class="snote">${SAFE_NOTE}</div>`;
+ try{ddiUpdate('npddi',ddiLabelsNP())}catch(e){}}
 function vCtx(p){const g=id=>document.getElementById(id);const vit=(document.getElementById('vvit')||{}).value||'';
  const _pw=+((document.getElementById('vpregw')||{}).value||0)||0;
  return{preg:!!(g('vpreg')&&g('vpreg').checked),tri:triOfWeek(_pw),week:_pw,bf:!!(g('vbf')&&g('vbf').checked),allergy:allergyOf(p.hx),age:(p&&p.age)||'',wt:weightFor(p&&p.age,vit||lastVit(p))};}
@@ -4179,7 +4182,120 @@ function vSafetyRefresh(code){const el=document.getElementById('vsafe');if(!el)r
  const items=npvRx.map(m=>textItem(m.t));const lab=new Set(items.map(i=>i.label));
  const ctx=vCtx(p);const r=safetyCheck(items.concat(regularItems(p)),ctx);
  r.alerts=r.alerts.filter(a=>a.who.some(w=>lab.has(w)));r.unchecked=r.unchecked.filter(x=>lab.has(x));
- el.innerHTML=items.length||ctx.preg||ctx.bf?safeHTML(r,ctx):covHTML()+`<div class="snote">${SAFE_NOTE}</div>`;}
+ el.innerHTML=items.length||ctx.preg||ctx.bf?safeHTML(r,ctx):covHTML()+`<div class="snote">${SAFE_NOTE}</div>`;
+ try{ddiUpdate('vddi',ddiLabelsV())}catch(e){}}
+/* ================= فحص التداخلات الدوائية (جدول خاص في شيت العيادة — مش في الكلاينت) =================
+   بيتحمّل مرة من apiInteractions وبيتخزن على الجهاز، وبيتحسب على المادة الفعالة مش الاسم التجاري. */
+let DDI={ok:false,at:0,count:0,idx:null,busy:false,tried:false,err:''};
+const DDI_TTL=30*864e5;
+function ddiBuild(o){
+ const idx=new Map();const rows=(o&&o.rows)||[];
+ for(const r of rows){
+  const a=String(r[0]||'').trim().toLowerCase(),b=String(r[1]||'').trim().toLowerCase();
+  if(!a||!b)continue;
+  const e={sev:String(r[2]||''),mech:String(r[3]||''),mgmt:String(r[4]||''),rev:String(r[5]||'')};
+  if(!idx.has(a))idx.set(a,[]);
+  idx.get(a).push(Object.assign({w:b},e));
+  if(!idx.has(b))idx.set(b,[]);                            /* الاتجاه التاني كمان: عشان التغطية تتقاس صح */
+  idx.get(b).push(Object.assign({w:a},e));
+ }
+ DDI.idx=idx;DDI.ok=idx.size>0;DDI.count=rows.length;DDI.at=(o&&o.at)||Date.now();
+}
+async function ddiEnsure(){
+ if(DDI.busy)return DDI;
+ DDI.busy=true;
+ try{
+  if(!DDI.ok){try{const c=await KV.get('ddi');if(c&&c.rows&&c.rows.length)ddiBuild(c)}catch(e){}}
+  if(!DDI.ok||Date.now()-(DDI.at||0)>DDI_TTL){
+   try{
+    const r=await server('apiInteractions',[],60000);
+    if(r&&r.rows&&r.rows.length){ddiBuild({at:Date.now(),rows:r.rows});try{await KV.set('ddi',{at:Date.now(),rows:r.rows})}catch(e){}}
+    else throw new Error('bad');
+   }catch(e){DDI.err='old'}
+  }
+ }finally{DDI.busy=false;DDI.tried=true}
+ try{ddiRefreshAll()}catch(e){}
+ return DDI;
+}
+/* اسم الدوا -> المادة الفعالة (من عمود generic في تاب الأدوية) */
+function ingOf(name){
+ const raw=String(name==null?'':name).trim();if(!raw)return '';
+ const key=nName(raw);if(!key)return '';
+ try{
+  let pref='';
+  const brand=key.split(' ')[0];
+  const gens=new Map();
+  for(const d of DRUGS){
+   if(!d||!d.n||!d.c)continue;
+   const dn=nName(d.n);if(!dn)continue;
+   const g=String(d.c).split('|')[0].trim().toLowerCase();if(!g)continue;
+   if(dn===key)return g;                                   /* نفس الاسم بالحرف */
+   if(!pref&&(key.startsWith(dn)||dn.startsWith(key)))pref=g;   /* اسم الدوا جزء من اللي مكتوب */
+   if(brand&&brand.length>=4&&dn.split(' ')[0]===brand)gens.set(g,(gens.get(g)||0)+1);   /* نفس الماركة */
+  }
+  if(pref)return pref;
+  if(gens.size===1)return Array.from(gens.keys())[0];       /* ماركة واحدة بمادة واحدة: واضحة */
+ }catch(e){}
+ return '';
+}
+function ddiCheck(labels){
+ const cov=[],pairs=[],seen=new Set();
+ for(const l of labels){
+  const ing=ingOf(l);
+  cov.push({name:String(l||''),ing:ing,ok:!!ing&&!!(DDI.idx&&DDI.idx.has(ing))});
+ }
+ for(let i=0;i<cov.length;i++)for(let j=i+1;j<cov.length;j++){
+  const A=cov[i],B=cov[j];if(!A.ing||!B.ing)continue;
+  for(const r of (DDI.idx.get(A.ing)||[])){
+   if(r.w!==B.ing)continue;
+   const k=[A.ing,B.ing].sort().join('|')+'|'+r.sev;if(seen.has(k))continue;seen.add(k);
+   pairs.push({a:A.ing,b:B.ing,sev:r.sev,mech:r.mech,mgmt:r.mgmt,rev:r.rev});
+  }
+ }
+ return {cov:cov,pairs:pairs};
+}
+function ddiHTML(labels){
+ if(!labels.length)return '';
+ let h='<div style="font-size:12.5px;font-weight:700;color:var(--mut);margin:8px 0 4px">فحص التداخلات (بالمادة الفعالة)</div>';
+ if(!DDI.ok){
+  if(DDI.busy||!DDI.tried)return h+'<div class="snote">⏳ بيتحمّل جدول التداخلات…</div>';
+  return h+'<div class="snote">فحص التداخلات محتاج تحديث السيرفر — الجدول مش موصول بالـCode.gs المنشور لسه. لحد ما يتعمل Deploy، الفحص مش شغال.</div>';
+ }
+ const r=ddiCheck(labels);
+ if(!r.pairs.length)h+='<div class="sok">مفيش تداخل من الجدول بين أدوية الروشتة دي.</div>';
+ for(const p of r.pairs){
+  const sev=/contra/i.test(p.sev)?'⛔':'⚠';
+  h+=`<div style="border:1px solid #fcd34d;background:#fffbeb;border-radius:8px;padding:8px;margin:6px 0;font-size:12.5px">
+   <div dir="ltr" style="text-align:left;font-weight:800">${sev} ${esc(p.a)} + ${esc(p.b)}<span style="font-weight:600;color:#7c2d12"> — ${esc(p.sev||'Major')}</span></div>
+   ${p.mech?`<div style="margin-top:4px">${esc(p.mech)}</div>`:''}
+   ${p.mgmt?`<div style="margin-top:2px;color:#0b6e5d">${esc(p.mgmt)}</div>`:''}
+   <div style="margin-top:4px;color:#92400e;font-size:11.5px">مسودة — محتاجة مراجعة صيدلي إكلينيكي.</div></div>`;
+ }
+ h+='<div class="empty" style="padding:4px 0;font-size:11.5px">التغطية: '+r.cov.map(c=>esc(c.name)+' — '+(c.ok?'مغطى':(c.ing?'مش مغطى (مادته مش في الجدول)':'مش مغطى (مفيش مادة فعالة)'))).join(' · ')+'</div>';
+ h+='<div class="snote">التنبيه تحذير مش منع، والقرار ليك.</div>';
+ return h;
+}
+function ddiUpdate(tid,labels){
+ const el=document.getElementById(tid);if(!el)return;
+ const uniq=[];for(const l of (labels||[])){const x=String(l==null?'':l).trim();if(x&&uniq.indexOf(x)<0)uniq.push(x)}
+ if(!uniq.length){el.innerHTML='';return}
+ el.innerHTML=ddiHTML(uniq);
+ if(!DDI.ok&&!DDI.tried)ddiEnsure();
+}
+function ddiRefreshAll(){
+ try{if(document.getElementById('npddi'))ddiUpdate('npddi',ddiLabelsNP())}catch(e){}
+ try{if(document.getElementById('vddi'))ddiUpdate('vddi',ddiLabelsV())}catch(e){}
+}
+function ddiLabelsNP(){
+ const out=[];try{npvRx.forEach(m=>out.push(m.n||m.t))}catch(e){}
+ try{npItems.forEach(n=>out.push(n))}catch(e){}
+ return out;
+}
+function ddiLabelsV(){
+ const out=[];try{npvRx.forEach(m=>out.push(m.n||m.t))}catch(e){}
+ try{const p=findPatient(vCodeCur);(p&&p.chronic||[]).forEach(c=>{if(!c.stop&&c.treatment)out.push(c.treatment)})}catch(e){}
+ return out;
+}
 /* ================= PRESCRIPTION BUILDER ================= */
 const _renderRx0=null;
 let pendRx=null;
@@ -4712,7 +4828,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v97';
+const BUILD_TAG='v98';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
