@@ -590,7 +590,7 @@ async function addDrugToList(name,extra){
  const ex=extra||{};
  const g=String(ex.generic||'').trim(),dose=String(ex.dose||'').trim(),form=String(ex.form||'').trim();
  if(!isGAS){const d={n:nm,d:dose,f:form,t:'',c:g,a:'',m:'',u:'added-from-rx'};DRUGS.push(d);DRUGIDX=null;return d}
- const r=await server('apiAddDrug',{name:nm,generic:g,dose:dose,form:form});
+ const r=await server('apiAddDrug',{name:nm,generic:g,dose:dose,form:form,source:(ex&&ex.source)||''});
  if(!r||!r.n)throw new Error('مش قادر يضيف الدوا');
  const d={n:r.n,d:r.d||dose,f:r.f||form,t:r.t||'',c:r.c||g,a:r.a||'',m:r.m||'',u:r.u||'added-from-rx'};
  const i=DRUGS.findIndex(x=>x.n===d.n);
@@ -1356,6 +1356,104 @@ function render(){asFlush();fab.style.display='none';fab.innerHTML='';padPrint.i
  else if(view.name==='edithx')renderEditHx(view.code);
  else if(view.name==='editcode')renderEditCode(view.code);
  else if(view.name==='editvisit')renderEditVisit(view.code);
+ else if(view.name==='mydrugs')renderMyDrugs();
+}
+/* ================= الأدوية الجديدة (اللي اتضافت من التطبيق) =================
+   القايمة المشتركة واحدة (تاب Drugs)، واللي بيتضاف من هنا بيدخل فيها زي أي دوا تاني.
+   العلامة اللي بنعرف بيها أدويته: عمود note_source = added-from-rx. مفيش تعديل ولا حذف لأي دوا موجود. */
+const MYDRUG_MARK='added-manual';
+function myDrugs(){return (DRUGS||[]).filter(d=>String(d&&d.u||'')===MYDRUG_MARK)}
+function drugClassOf(d){const c=String((d&&d.c)||'');const i=c.indexOf('|');return i<0?'':c.slice(i+1).trim()}
+function drugGenericOf(d){const c=String((d&&d.c)||'');const i=c.indexOf('|');return (i<0?c:c.slice(0,i)).trim()}
+function drugClasses(){const m=new Map();(DRUGS||[]).forEach(d=>{const k=drugClassOf(d);if(k)m.set(k,(m.get(k)||0)+1)});
+ return [...m.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0])}
+/* كل دوا عليه علامة مصدر (من الشاشة دي أو من بحث الزيارة) كنص تابات — للمراجعة بره التطبيق */
+function addedDrugsAll(){return (DRUGS||[]).filter(d=>/^added-(from-rx|manual)$/.test(String(d&&d.u||'')))}
+function addedDrugsTSV(){
+ return addedDrugsAll().slice().sort((a,b)=>String(a.n).localeCompare(String(b.n)))
+  .map(d=>[String(d.n||''),drugGenericOf(d),String(d.d||''),drugClassOf(d),String(d.u||'')].join('\t')).join('\n');
+}
+async function copyAddedDrugs(){
+ try{if(!(DRUGS&&DRUGS.length))await ensureDrugs()}catch(e){}
+ const txt=addedDrugsTSV();
+ if(!txt){toast('مفيش أدوية مضافة');return}
+ const done=function(){toast('اتنسخ')};
+ const fallback=function(){
+  const ta=document.createElement('textarea');ta.value=txt;ta.setAttribute('readonly','');
+  ta.style.cssText='position:fixed;top:-1000px;opacity:0';document.body.appendChild(ta);
+  try{ta.select();ta.setSelectionRange(0,txt.length);const ok=document.execCommand('copy');ta.remove();ok?done():showCopyBox(txt)}
+  catch(e){ta.remove();showCopyBox(txt)}
+ };
+ try{
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done,fallback);
+  else fallback();
+ }catch(e){fallback()}
+}
+/* لو المتصفح رفض ينسخ، بنعرض النص نفسه في صندوق محدد — ينسخه بإيده من غير ما يتلخبط */
+function showCopyBox(txt){
+ const old=document.getElementById('copybox');if(old)old.remove();
+ const d=document.createElement('div');d.id='copybox';
+ d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10001;display:flex;align-items:center;justify-content:center;padding:14px';
+ d.innerHTML='<div style="background:#fff;border-radius:12px;padding:12px;width:100%;max-width:520px;direction:rtl">'
+  +'<div style="font-weight:700;margin-bottom:6px">النص جاهز — اضغط مطوّل عليه وانسخه</div>'
+  +'<div style="font-size:11.5px;color:#6b7c85;margin-bottom:8px">المتصفح رفض النسخ التلقائي. النص كله محدد تحت: اضغط عليه مطوّل واختار «نسخ»، أو Ctrl+C.</div>'
+  +'<textarea id="copybox-t" readonly dir="ltr" style="width:100%;height:220px;font-size:12px;direction:ltr;text-align:left;border:1px solid #cfd8dc;border-radius:8px;padding:8px"></textarea>'
+  +'<div style="display:flex;gap:8px;margin-top:8px"><button class="btn s" style="flex:1" onclick="document.getElementById(\'copybox\').remove()">إغلاق</button></div></div>';
+ document.body.appendChild(d);
+ const t=document.getElementById('copybox-t');t.value=txt;
+ try{t.focus();t.select();t.setSelectionRange(0,txt.length)}catch(e){}
+}
+function serverMarksManual(){try{return localStorage.getItem('clinic_manual_mark_ok')==='1'}catch(e){return false}}
+function setServerMarksManual(v){try{localStorage.setItem('clinic_manual_mark_ok',v?'1':'0')}catch(e){}}
+function renderMyDrugs(){
+ const list=myDrugs().slice().sort((a,b)=>String(a.n).localeCompare(String(b.n)));
+ const cls=drugClasses().slice(0,400);
+ setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm">الأدوية الجديدة</div><div class="meta">اللي ضفتها بنفسك — ${list.length} دوا</div></div>`);
+ app.innerHTML=`
+ <div class="card" style="padding:12px">
+  <div style="font-weight:700;margin-bottom:8px">ضيف دوا جديد</div>
+  <label class="fl">اسم الدوا (زي ما هو مكتوب على العلبة)</label>
+  <input class="fi" id="md-n" placeholder="مثال: Concor 5 mg tab" autocomplete="off">
+  <label class="fl">المادة الفعالة</label>
+  <input class="fi" id="md-g" placeholder="مثال: Bisoprolol" dir="ltr" autocomplete="off">
+  <label class="fl">التركيز / الجرعة</label>
+  <input class="fi" id="md-d" placeholder="مثال: 5 mg" dir="ltr" autocomplete="off">
+  <label class="fl">التصنيف (اختار من الموجود أو اكتب تصنيف جديد)</label>
+  <input class="fi" id="md-c" list="md-classes" placeholder="مثال: Anti-Hypertensive.Beta Blocker" dir="ltr" autocomplete="off">
+  <datalist id="md-classes">${cls.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
+  <div style="height:10px"></div>
+  <button class="btn p" style="width:100%" onclick="addMyDrug()">+ ضيف للقايمة</button>
+  <div style="font-size:11.5px;color:#6b7c85;margin-top:8px;line-height:1.5">الدوا بيتضاف للقايمة المشتركة (تاب Drugs) وبيدخل في بحث الأدوية في الزيارة زي أي دوا تاني. مفيش تعديل ولا حذف لأي دوا موجود.</div>
+ </div>
+ <div style="height:12px"></div>
+ ${serverMarksManual()?'':`<div class="card" style="padding:10px 12px;margin-bottom:10px;background:#fff7ed;border:1px solid #fcd34d">
+   <div style="font-weight:700;color:#7c2d12">السيرفر لسه محتاج تحديث</div>
+   <div style="font-size:12.5px;color:#7c2d12;margin-top:4px;line-height:1.6">النسخة اللي على السيرفر مش بتسجّل إن الدوا اتضاف من الشاشة دي، فالشاشة مش هتقدر تعرض اللي هتضيفه هنا. الأدوية اللي بتضيفها بتتسجل عادي في القايمة وبتظهر في بحث الزيارة — بس التمييز بين المصدرين محتاج تحديث السيرفر.</div>
+ </div>`}
+ <div style="font-weight:700;margin:0 4px 8px">اللي ضفته قبل كده (${list.length})</div>
+ ${list.length?list.map(d=>`<div class="card" style="padding:10px 12px;margin-bottom:8px">
+   <div dir="ltr" style="font-weight:700;text-align:left">${esc(d.n)}</div>
+   <div dir="ltr" style="font-size:12.5px;color:#0b6e5d;margin-top:2px;text-align:left">${esc(drugGenericOf(d)||'—')}</div>
+   <div dir="ltr" style="font-size:11.5px;color:#6b7c85;margin-top:2px;text-align:left">${esc(drugClassOf(d)||'بدون تصنيف')}</div>
+   ${d.d?`<div dir="ltr" style="font-size:11.5px;color:#6b7c85;margin-top:2px;text-align:left">${esc(d.d)}</div>`:''}
+  </div>`).join(''):'<div class="empty">لسه مضفتش أي دوا من الشاشة دي.</div>'}
+ <div style="height:90px"></div>`;
+ window.scrollTo(0,0);
+}
+async function addMyDrug(){
+ const n=String((document.getElementById('md-n')||{value:''}).value||'').trim();
+ const g=String((document.getElementById('md-g')||{value:''}).value||'').trim();
+ const dose=String((document.getElementById('md-d')||{value:''}).value||'').trim();
+ const cl=String((document.getElementById('md-c')||{value:''}).value||'').trim();
+ if(!n){toast('اكتب اسم الدوا الأول');return}
+ const cat=[g,cl].filter(Boolean).join(' | ');
+ try{
+  const d=await addDrugToList(n,{generic:cat,dose:dose,source:'manual'});
+  if(d){DRUGIDX=null;const i=DRUGS.findIndex(x=>String(x.n)===String(d.n));if(i>=0)DRUGS[i]=d;else DRUGS.push(d)}
+  setServerMarksManual(!!(d&&String(d.u||'')==='added-manual'));
+  toast(d&&String(d.u||'')==='added-manual'?'اتضاف للقايمة':'اتضاف للقايمة — السيرفر لسه محتاج تحديث عشان يظهر هنا');
+  renderMyDrugs();
+ }catch(e){errToast(e)}
 }
 /* ---- تسجيلات واردة من تليجرام (تاب Intake) ---- */
 function intakeSeenAt(){return +(localStorage.getItem('intake_seen')||0)}
@@ -1437,7 +1535,9 @@ function renderHome(){
  <button class="menubtn" onclick="toggleMenu(true)" aria-label="القائمة">☰</button>
  <div id="sidemenu" class="sidemenu" onclick="if(event.target===this)toggleMenu(false)"><div class="sidebox">
   <div style="font-weight:700;margin-bottom:10px">الملفات</div>
-  <button class="btn ${oldOnly?'p':'s'}" style="width:100%;margin-bottom:12px;font-size:13px" onclick="toggleMenu(false);oldFilesMenu()">🧾 ملفات قديمة محتاجة مراجعة (${oldN})${oldOnly?' — عرض الكل':''}</button>
+  <button class="btn ${oldOnly?'p':'s'}" style="width:100%;margin-bottom:8px;font-size:13px" onclick="toggleMenu(false);oldFilesMenu()">🧾 ملفات قديمة محتاجة مراجعة (${oldN})${oldOnly?' — عرض الكل':''}</button>
+  <button class="btn s" style="width:100%;margin-bottom:8px;font-size:13px" onclick="toggleMenu(false);go('mydrugs')">💊 الأدوية الجديدة (${myDrugs().length})</button>
+  <button class="btn s" style="width:100%;margin-bottom:12px;font-size:12.5px" onclick="toggleMenu(false);copyAddedDrugs()">📋 انسخ كل اللي ضفته</button>
   <div style="font-weight:700;margin-bottom:12px">نسخ احتياطية</div>
   <button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doBackupPrint()">📦 نسخة PDF لكل المرضى</button>
   <button class="btn s" style="width:100%;margin-bottom:8px" onclick="toggleMenu(false);doExportJSON()">⬇ نسخة JSON</button>
@@ -4067,4 +4167,4 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v73';
+const BUILD_TAG='v74';
