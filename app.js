@@ -4221,39 +4221,52 @@ async function ddiEnsure(){
  try{ddiRefreshAll()}catch(e){}
  return DDI;
 }
-/* اسم الدوا -> المادة الفعالة (من عمود generic في تاب الأدوية) */
-function ingOf(name){
- const raw=String(name==null?'':name).trim();if(!raw)return '';
- const key=nName(raw);if(!key)return '';
+/* اسم الدوا -> كل مواده الفعالة (عمود المادة الفعالة في تاب الأدوية: «A + B | التصنيف») */
+function ingList(name){
+ const raw=String(name==null?'':name).trim();if(!raw)return [];
+ const key=nName(raw);if(!key)return [];
  try{
-  let pref='';
+  let hit=null,pref=null;
   const brand=key.split(' ')[0];
-  const gens=new Map();
+  const brandHits=[];
   for(const d of DRUGS){
    if(!d||!d.n||!d.c)continue;
    const dn=nName(d.n);if(!dn)continue;
-   const g=String(d.c).split('|')[0].trim().toLowerCase();if(!g)continue;
-   if(dn===key)return g;                                   /* نفس الاسم بالحرف */
-   if(!pref&&(key.startsWith(dn)||dn.startsWith(key)))pref=g;   /* اسم الدوا جزء من اللي مكتوب */
-   if(brand&&brand.length>=4&&dn.split(' ')[0]===brand)gens.set(g,(gens.get(g)||0)+1);   /* نفس الماركة */
+   if(dn===key){hit=d;break}                                  /* نفس الاسم بالحرف */
+   if(!pref&&(key.startsWith(dn)||dn.startsWith(key)))pref=d;  /* اسم الدوا جزء من اللي مكتوب */
+   if(brand&&brand.length>=4&&dn.split(' ')[0]===brand)brandHits.push(d);   /* نفس الماركة */
   }
-  if(pref)return pref;
-  if(gens.size===1)return Array.from(gens.keys())[0];       /* ماركة واحدة بمادة واحدة: واضحة */
+  const src=hit||pref||(brandHits.length?brandHits[0]:null);
+  if(!src)return [];
+  return String(src.c).split('|')[0].split('+').map(x=>x.trim().toLowerCase()).filter(Boolean);
  }catch(e){}
- return '';
+ return [];
 }
+function ingOf(name){const l=ingList(name);return l.length?l[0]:''}
 function ddiCheck(labels){
- const cov=[],pairs=[],seen=new Set();
- for(const l of labels){
-  const ing=ingOf(l);
-  cov.push({name:String(l||''),ing:ing,ok:!!ing&&!!(DDI.idx&&DDI.idx.has(ing))});
+ const items=labels.map(l=>({name:String(l==null?'':l),ings:ingList(l)}));
+ const cov=items.map(it=>({name:it.name,ings:it.ings,ing:it.ings[0]||'',
+  ok:it.ings.some(g=>!!(DDI.idx&&DDI.idx.has(g)))}));
+ const pairs=[],seen=new Set();
+ for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
+  const A=items[i].ings,B=items[j].ings;
+  for(const a of A)for(const b of B){
+   for(const r of (DDI.idx.get(a)||[])){
+    if(r.w!==b)continue;
+    const k=[a,b].sort().join('|')+'|'+r.sev;if(seen.has(k))continue;seen.add(k);
+    pairs.push({a:a,b:b,sev:r.sev,mech:r.mech,mgmt:r.mgmt,rev:r.rev});
+   }
+  }
  }
- for(let i=0;i<cov.length;i++)for(let j=i+1;j<cov.length;j++){
-  const A=cov[i],B=cov[j];if(!A.ing||!B.ing)continue;
-  for(const r of (DDI.idx.get(A.ing)||[])){
-   if(r.w!==B.ing)continue;
-   const k=[A.ing,B.ing].sort().join('|')+'|'+r.sev;if(seen.has(k))continue;seen.add(k);
-   pairs.push({a:A.ing,b:B.ing,sev:r.sev,mech:r.mech,mgmt:r.mgmt,rev:r.rev});
+ /* منتج واحد فيه مادتين بيتداخلوا مع بعض */
+ for(const it of items){
+  for(let x=0;x<it.ings.length;x++)for(let y=x+1;y<it.ings.length;y++){
+   const a=it.ings[x],b=it.ings[y];
+   for(const r of (DDI.idx.get(a)||[])){
+    if(r.w!==b)continue;
+    const k=[a,b].sort().join('|')+'|'+r.sev;if(seen.has(k))continue;seen.add(k);
+    pairs.push({a:a,b:b,sev:r.sev,mech:r.mech,mgmt:r.mgmt,rev:r.rev});
+   }
   }
  }
  return {cov:cov,pairs:pairs};
@@ -4275,7 +4288,7 @@ function ddiHTML(labels){
    ${p.mgmt?`<div style="margin-top:2px;color:#0b6e5d">${esc(p.mgmt)}</div>`:''}
    <div style="margin-top:4px;color:#92400e;font-size:11.5px">مسودة — محتاجة مراجعة صيدلي إكلينيكي.</div></div>`;
  }
- h+='<div class="empty" style="padding:4px 0;font-size:11.5px">التغطية: '+r.cov.map(c=>esc(c.name)+' — '+(c.ok?'مغطى':(c.ing?'مش مغطى (مادته مش في الجدول)':'مش مغطى (مفيش مادة فعالة)'))).join(' · ')+'</div>';
+ h+='<div class="empty" style="padding:4px 0;font-size:11.5px">التغطية: '+r.cov.map(c=>esc(c.name)+' — '+(c.ok?'مغطى':(c.ings.length?'مش مغطى (مواده مش في الجدول)':'مش مغطى (مفيش مادة فعالة)'))).join(' · ')+'</div>';
  h+='<div class="snote">التنبيه تحذير مش منع، والقرار ليك.</div>';
  return h;
 }
@@ -4832,7 +4845,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v99';
+const BUILD_TAG='v100';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
