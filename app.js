@@ -4206,7 +4206,11 @@ async function ddiEnsure(){
  DDI.busy=true;
  try{
   if(!DDI.ok){try{const c=await KV.get('ddi');if(c&&c.rows&&c.rows.length)ddiBuild(c)}catch(e){}}
-  if(!DDI.ok||Date.now()-(DDI.at||0)>DDI_TTL){
+  let need=!DDI.ok||Date.now()-(DDI.at||0)>DDI_TTL;
+  if(!need){                                   /* عدد الصفوف اتغير على السيرفر = الجدول اتحدّث */
+   try{const meta=await server('apiInteractionsMeta',[],15000);if(meta&&typeof meta.count==='number'&&meta.count!==DDI.count)need=true}catch(e){}
+  }
+  if(need){
    try{
     const r=await server('apiInteractions',[],60000);
     if(r&&r.rows&&r.rows.length){ddiBuild({at:Date.now(),rows:r.rows});try{await KV.set('ddi',{at:Date.now(),rows:r.rows})}catch(e){}}
@@ -4828,7 +4832,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v98';
+const BUILD_TAG='v99';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
