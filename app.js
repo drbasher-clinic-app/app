@@ -104,6 +104,7 @@ function ckdLineHTML(scr,age,female,idp){
  const e=ckdEgfr(scr,age,female);
  if(e==null)return `<div class="snote" id="${idp}-egfr">قيمة الكرياتينين مش مقروءة.</div>`;
  return `<div id="${idp}-egfr" style="margin-top:4px"><b style="font-size:15px">eGFR ${e} mL/min/1.73m²</b> <span style="color:#0b6e5d;font-weight:700">· ${ckdStage(e)}</span>
+  ${scr>15?`<div style="margin-top:2px;color:#b45309;font-weight:700;font-size:12px">القيمة عالية جدًا للكرياتينين (${fmtNum(scr)} mg/dL) — راجع إنها مكتوبة صح (مثال: 1.9).</div>`:''}
   <div style="font-size:11px;color:#64748b">تقديري — CKD-EPI 2021 (كرياتينين، بدون عامل العِرق). مش بيفرّق بين قصور كلوي حاد ومزمن.</div></div>`;
 }
 /* كود المريض اللي الشاشة المفتوحة بتاعته — مش أي كود قديم فاضل من شاشة اتقفلت */
@@ -4996,7 +4997,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v143';
+const BUILD_TAG='v144';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
