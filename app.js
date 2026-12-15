@@ -2431,6 +2431,15 @@ function npDupCheck(){
  if(r.nameHits.length&&npNameParts()>=3)h+=`<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⛔ الاسم ده متسجل قبل كده — مفيش ملف جديد:</b>${r.nameHits.slice(0,5).map(row).join('')}<div style="margin-top:6px;font-size:12.5px">افتح ملف العيان القديم من الزرار، أو غيّر الاسم لو ده شخص مختلف.</div></div>`;
  if(r.otherHits.length)h+=`<div style="background:#eff6ff;border:1px solid #93c5fd;border-radius:8px;padding:8px;margin:6px 0;font-size:12.5px">ℹ️ نفس الاسم موجود في العيادة التانية (معلومة بس، السجلات منفصلة):${r.otherHits.slice(0,3).map(p=>`<div style="margin-top:4px">• ${esc(p.name)} — كود <span dir="ltr">${esc(p.code)}</span></div>`).join('')}</div>`;
  el.innerHTML=h;}
+let CURCODE='';
+/* ---- التاريخ المرضي: كل بند بيتعدل في مكانه، وزر إضافة بند جديد (من إمتى / العلاج إيه) ---- */
+function hxSave(code,hx){
+ const p=findPatient(code);if(!p)return;
+ const before=p.hx||'';
+ const q=findPatient(code);if(q)q.hx=hx;
+ (async()=>{try{if(isGAS)await server('apiUpdatePatient',p.clinic,String(code).toUpperCase(),{hx:hx});toast('اتحفظ')}
+  catch(e){enqEdit({eid:newEid(),key:'patient:'+p.clinic+':'+String(code).toUpperCase()+':hx',kind:'patient',clinic:p.clinic,code:String(code).toUpperCase(),vid:null,fields:{hx:hx},base:{hx:before},ts:Date.now(),status:'pending',err:''});toast('هيتحفظ لما النت يرجع')}})();
+}
 function hxLineEdit(code,i){
  const p=findPatient(code);if(!p)return;
  const box=document.getElementById('hxbox');if(!box)return;
@@ -2568,8 +2577,8 @@ function renderPatient(code){
  const allV=_vnf.map(x=>({v:x.v,k:x.i}));
  const plans=allV.map(x=>({d:x.v.d,k:x.k,t:planOf(x.v)})).filter(x=>x.t);
  let planBody;
- if(plans.length){planBody=`<div class="row" id="plan-${plans[0].k}" onclick="planEdit('${p.code}',${plans[0].k})" style="cursor:pointer"><b>آخر خطة (${fD(plans[0].d)}):</b><br>${esc(plans[0].t)}</div>`+
-  (plans.length>1?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">الخطط السابقة (${plans.length-1})</summary>${plans.slice(1).map(x=>`<div class="row" id="plan-${x.k}" style="margin-top:6px;cursor:pointer" onclick="planEdit('${p.code}',${x.k})"><b>${fD(x.d)}:</b><br>${esc(x.t)}</div>`).join('')}</details>`:'');}
+ if(plans.length){planBody=`<div class="row" id="plan-${plans[0].k}" onclick="go('editvisit','${p.code}|${plans[0].k}')" style="cursor:pointer"><b>آخر خطة (${fD(plans[0].d)}):</b><br>${esc(plans[0].t)}</div>`+
+  (plans.length>1?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">الخطط السابقة (${plans.length-1})</summary>${plans.slice(1).map(x=>`<div class="row" id="plan-${x.k}" style="margin-top:6px;cursor:pointer" onclick="go('editvisit','${p.code}|${x.k}')"><b>${fD(x.d)}:</b><br>${esc(x.t)}</div>`).join('')}</details>`:'');}
  else planBody='';
  const firstCard=(!p.visits.length)?`<div class="visit" style="border:2px solid #c9a227;background:#fffaf0"><div class="row"><b>ملف جديد</b></div><div class="row" style="color:#666;font-size:13px">ابدأ الزيارة الأولى، وأضف التاريخ المرضي والأمراض المزمنة والأدوية من ⚙ خيارات الملف.</div><button class="btn p" style="width:100%;margin-top:6px" onclick="go('addpatient','${p.code}')">ابدأ الزيارة الأولى واستكمل الملف</button></div>`:'';
  const planBlock=plans.length?`<div class="sec">Plan — الخطة</div><div class="visit">${planBody}</div>`:'';
@@ -2577,7 +2586,7 @@ function renderPatient(code){
  const medsShown=String(p.meds||'').trim()||hxMeds;
  const medsAll=allV.map(x=>({d:x.v.d,k:x.k,t:medsOf(x.v)})).filter(x=>x.t&&x.t!==medsShown);
  const medsBlock=(medsShown||medsAll.length)?`<div class="sec">العلاج المنتظم</div><div class="visit">
-  ${medsShown?`<div class="row" id="medsrow" onclick="medsEdit('${p.code}')" style="cursor:pointer"><b>العلاج الحالي:</b>${String(p.meds||'').trim()?'':' <span style="font-size:11px;color:#8a6d1b">(مكتوب في التاريخ المرضي عند الاستيراد)</span>'}<br><span dir="ltr">${esc(medsShown)}</span></div>`:''}
+  ${medsShown?`<div class="row" id="medsrow" onclick="go('edithx','${p.code}')" style="cursor:pointer"><b>العلاج الحالي:</b>${String(p.meds||'').trim()?'':' <span style="font-size:11px;color:#8a6d1b">(مكتوب في التاريخ المرضي عند الاستيراد)</span>'}<br><span dir="ltr">${esc(medsShown)}</span></div>`:''}
   ${(hxMeds&&String(p.meds||'').trim()&&hxMeds!==String(p.meds||'').trim())?`<div class="row" style="font-size:12.5px;color:#8a6d1b"><b>من التاريخ المرضي عند الاستيراد:</b> <span dir="ltr">${esc(hxMeds)}</span></div>`:''}
   ${medsAll.length?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">العلاج في الزيارات السابقة (${medsAll.length})</summary>${medsAll.map(x=>`<div class="row" style="margin-top:6px"><b>${fD(x.d)}:</b><br><span dir="ltr">${esc(x.t)}</span></div>`).join('')}</details>`:''}
  </div>`:'';
@@ -2602,7 +2611,7 @@ function renderPatient(code){
  const chHost=hasCh?'':'<div id="chronicbox" style="display:none"></div>';
  app.innerHTML=summary+firstCard+pregBlock+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
  (visits.map((v,i)=>`<div class="visit" id="vcard-${p.visits.indexOf(v)}">
-   <div class="vd" onclick="visitInlineEdit('${p.code}',${p.visits.indexOf(v)})" style="cursor:pointer">زيارة ${visits.length-i} — ${v.d?fD(v.d):'<span style="color:#b00020;font-weight:700">بدون تاريخ</span>'} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
+   <div class="vd" onclick="go('editvisit','${p.code}|${p.visits.indexOf(v)}')" style="cursor:pointer">زيارة ${visits.length-i} — ${v.d?fD(v.d):'<span style="color:#b00020;font-weight:700">بدون تاريخ</span>'} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
    ${hasV(v.cc)?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
    ${hasV(v.vit)?`<div class="row"><b>العلامات الحيوية:</b> <span dir="ltr">${esc(v.vit)}</span></div>`:''}
    ${pregMarker(v).state?`<div class="row"${(pregNow(v)||{}).expired?' style="color:#8a8a8a"':''}><b>حمل ورضاعة:</b> ${esc(pregAr(v))}</div>`:''}
@@ -2934,6 +2943,14 @@ function collectChronic(p){
   (p.chronic||[]).filter(c=>!c.stop&&!isPresetCh(c.name)).forEach(c=>{
    if(!out.some(o=>o.name===c.name))out.push({name:c.name,since:c.since||c.start||'',treatment:c.treatment||'',control:c.control||''})});}
  return out;}
+let EDRX=[];
+let EVCODE='',EVACK=null,EVNO=null;
+function edRxHTML(){
+ const el=document.getElementById('edrxlist');if(!el)return;
+ el.innerHTML=EDRX.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div></div><button class="rm" onclick="edRxDel(${i})">\u2715</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}${(m.al&&m.al.length)?`<div style="margin-top:6px;font-size:12px;color:var(--mut)">\u0643\u0627\u0645 \u0645\u0631\u0629\u061f</div>${freqChipsHTML(m.freq,'edFreqSet',i,m.al)}`:''}
+ <div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" onclick="edKind(${i},'reg')">\u0645\u0646\u062a\u0638\u0645</button><button type="button" class="chipbtn ${m.tmp?'on':''}" onclick="edKind(${i},'tmp')">\u0645\u0624\u0642\u062a</button></div>
+ ${m.tmp?`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" placeholder="\u0627\u0644\u0645\u062f\u0629 \u2014 \u0645\u062b\u0627\u0644: 5 \u0623\u064a\u0627\u0645" value="${esc(m.dur||'')}" oninput="if(EDRX[${i}])EDRX[${i}].dur=this.value;asChanged()">`:''}</div>`).join(''); try{evSafetyRefresh()}catch(e){}
+}
 function evRxSig(){return EDRX.map(x=>String(x.t||'')).sort().join('|')}
 function evCtxNow(p){
  const a=document.getElementById('evpreg'),b=document.getElementById('evbf');
@@ -4948,7 +4965,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v137';
+const BUILD_TAG='v139';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
