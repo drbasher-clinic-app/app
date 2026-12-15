@@ -4073,6 +4073,9 @@ function safeHTML(r,ctx,opts){opts=opts||{};
  if(ctx.wt)h+=`<div class="empty" style="padding:2px 0 0;font-size:11.5px">الوزن المستخدم في حساب الجرعات: ${wtTxt(ctx.wt)}${ctx.wt.est?' — مش وزن مقاس.':''}</div>`;
  if(!r.alerts.length)h+=`<div class="sok">مفيش تنبيهات لقت في القايمة المغطاة${opts.focus?' للدوا ده':''}.</div>`;
  for(const a of r.alerts)h+=`<div class="sa ${a.sev}"><div class="st">${ic[a.kind]} ${kt[a.kind]} · ${a.kind==='age'?'تنبيه مراجعة':(a.sev==='h'?'شديد / ممنوع غالباً':'تحذير')}</div><div class="sw" dir="ltr">${a.who.map(esc).join(' + ')}</div><div class="sr">${esc(a.ar)}</div></div>`;
+ if(r.alerts.length)h+=`<div class="snote" style="font-size:11px">التنبيهات دي من قواعد التطبيق نفسها، مش من جدول DDInter.</div>`;
+ const covPairs=(r.alerts||[]).filter(a=>a.kind==='int'&&a.who&&a.who.length===2&&ddiHasPair(a.who[0],a.who[1]));
+ if(covPairs.length)h+=`<div class="snote" style="font-size:11px">نفس الزوج ده موجود كمان في جدول DDInter — شوف كارت «فحص التداخلات (بالمادة الفعالة)» تحت.</div>`;
  if(r.unchecked.length)h+=`<div class="sun">غير مفحوص (مفيش مادة فعالة معروفة في قايمة الأدوية): <span dir="ltr">${r.unchecked.map(esc).join(', ')}</span></div>`;
  h+=`<div class="snote">${SAFE_NOTE}</div>`+doseRefsHTML()+`</div>`;return h;}
 
@@ -4312,6 +4315,10 @@ function renalFlagHTML(labels){
  return h;
 }
 
+/* هل جدول DDInter مغطي الزوج ده؟ وهل قواعد التطبيق القديمة عندها تنبيه للزوج ده؟ */
+function ddiHasPair(a,b){try{return ddiCheck([a,b]).pairs.length>0}catch(e){return false}}
+function oldIntFor(a,b){try{const TA=tagsOf(drugItem(a)),TB=tagsOf(drugItem(b));
+ for(const [x,y,sev,ar] of IR){if((TA.has(x)&&TB.has(y))||(TB.has(x)&&TA.has(y)))return ar}}catch(e){}return ''}
 function ddiHTML(labels){
  if(!labels.length)return '';
  let h='<div style="font-size:12.5px;font-weight:700;color:var(--mut);margin:8px 0 4px">فحص التداخلات (بالمادة الفعالة)</div>';
@@ -4327,6 +4334,7 @@ function ddiHTML(labels){
    <div dir="ltr" style="text-align:left;font-weight:800">${sev} ${esc(p.a)} + ${esc(p.b)}<span style="font-weight:600;color:#7c2d12"> — ${esc(p.sev||'Major')}</span></div>
    ${p.mech?`<div style="margin-top:4px">${esc(p.mech)}</div>`:`<div style="margin-top:4px;color:#7c2d12">السبب غير متوفر في المرجع — التنبيه من قايمة DDInter.</div>`}
    ${p.mgmt?`<div style="margin-top:2px;color:#0b6e5d">${esc(p.mgmt)}</div>`:`<div style="margin-top:2px;color:#7c2d12">إرشاد التعامل غير متوفر في المرجع — التنبيه من قايمة DDInter.</div>`}
+   ${((!p.mech||!p.mgmt)&&oldIntFor(p.a,p.b))?`<div style="margin-top:2px;color:#475569;font-size:11px">فيه إرشاد تاني في بلوك «فحص السلامة» فوق — من قواعد التطبيق، مش من الجدول.</div>`:''}
    ${p.src?`<div style="margin-top:2px;color:#475569;font-size:11px">المصدر: ${esc(p.src)}</div>`:''}
    <div style="margin-top:4px;color:#92400e;font-size:11.5px">مسودة — محتاجة مراجعة صيدلي إكلينيكي.</div></div>`;
  }
@@ -4940,7 +4948,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v136';
+const BUILD_TAG='v137';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
