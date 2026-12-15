@@ -3050,7 +3050,16 @@ function medsEdit(code){
 
 /* ================= EDIT A VISIT IN PLACE ================= */
 let EDRX=[];
+let EVOPEN=null;      /* كارت تعديل زيارة واحد بس في المرة — الـids ثابتة، كارتين مع بعض بيكتبوا على الزيارة الغلط */
+function evCardAlive(code,k){if(!EVOPEN)return false;if(EVOPEN!==code+'|'+k)return false;return !!document.getElementById('vcard-'+k)}
 function visitInlineEdit(code,k){
+ if(EVOPEN&&!evCardAlive(code,k)){                    /* فيه كارت تاني مفتوح: احفظه واقفله الأول */
+  try{if(typeof asFlush==='function')asFlush()}catch(e){}
+  EVOPEN=null;
+  try{go('patient',code)}catch(e){}
+  setTimeout(()=>{try{visitInlineEdit(code,k)}catch(e){}},50);
+  return;}
+ EVOPEN=code+'|'+k;
  const p=findPatient(code);if(!p)return;const v=p.visits[k];if(!v)return;
  const el=document.getElementById('vcard-'+k);if(!el)return;
  const pm=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);
@@ -5040,7 +5049,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v126';
+const BUILD_TAG='v127';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
