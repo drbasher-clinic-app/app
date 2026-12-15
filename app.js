@@ -771,13 +771,15 @@ function drugTolerant(n){
  const cand=[];
  for(const d of DRUGS){if(d&&d.n&&nForm(d.n)===k)cand.push(d)}
  if(!cand.length)return null;
- const digits=w=>String(nName(w)).split(' ').filter(x=>/^\d+$/.test(x));
+ /* الأرقام بتتقري من الاسم الخام (بالكسور) — «2.5» رقم واحد مش رقمين */
+ const digits=w=>{const t=arNum(String(w||'')).toLowerCase().replace(/[^\d.]/g,' ');
+  return (t.match(/\d+(?:\.\d+)?/g)||[]).map(x=>String(parseFloat(x)))};
  const want=digits(n);
  if(want.length){
-  let best=null,bestN=-1;
-  for(const d of cand){const have=digits(d.n);const sc=want.filter(x=>have.includes(x)).length;
-   if(sc>bestN){bestN=sc;best=d}}
-  if(best)return best;
+  /* «هو نفسه» بس لو نفس الأرقام بالحرف — قوة مختلفة تفضل دوا مختلف */
+  const full=cand.filter(d=>{const have=digits(d.n);return have.length===want.length&&want.every(x=>have.includes(x))});
+  if(full.length)return full[0];
+  return null;
  }
  return cand[0]}
 function rxUncName(n){const d=drugByExactName(n);return !!(d&&!d.c)}
@@ -804,7 +806,7 @@ function newDrugHTML(q,pickFn,addFn,listId){
   h+=`<div class="it" style="background:#fff7ed;color:#7c2d12">مفيش دوا شبه في القايمة — كمّل بياناته يدوي</div>`;
  }
  if(tol&&!same.some(d=>d.n===tol.n)){
-  h+='<div class="it" style="background:#eef6ff;color:#0b4a6f;font-weight:700">✅ الاسم ده هو نفسه في القايمة (نفس الماركة ونفس الشكل، التركيز مكتوب بشكل مختلف)</div>';
+  h+='<div class="it" style="background:#eef6ff;color:#0b4a6f;font-weight:700">✅ الاسم ده هو نفسه في القايمة (نفس الماركة ونفس الشكل ونفس التركيز)</div>';
   h+=`<div class="it" onpointerdown="ddRowTap(event,()=>${pickFn}(${DRUGS.indexOf(tol)}))" onclick="ddRowClick(()=>${pickFn}(${DRUGS.indexOf(tol)}))">${esc(tol.n)}<small>${esc(dsubF(tol))}</small></div>`;
  }
  if(same.length){
@@ -5049,7 +5051,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v127';
+const BUILD_TAG='v128';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
