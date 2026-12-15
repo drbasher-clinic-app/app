@@ -3948,7 +3948,7 @@ function syrLine(name,w){
    const loMl=lo!=null?r1(lo*w.kg/st.mgPerMl):null,hiMl=r1(hi*w.kg/st.mgPerMl);
    estVol=(loMl&&loMl!==hiMl)?(loMl+'–'+hiMl+' سم'):('لحد '+hiMl+' سم');
   }
-  return '<span style="color:#b45309">الوزن مقدّر من السن ('+fmtNum(w.kg)+' كجم)'+(estVol?' — الحجم التقديري <b>'+estVol+'</b>':'')+' · '+esc(ref)+' · الوزن التقديري مش بديل عن الوزن المقاس، راجع الجرعة بعد ما توزنه</span>';
+  return '<span style="color:#b45309">الوزن مقدّر من السن ('+fmtNum(w.kg)+' كجم)'+(estVol?' — الحجم التقديري <b>'+estVol+'</b>':'')+' · '+esc(ref)+(freq?' · '+freq:' · <span style="color:#b45309">التردد غير مذكور في المصدر — راجع النشرة</span>')+' · الوزن التقديري مش بديل عن الوزن المقاس، راجع الجرعة بعد ما توزنه</span>';
  }
  let volTxt='';
  if(mgAbs!=null)volTxt=r1(mgAbs/st.mgPerMl)+' سم';
@@ -3958,7 +3958,7 @@ function syrLine(name,w){
   volTxt=(loMl&&loMl!==hiMl)?(loMl+'–'+hiMl+' سم'):('لحد '+hiMl+' سم');
  } else return '<span style="color:#b45309">محتاج بيانات: مفيش مدى mg/kg مسند — مش هطلع رقم سم جاهز للوصفة</span>';
  let s='الحجم على '+fmtNum(w.kg)+' كجم '+(w.est?'(الوزن مقدّر من السن — الجرعة على تقدير)':wtTag(w))+': <b>'+volTxt+'</b>';
- if(freq)s+=' '+freq;
+ if(freq)s+=' '+freq;else s+=' · <span style="color:#b45309">التردد غير مذكور في المصدر — راجع النشرة</span>';
  if(row.maxAbs!=null&&mgAbs==null)s+=' · حد الجرعة الواحدة '+fmtNum(row.maxAbs)+' مجم';
  if(st.prod&&!st.ok)s+=' · <span style="color:#b45309">تركيز المنتج ده مراجعة مش نشرة</span>';
  const md=(srcTxt||'').replace(/^FDA labels? — /,'').replace(/^FDA OTC (label|children’s [a-z]+) — /,'');
