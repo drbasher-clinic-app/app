@@ -1460,7 +1460,18 @@ function dropOurOwn(key,flds){
  Object.keys(out).forEach(k=>{if(last[k]!==undefined&&String(last[k])===String(out[k])){delete out[k];dropped++}});
  return {fields:out,dropped:dropped};
 }
+const CONFSEEN=new Map();      /* نفس التعارض اتسأل عليه قريب؟ مانزعجوش بيه تاني */
 function confBar(p,v,fields,mine){
+ const _k=[p.clinic,String(p.code),String(v&&v.id),JSON.stringify(fields||{})].join('|');
+ const _now=Date.now(),_prev=CONFSEEN.get(_k)||{t:0,n:0};
+ if(_prev.t&&_now-_prev.t<10*60*1000&&_prev.n<2){        /* تاني مرة في ١٠ دقايق: نحلّها في الصمت */
+  CONFSEEN.set(_k,{t:_now,n:_prev.n+1});
+  if(mine){mine.force=true;mine.base=null;mine.status='pending';mine.err='';
+   const i=EDITS.findIndex(x=>x.key===mine.key);if(i>=0)EDITS[i]=mine;else EDITS.push(mine);
+   try{eqSave();eqFlush()}catch(e){}}
+  try{toast('اتحفظت نسختك — في جهاز تاني لسه بيعدّل نفس الزيارة')}catch(e){}
+  return;}
+ CONFSEEN.set(_k,{t:_now,n:0});
  CONF={clinic:p.clinic,code:String(p.code),vid:String(v&&v.id),fields:fields||{},mine:mine};
  let el=document.getElementById('confbar');
  if(!el){el=document.createElement('div');el.id='confbar';document.body.insertBefore(el,document.body.firstChild)}
@@ -4983,7 +4994,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v140';
+const BUILD_TAG='v141';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
