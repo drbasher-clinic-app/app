@@ -4174,7 +4174,7 @@ function safetyCheck(items,ctx,focus){
  // duplicates
  const NOTDUP=/vitamin|folic|iron|zinc|calcium|magnesium|copper|lysine|mineral|cholecalciferol|cyanocobalamin|caffeine/;
  for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
-  if(items[i].reg||items[j].reg)continue;
+  if(items[i].reg&&items[j].reg)continue;
   const A=items[i].ings.map(x=>x.replace(/\b(fumarate|sodium|hydrochloride|hcl|maleate|besylate|succinate|tartrate|mesylate|medoxomil|cilexetil|hydrate|trihydrate|dihydrate|acetate)\b/g,'').trim());
   const B=items[j].ings.map(x=>x.replace(/\b(fumarate|sodium|hydrochloride|hcl|maleate|besylate|succinate|tartrate|mesylate|medoxomil|cilexetil|hydrate|trihydrate|dihydrate|acetate)\b/g,'').trim());
   const same=A.find(x=>x.length>=4&&!NOTDUP.test(x)&&B.includes(x));
@@ -4937,6 +4937,8 @@ function doExportJSON(){
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='clinic-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();toast('تم تنزيل ملف النسخة');}
 /* (زرار «نسخة على Drive» اتشال من v73 — النسخة الأسبوعية بتشتغل من تريجر في Apps Script) */
 /* ================= ROUTER (hash for deep links / testing) ================= */
+/* مسارات الاختبار بتشتغل على السيرفر المحلي أو لما تتفعّل بـclinic_testroutes=1 — مش على اللينك اللايف */
+function TESTROUTES(){try{if(localStorage.getItem('clinic_testroutes')==='1')return true;return !/^drbasher-clinic-app\.github\.io$/i.test(location.hostname)}catch(e){return false}}
 const DEMO_ITEMS=[{n:'Mellitofix Met 12.5/1000 tab',d:'1 tab',f:'twice daily with meals',t:'1 month',note:'بعد الأكل، الصبح وبالليل'},{n:'GLimet Forte 4/1000 tab',d:'1 tab',f:'once daily with breakfast',t:'1 month',note:'مع الإفطار'},{n:'Erastapex Co 20/5 mg tab',d:'1 tab',f:'once daily',t:'1 month',note:'الصبح على معدة فاضية'}];
 function demoPad(){rxItems=DEMO_ITEMS.slice();padX={hx:'DM, HTN',co:'Follow up',rbs:'148',bp:'150/95',hr:'82',so2:'98',labs:'HbA1c\nFasting lipid profile\nCMP'};}
 function init(){
@@ -4950,17 +4952,17 @@ function init(){
  if(mRx){const p=findPatient(mRx[1]);rxItems=[{n:'Mellitofix Met 12.5/1000 tab',d:'1 tab',f:'twice daily with meals',t:'1 month',note:'بعد الأكل، الصبح وبالليل'},{n:'Erastapex Co 20/5 mg tab',d:'1 tab',f:'once daily',t:'1 month',note:'الصبح على معدة فاضية'}];go('rx',p.code);return}
  const mV=h.match(/visit=(S?\d+)/i);
  if(mV){go('visit',mV[1].toUpperCase());return}
- if(/safetytest/i.test(h)){startRx('901');renderRx('901');rxCtx.preg=true;rxCtx.tri=2;rxCtx.bf=false;rxItems=[{n:'Marevan 5 mg tab',d:'',f:'',t:'',freq:'مرة يوميًا',note:'بعد الأكل'},{n:'Zocor 20 mg tab',d:'',f:'',t:'',freq:'مرتين يوميًا',note:''},{n:'Klacid 500 mg tab',d:'',f:'',t:'',freq:'كل ١٢ ساعة',note:'بعد الأكل'},{n:'Brufen 600 mg tab',d:'',f:'',t:'',freq:'٣ مرات يوميًا',note:''},{n:'Renitec 20 mg tab',d:'',f:'',t:'',freq:'',note:''}];renderRx('901');return}
- if(/ectest/i.test(h)){const q=DB.patients.find(x=>String(x.code)==='901');q.code='X1';q.clinic='san';go('patient','X1');if(/step2/i.test(h)){go('editcode','X1');const i=document.getElementById('ncode');i.value='s 1250';ecCheck('X1');if(/step3/i.test(h)){ecSave('X1');ecSave('X1');}}return;}
- if(/vrxpick/i.test(h)){try{go('visit','901');npvPick(DRUGS.findIndex(d=>d.n==='Glucophage 500 Mg tab'));npvPick(DRUGS.findIndex(d=>d.n==='Klacid 500 mg tab'));}catch(e){document.body.innerHTML='ERR '+e.message+' '+(e.stack||'').slice(0,400)}return}
- if(/vrxtest/i.test(h)){go('visit','901');const i=document.getElementById('npvrxq');i.value='glucoph';npvDrugSearch('glucoph');if(/pick/i.test(h)){npvPick(DRUGS.findIndex(d=>d.n==='Glucophage 500 Mg tab'));npvPick(DRUGS.findIndex(d=>d.n==='Klacid 500 mg tab'));document.getElementById('npvrxlist').scrollIntoView({block:'start'})}return}
- if(/drugprops/i.test(h)){startRx('901');renderRx('901');pickDrug(DRUGS.findIndex(d=>d.n==='Glucophage 500 Mg tab'));return}
- if(/safepick/i.test(h)){startRx('901');renderRx('901');rxCtx.preg=true;rxCtx.tri=0;rxItems=[{n:'Marevan 5 mg tab',d:'',f:'',t:'',freq:'',note:''}];renderRx('901');pickDrug(DRUGS.findIndex(d=>d.n==='Klacid 500 mg tab'));return}
- if(/padfreq/i.test(h)){startRx('901');renderRx('901');rxCtx.preg=false;rxAck=true;rxItems=[{n:'Mellitofix Met 12.5/1000 tab',d:'',f:'',t:'',freq:'مرتين يوميًا',note:'بعد الأكل'},{n:'Concor 5 Mg tab',d:'',f:'',t:'',freq:'مرة يوميًا',note:'الصبح'}];previewPad('901');return}
- if(/npsafetest/i.test(h)){go('addpatient');document.getElementById('nppreg').checked=true;npPregChg('preg');document.getElementById('nppregw').value='20';document.getElementById('npallergy').value='حساسية بنسلين';npvRx=[{t:'Augmentin 1 Gm tab',note:'',freq:'مرتين يوميًا'},{t:'Renitec 20 mg tab',note:'',freq:''}];npvRxHTML();npSafetyRefresh();document.getElementById('npallergy').scrollIntoView();return}
- if(/drugtest/i.test(h)){go('addpatient');const i=document.getElementById('npvrxq');i.value='mellitofix';npvDrugSearch('mellitofix');i.scrollIntoView({block:'center'});return}
- if(/dupdemo/i.test(h)){go('addpatient');document.getElementById('npclinic').value='abu';document.getElementById('npcode').value='901';document.getElementById('npname').value='احمد عبدالعزيز محمود';npDupCheck();return}
- if(/addpatientdemo/i.test(h)){go('addpatient');
+ if(TESTROUTES()&&/safetytest/i.test(h)){startRx('901');renderRx('901');rxCtx.preg=true;rxCtx.tri=2;rxCtx.bf=false;rxItems=[{n:'Marevan 5 mg tab',d:'',f:'',t:'',freq:'مرة يوميًا',note:'بعد الأكل'},{n:'Zocor 20 mg tab',d:'',f:'',t:'',freq:'مرتين يوميًا',note:''},{n:'Klacid 500 mg tab',d:'',f:'',t:'',freq:'كل ١٢ ساعة',note:'بعد الأكل'},{n:'Brufen 600 mg tab',d:'',f:'',t:'',freq:'٣ مرات يوميًا',note:''},{n:'Renitec 20 mg tab',d:'',f:'',t:'',freq:'',note:''}];renderRx('901');return}
+ if(TESTROUTES()&&/ectest/i.test(h)){const q=DB.patients.find(x=>String(x.code)==='901');q.code='X1';q.clinic='san';go('patient','X1');if(/step2/i.test(h)){go('editcode','X1');const i=document.getElementById('ncode');i.value='s 1250';ecCheck('X1');if(/step3/i.test(h)){ecSave('X1');ecSave('X1');}}return;}
+ if(TESTROUTES()&&/vrxpick/i.test(h)){try{go('visit','901');npvPick(DRUGS.findIndex(d=>d.n==='Glucophage 500 Mg tab'));npvPick(DRUGS.findIndex(d=>d.n==='Klacid 500 mg tab'));}catch(e){document.body.innerHTML='ERR '+e.message+' '+(e.stack||'').slice(0,400)}return}
+ if(TESTROUTES()&&/vrxtest/i.test(h)){go('visit','901');const i=document.getElementById('npvrxq');i.value='glucoph';npvDrugSearch('glucoph');if(/pick/i.test(h)){npvPick(DRUGS.findIndex(d=>d.n==='Glucophage 500 Mg tab'));npvPick(DRUGS.findIndex(d=>d.n==='Klacid 500 mg tab'));document.getElementById('npvrxlist').scrollIntoView({block:'start'})}return}
+ if(TESTROUTES()&&/drugprops/i.test(h)){startRx('901');renderRx('901');pickDrug(DRUGS.findIndex(d=>d.n==='Glucophage 500 Mg tab'));return}
+ if(TESTROUTES()&&/safepick/i.test(h)){startRx('901');renderRx('901');rxCtx.preg=true;rxCtx.tri=0;rxItems=[{n:'Marevan 5 mg tab',d:'',f:'',t:'',freq:'',note:''}];renderRx('901');pickDrug(DRUGS.findIndex(d=>d.n==='Klacid 500 mg tab'));return}
+ if(TESTROUTES()&&/padfreq/i.test(h)){startRx('901');renderRx('901');rxCtx.preg=false;rxAck=true;rxItems=[{n:'Mellitofix Met 12.5/1000 tab',d:'',f:'',t:'',freq:'مرتين يوميًا',note:'بعد الأكل'},{n:'Concor 5 Mg tab',d:'',f:'',t:'',freq:'مرة يوميًا',note:'الصبح'}];previewPad('901');return}
+ if(TESTROUTES()&&/npsafetest/i.test(h)){go('addpatient');document.getElementById('nppreg').checked=true;npPregChg('preg');document.getElementById('nppregw').value='20';document.getElementById('npallergy').value='حساسية بنسلين';npvRx=[{t:'Augmentin 1 Gm tab',note:'',freq:'مرتين يوميًا'},{t:'Renitec 20 mg tab',note:'',freq:''}];npvRxHTML();npSafetyRefresh();document.getElementById('npallergy').scrollIntoView();return}
+ if(TESTROUTES()&&/drugtest/i.test(h)){go('addpatient');const i=document.getElementById('npvrxq');i.value='mellitofix';npvDrugSearch('mellitofix');i.scrollIntoView({block:'center'});return}
+ if(TESTROUTES()&&/dupdemo/i.test(h)){go('addpatient');document.getElementById('npclinic').value='abu';document.getElementById('npcode').value='901';document.getElementById('npname').value='احمد عبدالعزيز محمود';npDupCheck();return}
+ if(TESTROUTES()&&/addpatientdemo/i.test(h)){go('addpatient');
   const tick=(id,since,rx,ctrl)=>{const b=document.getElementById('nchk-'+id);b.checked=true;npChkToggle(id);
    document.getElementById('nchq-'+id+'-since').value=since;
    document.getElementById('nchq-'+id+'-rx').value=rx;
@@ -4981,7 +4983,7 @@ function init(){
   document.getElementById('npvplan').value='زيادة جرعة علاج السكر، ضبط الضغط، دايت، متابعة بعد أسبوعين بالتحاليل';
   npvRx=[{t:'GLimet Forte 4/1000 tab 1 tab twice daily with meals',note:'بعد الأكل'},{t:'Erastapex Co 20/5 mg tab 1 tab twice daily',note:'الصبح وبالليل'}];npvRxHTML();return}
  if(/addpatient/i.test(h)){go('addpatient');return}
- if(/editvisit/i.test(h)){go('editvisit','901|2');return}
+ if(TESTROUTES()&&/editvisit/i.test(h)){go('editvisit','901|2');return}
  const mE=h.match(/edithx=(S?\d+)/i);
  if(mE){go('edithx',mE[1].toUpperCase());return}
  if(mP){go('patient',mP[1].toUpperCase());return}
@@ -5034,7 +5036,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v123';
+const BUILD_TAG='v124';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
