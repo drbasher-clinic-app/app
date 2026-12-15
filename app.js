@@ -4199,7 +4199,7 @@ function ddiBuild(o){
  for(const r of rows){
   const a=String(r[0]||'').trim().toLowerCase(),b=String(r[1]||'').trim().toLowerCase();
   if(!a||!b)continue;
-  const e={sev:String(r[2]||''),mech:String(r[3]||''),mgmt:String(r[4]||''),rev:String(r[5]||'')};
+  const e={sev:String(r[2]||''),mech:String(r[3]||''),mgmt:String(r[4]||''),rev:String(r[5]||''),src:String(r[6]||'')};
   if(!idx.has(a))idx.set(a,[]);
   idx.get(a).push(Object.assign({w:b},e));
   if(!idx.has(b))idx.set(b,[]);                            /* الاتجاه التاني كمان: عشان التغطية تتقاس صح */
@@ -4243,7 +4243,10 @@ function ingList(name){
    if(brand&&brand.length>=4&&dn.split(' ')[0]===brand)brandHits.push(d);   /* نفس الماركة */
   }
   const src=hit||pref||(brandHits.length?brandHits[0]:null);
-  if(!src)return [];
+  if(!src){ /* اسم المادة الفعالة نفسه (زي ما بيتكتب في الأمراض المزمنة) */
+   if(key&&DDI.idx&&DDI.idx.has(key))return [key];
+   return [];
+  }
   return String(src.c).split('|')[0].split('+').map(x=>x.trim().toLowerCase()).filter(Boolean);
  }catch(e){}
  return [];
@@ -4292,6 +4295,7 @@ function ddiHTML(labels){
    <div dir="ltr" style="text-align:left;font-weight:800">${sev} ${esc(p.a)} + ${esc(p.b)}<span style="font-weight:600;color:#7c2d12"> — ${esc(p.sev||'Major')}</span></div>
    ${p.mech?`<div style="margin-top:4px">${esc(p.mech)}</div>`:`<div style="margin-top:4px;color:#7c2d12">السبب مش مذكور في الملف المصدر — الجدول صنّف الزوج ده ${esc(p.sev||'Major')} من غير شرح.</div>`}
    ${p.mgmt?`<div style="margin-top:2px;color:#0b6e5d">${esc(p.mgmt)}</div>`:`<div style="margin-top:2px;color:#7c2d12">إرشاد التعامل مش مذكور في الملف المصدر.</div>`}
+   ${p.src?`<div style="margin-top:2px;color:#475569;font-size:11px">المصدر: ${esc(p.src)}</div>`:''}
    <div style="margin-top:4px;color:#92400e;font-size:11.5px">مسودة — محتاجة مراجعة صيدلي إكلينيكي.</div></div>`;
  }
  h+='<div class="empty" style="padding:4px 0;font-size:11.5px">التغطية: '+r.cov.map(c=>esc(c.name)+' — '+(c.ok?'مغطى':(c.ings.length?'مش مغطى (مواده مش في الجدول)':'مش مغطى (مفيش مادة فعالة)'))).join(' · ')+'</div>';
@@ -4316,7 +4320,7 @@ function ddiLabelsNP(){
 }
 function ddiLabelsV(){
  const out=[];try{npvRx.forEach(m=>out.push(m.n||m.t))}catch(e){}
- try{const p=findPatient(vCodeCur);(p&&p.chronic||[]).forEach(c=>{if(!c.stop&&c.treatment)out.push(c.treatment)})}catch(e){}
+ try{const p=findPatient(vCodeCur);(p&&p.chronic||[]).forEach(c=>{if(c.stop||!c.treatment)return;String(c.treatment).split(/\s\+\s|\n|،|؛|;/).map(x=>x.trim()).filter(Boolean).forEach(x=>out.push(x))})}catch(e){}
  return out;
 }
 /* ================= PRESCRIPTION BUILDER ================= */
@@ -4851,7 +4855,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v101';
+const BUILD_TAG='v103';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
