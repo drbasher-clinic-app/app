@@ -3327,7 +3327,11 @@ let _fwMap=null;
 function _fw(){if(_fwMap)return _fwMap;_fwMap={};for(const d of DRUGS){const g=_gen(d);if(!g)continue;const w=d.n.split(/[\s\-]/)[0].toLowerCase();if(w.length>=4&&!_fwMap[w])_fwMap[w]=g;}return _fwMap;}
 function _gen(d){return d&&d.c&&d.c.includes(' | ')?d.c.replace(/ \[default, review\]/,'').split(' | ')[0]:'';}
 function _ings(g){return (g||'').toLowerCase().replace(/\[.*?\]/g,'').replace(/\(.*?\)/g,'').split('+').map(s=>s.trim()).filter(Boolean);}
-function drugItem(name){const l=ingList(name);if(l.length)return{label:name,ings:l,known:true};return textItem(name);}
+function drugIngs(name){ /* مصدر واحد للمادة الفعالة: قايمة الأدوية الأول، وبعدها اسم المادة نفسه. كل البلوكات بتسأل هنا */
+ const l=ingList(name);if(l.length)return l;
+ const k=nName(name);if(k&&DDI.idx&&DDI.idx.has(k))return [k];
+ return [];}
+function drugItem(name){const l=drugIngs(name);if(l.length)return{label:name,ings:l,known:true};return textItem(name);}
 function textItem(chunk){const t=chunk.trim();const w=t.split(/[\s\-\/(]/)[0].toLowerCase();const m=_fw();
  if(m[w])return{label:t,ings:_ings(m[w]),known:true};
  const lc=t.toLowerCase();const hit=TAGS.some(([_,re])=>re.test(lc));
@@ -4069,7 +4073,7 @@ function safeHTML(r,ctx,opts){opts=opts||{};
  if(ctx.wt)h+=`<div class="empty" style="padding:2px 0 0;font-size:11.5px">الوزن المستخدم في حساب الجرعات: ${wtTxt(ctx.wt)}${ctx.wt.est?' — مش وزن مقاس.':''}</div>`;
  if(!r.alerts.length)h+=`<div class="sok">مفيش تنبيهات لقت في القايمة المغطاة${opts.focus?' للدوا ده':''}.</div>`;
  for(const a of r.alerts)h+=`<div class="sa ${a.sev}"><div class="st">${ic[a.kind]} ${kt[a.kind]} · ${a.kind==='age'?'تنبيه مراجعة':(a.sev==='h'?'شديد / ممنوع غالباً':'تحذير')}</div><div class="sw" dir="ltr">${a.who.map(esc).join(' + ')}</div><div class="sr">${esc(a.ar)}</div></div>`;
- if(r.unchecked.length)h+=`<div class="sun">غير مفحوص (مفيش generic معروف): <span dir="ltr">${r.unchecked.map(esc).join(', ')}</span></div>`;
+ if(r.unchecked.length)h+=`<div class="sun">غير مفحوص (مفيش مادة فعالة معروفة في قايمة الأدوية): <span dir="ltr">${r.unchecked.map(esc).join(', ')}</span></div>`;
  h+=`<div class="snote">${SAFE_NOTE}</div>`+doseRefsHTML()+`</div>`;return h;}
 
 const FREQS=['مرة يوميًا','مرتين يوميًا','٣ مرات يوميًا','٤ مرات يوميًا','٥ مرات يوميًا','كل ٨ ساعات','كل ١٢ ساعة','مرة أسبوعيًا','عند اللزوم'];
@@ -4207,7 +4211,7 @@ function ingList(name){
 }
 function ingOf(name){const l=ingList(name);return l.length?l[0]:''}
 function ddiCheck(labels){
- const items=labels.map(l=>({name:String(l==null?'':l),ings:ingList(l)}));
+ const items=labels.map(l=>({name:String(l==null?'':l),ings:drugIngs(l)}));
  const cov=items.map(it=>({name:it.name,ings:it.ings,ing:it.ings[0]||'',
   ok:it.ings.some(g=>!!(DDI.idx&&DDI.idx.has(g)))}));
  const pairs=[],seen=new Set();
@@ -4217,7 +4221,7 @@ function ddiCheck(labels){
    for(const r of (DDI.idx.get(a)||[])){
     if(r.w!==b)continue;
     const k=[a,b].sort().join('|')+'|'+r.sev;if(seen.has(k))continue;seen.add(k);
-    pairs.push({a:a,b:b,sev:r.sev,mech:r.mech,mgmt:r.mgmt,rev:r.rev});
+    pairs.push({a:a,b:b,sev:r.sev,mech:r.mech,mgmt:r.mgmt,rev:r.rev,src:r.src});
    }
   }
  }
@@ -4228,7 +4232,7 @@ function ddiCheck(labels){
    for(const r of (DDI.idx.get(a)||[])){
     if(r.w!==b)continue;
     const k=[a,b].sort().join('|')+'|'+r.sev;if(seen.has(k))continue;seen.add(k);
-    pairs.push({a:a,b:b,sev:r.sev,mech:r.mech,mgmt:r.mgmt,rev:r.rev});
+    pairs.push({a:a,b:b,sev:r.sev,mech:r.mech,mgmt:r.mgmt,rev:r.rev,src:r.src});
    }
   }
  }
@@ -4321,12 +4325,12 @@ function ddiHTML(labels){
   const sev=/contra/i.test(p.sev)?'⛔':'⚠';
   h+=`<div style="border:1px solid #fcd34d;background:#fffbeb;border-radius:8px;padding:8px;margin:6px 0;font-size:12.5px">
    <div dir="ltr" style="text-align:left;font-weight:800">${sev} ${esc(p.a)} + ${esc(p.b)}<span style="font-weight:600;color:#7c2d12"> — ${esc(p.sev||'Major')}</span></div>
-   ${p.mech?`<div style="margin-top:4px">${esc(p.mech)}</div>`:`<div style="margin-top:4px;color:#7c2d12">السبب مش مذكور في الملف المصدر — الجدول صنّف الزوج ده ${esc(p.sev||'Major')} من غير شرح.</div>`}
-   ${p.mgmt?`<div style="margin-top:2px;color:#0b6e5d">${esc(p.mgmt)}</div>`:`<div style="margin-top:2px;color:#7c2d12">إرشاد التعامل مش مذكور في الملف المصدر.</div>`}
+   ${p.mech?`<div style="margin-top:4px">${esc(p.mech)}</div>`:`<div style="margin-top:4px;color:#7c2d12">السبب غير متوفر في المرجع — التنبيه من قايمة DDInter.</div>`}
+   ${p.mgmt?`<div style="margin-top:2px;color:#0b6e5d">${esc(p.mgmt)}</div>`:`<div style="margin-top:2px;color:#7c2d12">إرشاد التعامل غير متوفر في المرجع — التنبيه من قايمة DDInter.</div>`}
    ${p.src?`<div style="margin-top:2px;color:#475569;font-size:11px">المصدر: ${esc(p.src)}</div>`:''}
    <div style="margin-top:4px;color:#92400e;font-size:11.5px">مسودة — محتاجة مراجعة صيدلي إكلينيكي.</div></div>`;
  }
- h+='<div class="empty" style="padding:4px 0;font-size:11.5px">التغطية: '+r.cov.map(c=>esc(c.name)+' — '+(c.ok?'مغطى':(c.ings.length?'مش مغطى (مواده مش في الجدول)':'مش مغطى (مفيش مادة فعالة)'))).join(' · ')+'</div>';
+ h+='<div class="empty" style="padding:4px 0;font-size:11.5px">التغطية: '+r.cov.map(c=>esc(c.name)+' — '+(c.ok?'مغطى':(c.ings.length?'مش مغطى (مواده مش في جدول التداخلات)':'مش مغطى (مفيش مادة فعالة معروفة في قايمة الأدوية)'))).join(' · ')+'</div>';
  h+=renalFlagHTML(labels);
  h+='<div class="snote">التنبيه تحذير مش منع، والقرار ليك.</div>';
  return h;
@@ -4936,7 +4940,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v135';
+const BUILD_TAG='v136';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
