@@ -3063,6 +3063,7 @@ function medsEdit(code){
 
 /* ================= EDIT A VISIT IN PLACE ================= */
 let EDRX=[];
+let EVCODE='',EVACK=null,EVNO=null;   /* كارت تعديل الزيارة: فحص السلامة + بوابة التأكيد */
 let EVOPEN=null;      /* كارت تعديل زيارة واحد بس في المرة — الـids ثابتة، كارتين مع بعض بيكتبوا على الزيارة الغلط */
 function evCardAlive(code,k){if(!EVOPEN)return false;if(EVOPEN!==code+'|'+k)return false;return !!document.getElementById('vcard-'+k)}
 function visitInlineEdit(code,k){
@@ -3072,7 +3073,7 @@ function visitInlineEdit(code,k){
   try{go('patient',code)}catch(e){}
   setTimeout(()=>{try{visitInlineEdit(code,k)}catch(e){}},50);
   return;}
- EVOPEN=code+'|'+k;
+ EVOPEN=code+'|'+k;EVCODE=code;EVACK=null;EVNO=null;
  const p=findPatient(code);if(!p)return;const v=p.visits[k];if(!v)return;
  const el=document.getElementById('vcard-'+k);if(!el)return;
  const pm=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);
@@ -3092,6 +3093,7 @@ function visitInlineEdit(code,k){
    <div class="ddlist" id="edrxl" style="display:none"></div></div>
   <div id="edrxlist" style="margin-top:6px"></div>
   ${T('evmeds','\u0627\u0644\u0639\u0644\u0627\u062c \u0627\u0644\u0645\u0646\u062a\u0638\u0645 (\u0628\u064a\u062a\u062d\u062f\u0651\u062b \u0641\u064a \u0645\u0644\u0641 \u0627\u0644\u0645\u0631\u064a\u0636)',vm0,1)}${T('evplan','Plan \u2014 \u0627\u0644\u062e\u0637\u0629',pm?pm[1].trim():'')}${T('evn','\u0645\u0644\u0627\u062d\u0638\u0627\u062a',rest)}<div id="attbox-${v.id}"></div>
+  <div id="evsafe" style="margin-top:8px"></div>
   <div class="empty" style="padding:6px 0 0">\u0627\u0644\u062a\u0639\u062f\u064a\u0644\u0627\u062a \u0628\u062a\u062a\u062d\u0641\u0638 \u0644\u0648\u062d\u062f\u0647\u0627 \u0623\u062b\u0646\u0627\u0621 \u0627\u0644\u0643\u062a\u0627\u0628\u0629.</div>
   <button class="btn s" id="asundo" style="display:none;width:100%;margin-top:8px" onclick="asUndo()">\u21a9 \u062a\u0631\u0627\u062c\u0639</button>`;
  edRxHTML();invInit('evinv',p.clinic);try{attMount('attbox-'+v.id,p,v,'edit')}catch(e){}
@@ -3101,6 +3103,7 @@ function visitInlineEdit(code,k){
   snap:snap,base:snap,
   valid:()=>!!parseD(document.getElementById('evd').value),
   badmsg:'\u23f3 \u0627\u0643\u062a\u0628 \u0627\u0644\u062a\u0627\u0631\u064a\u062e \u0635\u062d \u0627\u0644\u0623\u0648\u0644 (DD-MM-YYYY)',
+  guard:evGate(),
   read:()=>{const g=id=>document.getElementById(id).value.trim();const pl=g('evplan').replace(/\s*\n+\s*/g,' / ');
    const r=EDRX.map(x=>x.t+(x.freq?' \u2014 '+x.freq:'')+rxKindTxt(x));
    const md=mergeMeds(g('evmeds'),EDRX.filter(x=>x.reg).map(x=>x.t));
@@ -3158,7 +3161,56 @@ function edRxHTML(){
  const el=document.getElementById('edrxlist');if(!el)return;
  el.innerHTML=EDRX.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div></div><button class="rm" onclick="edRxDel(${i})">\u2715</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}${(m.al&&m.al.length)?`<div style="margin-top:6px;font-size:12px;color:var(--mut)">\u0643\u0627\u0645 \u0645\u0631\u0629\u061f</div>${freqChipsHTML(m.freq,'edFreqSet',i,m.al)}`:''}
  <div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" onclick="edKind(${i},'reg')">\u0645\u0646\u062a\u0638\u0645</button><button type="button" class="chipbtn ${m.tmp?'on':''}" onclick="edKind(${i},'tmp')">\u0645\u0624\u0642\u062a</button></div>
- ${m.tmp?`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" placeholder="\u0627\u0644\u0645\u062f\u0629 \u2014 \u0645\u062b\u0627\u0644: 5 \u0623\u064a\u0627\u0645" value="${esc(m.dur||'')}" oninput="if(EDRX[${i}])EDRX[${i}].dur=this.value;asChanged()">`:''}</div>`).join('');}
+ ${m.tmp?`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" placeholder="\u0627\u0644\u0645\u062f\u0629 \u2014 \u0645\u062b\u0627\u0644: 5 \u0623\u064a\u0627\u0645" value="${esc(m.dur||'')}" oninput="if(EDRX[${i}])EDRX[${i}].dur=this.value;asChanged()">`:''}</div>`).join(''); try{evSafetyRefresh()}catch(e){}
+}
+function evRxSig(){return EDRX.map(x=>String(x.t||'')).sort().join('|')}
+function evCtxNow(p){
+ const a=document.getElementById('evpreg'),b=document.getElementById('evbf');
+ const w=+(document.getElementById('evpregw')||{}).value||0;
+ let vit='';try{vit=readVitFields()}catch(e){}
+ return{preg:!!(a&&a.checked),tri:triOfWeek(w),week:w,bf:!!(b&&b.checked),allergy:allergyOf(p&&p.hx),age:(p&&p.age)||'',wt:weightFor(p&&p.age,vit)}}
+function evSafetyRefresh(){
+ const el=document.getElementById('evsafe');if(!el)return;
+ const p=findPatient(EVCODE);if(!p){el.innerHTML='';return}
+ try{
+  const items=EDRX.map(x=>drugItem(x.t));const ctx=evCtxNow(p);
+  const r=safetyCheck(items.concat(regularItems(p)),ctx);
+  const lab=new Set(items.map(i=>i.label));
+  r.alerts=r.alerts.filter(a=>a.who.some(w=>lab.has(w)));r.unchecked=r.unchecked.filter(x=>lab.has(x));
+  el.innerHTML=(items.length||ctx.preg||ctx.bf)?safeHTML(r,ctx):'';
+ }catch(e){el.innerHTML=''}
+}
+/* بوابة التأكيد: مرة واحدة في أول حفظ بعد ما يضيف/يشيل دوا — تحذير مش منع */
+function evGate(){
+ return function(f){
+  try{
+   evSafetyRefresh();
+   const p=findPatient(EVCODE);if(!p)return true;
+   const items=EDRX.map(x=>drugItem(x.t));if(!items.length)return true;
+   const ctx=evCtxNow(p);const r=safetyCheck(items.concat(regularItems(p)),ctx);
+   const lab=new Set(items.map(i=>i.label));
+   const sev=r.alerts.filter(a=>a.sev==='h'&&a.who.some(w=>lab.has(w)));
+   if(!sev.length)return true;
+   const sig=evRxSig();
+   if(EVACK===sig)return true;
+   if(EVNO===sig)return false;                       /* رفض خلاص على نفس التركيبة — مش بنسأل تاني */
+   const ok=confirm('⚠ تحذير شديد في الروشتة:\n\n'+vSevText(sev)+'\n\nأحفظ التعديل زي ما هو؟');
+   if(ok){EVACK=sig;EVNO=null;vHoldHide();return true}
+   EVNO=sig;evHoldShow(sev,sig);return false;
+  }catch(e){return true}
+ }}
+/* شريط «مش متحفظ» بتاع كارت التعديل — فيه زرار حفظ صريح، مش منع نهائي */
+function evHoldShow(sev,sig){
+ vHoldHide();
+ const b=document.createElement('div');b.id='vhold';
+ b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#7f1d1d;color:#fff;padding:10px 12px;font-size:12.5px;direction:rtl;box-shadow:0 -2px 10px rgba(0,0,0,.25)';
+ b.innerHTML='<div style="font-weight:800;margin-bottom:4px">⚠ التعديل مش متحفظ — فيه تحذير شديد</div>'
+  +'<div style="white-space:pre-wrap;font-size:11.5px;line-height:1.5">'+esc(vSevText(sev))+'</div>'
+  +'<button class="btn p" style="width:100%;margin-top:8px;background:#fff;color:#7f1d1d" onclick="evHoldSave()">احفظ على أي حال</button>'
+  +'<button class="btn s" style="width:100%;margin-top:6px" onclick="vHoldHide()">مش هحفظ دلوقتي</button>';
+ document.body.appendChild(b);
+}
+function evHoldSave(){EVACK=EVNO;EVNO=null;vHoldHide();try{asChanged()}catch(e){}}
 function edKind(i,k){const m=EDRX[i];if(!m)return;
  if(k==='reg'){m.reg=!m.reg;if(m.reg)m.tmp=false}else{m.tmp=!m.tmp;if(m.tmp)m.reg=false}
  edRxHTML();asChanged()}
@@ -5113,7 +5165,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v131';
+const BUILD_TAG='v132';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
