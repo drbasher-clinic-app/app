@@ -2149,18 +2149,19 @@ function dedupeRx(list){
 function npvPickRaw(d){
  const s=(d.n+' '+(d.d||'')+' '+(d.f||'')).replace(/\s+/g,' ').trim();
  if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
- npvRxHTML();}
+ npvRxHTML();try{vAutoSoon()}catch(e){}}
 function npvPick(i){
  const d=DRUGS[i];if(!d)return;const s=(d.n+' '+(d.d||'')+' '+(d.f||'')).replace(/\s+/g,' ').trim();
  if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
  const _q=document.getElementById('npvrxq'),_l=document.getElementById('npvrxl');
  if(_q)_q.value='';
- npvRxHTML();
+ npvRxHTML();try{vAutoSoon()}catch(e){}
  try{toast('اتضاف للروشتة');const _el=document.getElementById('npvrxlist');if(_el&&_el.lastElementChild)_el.lastElementChild.scrollIntoView({block:'nearest'})}catch(e){}
  ddKeepOpen(_l,_q,i=>{const d=DRUGS[i];return `<div class="it" onpointerdown="ddRowTap(event,()=>npvPick(${i}))" onclick="ddRowClick(()=>npvPick(${i}))">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`});}
+function npvRxDel(i){npvRx.splice(i,1);npvRxHTML();try{vAutoSoon()}catch(e){}}
 function npvKind(i,k){const m=npvRx[i];if(!m)return;
  if(k==='reg'){m.reg=!m.reg;if(m.reg)m.tmp=false}else{m.tmp=!m.tmp;if(m.tmp)m.reg=false}
- npvRxHTML()}
+ npvRxHTML();try{vAutoSoon()}catch(e){}}
 function npvAltToggle(i){const m=npvRx[i];if(!m)return;m._alts=!m._alts;npvRxHTML()}
 function npvSwap(i,di){
  const d=DRUGS[di],m=npvRx[i];if(!d||!d.n||!m)return;
@@ -2171,7 +2172,7 @@ function npvRxHTML(){
  const el=document.getElementById('npvrxlist');if(!el)return;
  const _cw=curWt();
  el.innerHTML=npvRx.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div>${(()=>{const l=mgkgLine(m.n,String(m.t).slice(String(m.n).length),_cw);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,_cw);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,String(m.t).slice(String(m.n).length),_cw,m.f);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,String(m.t).slice(String(m.n).length),_cw);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}</div>
-  <button class="rm" onclick="npvRx.splice(${i},1);npvRxHTML()">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}
+  <button class="rm" onclick="npvRxDel(${i})">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}
   <div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" onclick="npvKind(${i},'reg')">منتظم</button><button type="button" class="chipbtn ${m.tmp?'on':''}" onclick="npvKind(${i},'tmp')">مؤقت</button></div>
   ${m.tmp?`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" placeholder="المدة — مثال: 5 أيام" value="${esc(m.dur||'')}" oninput="npvRx[${i}].dur=this.value">`:''}
   <div style="margin-top:6px;font-size:12px;color:var(--mut)">كام مرة؟${m.freq?` <b style="color:#0b6e5d">${esc(m.freq)}</b>`:''}</div>${freqChipsHTML(m.freq,'npvFreqSet',i,m.al)}${(()=>{const _al=drugAlts(m.n);if(!_al.length)return '';const _op=!!m._alts;return `<div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${_op?'on':''}" onclick="npvAltToggle(${i})">بدائل بنفس المادة (${_al.length})</button></div>`+(_op?`<div class="chiprow" style="margin-top:4px;flex-wrap:wrap">`+_al.map(d=>`<button type="button" class="chipbtn" onclick="npvSwap(${i},${DRUGS.indexOf(d)})">${esc(d.n)}</button>`).join('')+`</div>`:'')})()}
@@ -4142,7 +4143,7 @@ function freqChipsHTML(sel,fn,ex,list){
   return `<button type="button" class="chipbtn ${f===sel?'on':''}" title="${esc(f)}" style="padding:${num?'5px 0':'3px 9px'};font-size:${num?'13px':'11.5px'};min-width:${num?'32px':'0'};text-align:center" onclick="${fn}(${ex!==undefined?ex+',':''}'${f}')">${esc(lab)}</button>`};
  if(!arr.length)return '';
  return `<div class="chiprow" style="margin:0">${arr.map(btn).join('')}</div>`;}
-function npvFreqSet(i,f){npvRx[i].freq=npvRx[i].freq===f?'':f;npvRxHTML();npSafetyRefresh();}
+function npvFreqSet(i,f){npvRx[i].freq=npvRx[i].freq===f?'':f;npvRxHTML();npSafetyRefresh();try{vAutoSoon()}catch(e){}}
 function triBox(id,cur,show,fn){return `<div class="tribox" id="${id}-wrap" style="display:${show?'block':'none'}"><div class="tl">الثلث من الحمل (Trimester) <b>*</b></div>
  <input type="hidden" id="${id}" value="${cur||''}"><div class="chiprow" id="${id}-chips" style="margin:0">${[1,2,3].map(n=>`<button type="button" class="chipbtn ${cur===n?'on':''}" onclick="triSet('${id}',${n},'${fn}')">${['الأول','التاني','التالت'][n-1]} (T${n})</button>`).join('')}</div>
  <div class="tw" id="${id}-warn" style="display:${cur?'none':'block'}">اختار الثلث عشان التنبيهات تبقى دقيقة (مثلاً الـNSAIDs).</div></div>`;}
@@ -4995,7 +4996,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v142';
+const BUILD_TAG='v143';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
