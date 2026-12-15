@@ -1442,6 +1442,12 @@ async function ensureDrugs(){
     try{await KV.set('drugs',DRUGS)}catch(e){}
     try{const l=document.getElementById('rxlist');if(l)l.innerHTML=rxListHTML()}catch(e){}
     try{if(document.getElementById('npvrxlist'))npvRxHTML()}catch(e){}
+    /* القايمة وصلت متأخرة: نكسر الكاش ونعيد رسم بلوك السلامة وبلوك التداخلات */
+    _fwMap=null;
+    try{if(document.getElementById('vsafe'))vSafetyRefresh(vCodeCur)}catch(e){}
+    try{if(document.getElementById('npsafe'))npSafetyRefresh()}catch(e){}
+    try{if(document.getElementById('vddi'))ddiUpdate('vddi',ddiLabelsV())}catch(e){}
+    try{if(document.getElementById('npddi'))ddiUpdate('npddi',ddiLabelsNP())}catch(e){}
    }
   }catch(e){}
   finally{DRUGSP=null}
@@ -3370,7 +3376,7 @@ let _fwMap=null;
 function _fw(){if(_fwMap)return _fwMap;_fwMap={};for(const d of DRUGS){const g=_gen(d);if(!g)continue;const w=d.n.split(/[\s\-]/)[0].toLowerCase();if(w.length>=4&&!_fwMap[w])_fwMap[w]=g;}return _fwMap;}
 function _gen(d){return d&&d.c&&d.c.includes(' | ')?d.c.replace(/ \[default, review\]/,'').split(' | ')[0]:'';}
 function _ings(g){return (g||'').toLowerCase().replace(/\[.*?\]/g,'').replace(/\(.*?\)/g,'').split('+').map(s=>s.trim()).filter(Boolean);}
-function drugItem(name){const d=DRUGS.find(x=>x.n===name);const g=_gen(d);if(g)return{label:name,ings:_ings(g),known:true};return textItem(name);}
+function drugItem(name){const l=ingList(name);if(l.length)return{label:name,ings:l,known:true};return textItem(name);}
 function textItem(chunk){const t=chunk.trim();const w=t.split(/[\s\-\/(]/)[0].toLowerCase();const m=_fw();
  if(m[w])return{label:t,ings:_ings(m[w]),known:true};
  const lc=t.toLowerCase();const hit=TAGS.some(([_,re])=>re.test(lc));
@@ -4179,7 +4185,7 @@ function vCtx(p){const g=id=>document.getElementById(id);const vit=(document.get
  return{preg:!!(g('vpreg')&&g('vpreg').checked),tri:triOfWeek(_pw),week:_pw,bf:!!(g('vbf')&&g('vbf').checked),allergy:allergyOf(p.hx),age:(p&&p.age)||'',wt:weightFor(p&&p.age,vit||lastVit(p))};}
 function vSafetyRefresh(code){const el=document.getElementById('vsafe');if(!el)return;const p=findPatient(code);
  triShow('vtri',(document.getElementById('vpreg')||{}).checked);
- const items=npvRx.map(m=>textItem(m.t));const lab=new Set(items.map(i=>i.label));
+ const items=npvRx.map(m=>drugItem(m.n||m.t));const lab=new Set(items.map(i=>i.label));
  const ctx=vCtx(p);const r=safetyCheck(items.concat(regularItems(p)),ctx);
  r.alerts=r.alerts.filter(a=>a.who.some(w=>lab.has(w)));r.unchecked=r.unchecked.filter(x=>lab.has(x));
  el.innerHTML=items.length||ctx.preg||ctx.bf?safeHTML(r,ctx):covHTML()+`<div class="snote">${SAFE_NOTE}</div>`;
@@ -4284,8 +4290,8 @@ function ddiHTML(labels){
   const sev=/contra/i.test(p.sev)?'⛔':'⚠';
   h+=`<div style="border:1px solid #fcd34d;background:#fffbeb;border-radius:8px;padding:8px;margin:6px 0;font-size:12.5px">
    <div dir="ltr" style="text-align:left;font-weight:800">${sev} ${esc(p.a)} + ${esc(p.b)}<span style="font-weight:600;color:#7c2d12"> — ${esc(p.sev||'Major')}</span></div>
-   ${p.mech?`<div style="margin-top:4px">${esc(p.mech)}</div>`:''}
-   ${p.mgmt?`<div style="margin-top:2px;color:#0b6e5d">${esc(p.mgmt)}</div>`:''}
+   ${p.mech?`<div style="margin-top:4px">${esc(p.mech)}</div>`:`<div style="margin-top:4px;color:#7c2d12">السبب مش مذكور في الملف المصدر — الجدول صنّف الزوج ده ${esc(p.sev||'Major')} من غير شرح.</div>`}
+   ${p.mgmt?`<div style="margin-top:2px;color:#0b6e5d">${esc(p.mgmt)}</div>`:`<div style="margin-top:2px;color:#7c2d12">إرشاد التعامل مش مذكور في الملف المصدر.</div>`}
    <div style="margin-top:4px;color:#92400e;font-size:11.5px">مسودة — محتاجة مراجعة صيدلي إكلينيكي.</div></div>`;
  }
  h+='<div class="empty" style="padding:4px 0;font-size:11.5px">التغطية: '+r.cov.map(c=>esc(c.name)+' — '+(c.ok?'مغطى':(c.ings.length?'مش مغطى (مواده مش في الجدول)':'مش مغطى (مفيش مادة فعالة)'))).join(' · ')+'</div>';
@@ -4845,7 +4851,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v100';
+const BUILD_TAG='v101';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
