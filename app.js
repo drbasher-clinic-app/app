@@ -788,7 +788,8 @@ function drugTolerant(n){
   if(full.length)return full[0];
   return null;
  }
- return cand[0]}
+ /* مفيش تركيز مكتوب خالص والقايمة فيها تركيازات: مانفترضش أول دوا — الشاشة بتقول اختار صريح */
+ return cand.some(d=>digits(d.n).length)?null:cand[0]}
 function rxUncName(n){const d=drugByExactName(n);return !!(d&&!d.c)}
 function drugFormKey(s){
  const t=nName(s).split(' '),forms=/^(cap|caps|tab|tabs|syr|susp|supp|cream|oint|drop|drops|sr|xr|retard|plus|forte)$/;
@@ -816,13 +817,14 @@ function newDrugHTML(q,pickFn,addFn,listId){
   h+='<div class="it" style="background:#eef6ff;color:#0b4a6f;font-weight:700">✅ الاسم ده هو نفسه في القايمة (نفس الماركة ونفس الشكل ونفس التركيز)</div>';
   h+=`<div class="it" onpointerdown="ddRowTap(event,()=>${pickFn}(${DRUGS.indexOf(tol)}))" onclick="ddRowClick(()=>${pickFn}(${DRUGS.indexOf(tol)}))">${esc(tol.n)}<small>${esc(dsubF(tol))}</small></div>`;
  }
+ const noStr=!/\d/.test(String(ADDQ||''));
  if(same.length){
-  h+='<div class="it" style="background:#fff7ed;color:#7c2d12;font-weight:700">⚠ في اسم قريب في القايمة — هو نفسه؟</div>';
+  h+='<div class="it" style="background:#fff7ed;color:#7c2d12;font-weight:700">'+(noStr?'⚠ مفيش تركيز مكتوب — اختار من القايمة':'⚠ في اسم قريب في القايمة — هو نفسه؟')+'</div>';
   h+=same.map(d=>`<div class="it" onpointerdown="ddRowTap(event,()=>${pickFn}(${DRUGS.indexOf(d)}))" onclick="ddRowClick(()=>${pickFn}(${DRUGS.indexOf(d)}))">${esc(d.n)}<small>${esc(dsubF(d))}</small></div>`).join('');
   h+=`<div class="it" onpointerdown="ddRowTap(event,()=>${addFn}())" onclick="ddRowClick(()=>${addFn}())">➕ لأ، ضيف «${esc(ADDQ)}» كدوا جديد</div>`;
  }else if(diff.length){
   /* same brand, different strength or form: never offer it as "the same one" */
-  h+='<div class="it" style="background:#fff7ed;color:#7c2d12;font-weight:700">⚠ الاسم قريب بس الجرعة أو الشكل مختلف — ده دوا مختلف</div>';
+  h+='<div class="it" style="background:#fff7ed;color:#7c2d12;font-weight:700">'+(noStr?'⚠ مفيش تركيز مكتوب — اختار من القايمة':'⚠ الاسم قريب بس الجرعة أو الشكل مختلف — ده دوا مختلف')+'</div>';
   h+=addLine;
   h+=diff.map(d=>`<div class="it" onpointerdown="ddRowTap(event,()=>${pickFn}(${DRUGS.indexOf(d)}))" onclick="ddRowClick(()=>${pickFn}(${DRUGS.indexOf(d)}))">${esc(d.n)}<small>${esc(dsub(d))} — موجود في القايمة</small></div>`).join('');
  }else{
@@ -5060,7 +5062,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v129';
+const BUILD_TAG='v130';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
