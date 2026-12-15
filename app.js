@@ -4146,7 +4146,7 @@ function vSafetyRefresh(code){const el=document.getElementById('vsafe');if(!el)r
  try{ddiUpdate('vddi',ddiLabelsV())}catch(e){}}
 /* ================= فحص التداخلات الدوائية (جدول خاص في شيت العيادة — مش في الكلاينت) =================
    بيتحمّل مرة من apiInteractions وبيتخزن على الجهاز، وبيتحسب على المادة الفعالة مش الاسم التجاري. */
-let DDI={ok:false,at:0,count:0,idx:null,busy:false,tried:false,err:''};
+let DDI={ok:false,at:0,count:0,ver:0,idx:null,busy:false,tried:false,err:''};
 const DDI_TTL=30*864e5;
 function ddiBuild(o){
  const idx=new Map();const rows=(o&&o.rows)||[];
@@ -4159,7 +4159,7 @@ function ddiBuild(o){
   if(!idx.has(b))idx.set(b,[]);                            /* الاتجاه التاني كمان: عشان التغطية تتقاس صح */
   idx.get(b).push(Object.assign({w:a},e));
  }
- DDI.idx=idx;DDI.ok=idx.size>0;DDI.count=rows.length;DDI.at=(o&&o.at)||Date.now();
+ DDI.idx=idx;DDI.ok=idx.size>0;DDI.count=rows.length;DDI.at=(o&&o.at)||Date.now();DDI.ver=(o&&o.v)||0;
 }
 async function ddiEnsure(){
  if(DDI.busy)return DDI;
@@ -4168,12 +4168,12 @@ async function ddiEnsure(){
   if(!DDI.ok){try{const c=await KV.get('ddi');if(c&&c.rows&&c.rows.length)ddiBuild(c)}catch(e){}}
   let need=!DDI.ok||Date.now()-(DDI.at||0)>DDI_TTL;
   if(!need){                                   /* عدد الصفوف اتغير على السيرفر = الجدول اتحدّث */
-   try{const meta=await server('apiInteractionsMeta',[],15000);if(meta&&typeof meta.count==='number'&&meta.count!==DDI.count)need=true}catch(e){}
+   try{const meta=await server('apiInteractionsMeta',[],15000);if(meta&&((typeof meta.count==='number'&&meta.count!==DDI.count)||(meta.v&&meta.v!==DDI.ver)))need=true}catch(e){}
   }
   if(need){
    try{
     const r=await server('apiInteractions',[],60000);
-    if(r&&r.rows&&r.rows.length){ddiBuild({at:Date.now(),rows:r.rows});try{await KV.set('ddi',{at:Date.now(),rows:r.rows})}catch(e){}}
+    if(r&&r.rows&&r.rows.length){ddiBuild({at:Date.now(),rows:r.rows,v:r.v||0});try{await KV.set('ddi',{at:Date.now(),rows:r.rows,v:r.v||0})}catch(e){}}
     else throw new Error('bad');
    }catch(e){DDI.err='old'}
   }
@@ -4936,7 +4936,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v134';
+const BUILD_TAG='v135';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
