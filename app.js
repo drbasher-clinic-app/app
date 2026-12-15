@@ -106,6 +106,13 @@ function ckdLineHTML(scr,age,female,idp){
  return `<div id="${idp}-egfr" style="margin-top:4px"><b style="font-size:15px">eGFR ${e} mL/min/1.73m²</b> <span style="color:#0b6e5d;font-weight:700">· ${ckdStage(e)}</span>
   <div style="font-size:11px;color:#64748b">تقديري — CKD-EPI 2021 (كرياتينين، بدون عامل العِرق). مش بيفرّق بين قصور كلوي حاد ومزمن.</div></div>`;
 }
+/* كود المريض اللي الشاشة المفتوحة بتاعته — مش أي كود قديم فاضل من شاشة اتقفلت */
+function curCode(){
+ try{const v=(typeof view!=='undefined'&&view)?view:null;if(!v)return '';
+  if(v.name==='addpatient')return (typeof NPC!=='undefined'&&NPC)?String(NPC):'';
+  if(v.code&&['patient','visit','editvisit','rx','report','edithx','editcode'].indexOf(String(v.name))>=0)return String(v.code);
+ }catch(e){}
+ return ''}
 function ckdCardHTML(key,prefix,p){
  const scr=p?String(p.creat||''):'', sex=p?String(p.sex||''):'';
  const idp=prefix+'-'+key;
@@ -123,7 +130,7 @@ function ckdCalc(prefix,key){
  const female=sexEl&&sexEl.value?sexEl.value==='f':null;
  let age=0;
  if(prefix==='np'){age=+((document.getElementById('npage')||{}).value||0)}
- else{const p=findPatient((typeof vCodeCur!=='undefined'&&vCodeCur)||(typeof chCode!=='undefined'&&chCode)||(window.__chCode||''));age=numOf(p&&p.age)||0}
+ else{const p=findPatient(curCode()||(typeof vCodeCur!=='undefined'&&vCodeCur)||(typeof chCode!=='undefined'&&chCode)||(window.__chCode||''));age=numOf(p&&p.age)||0}
  const box=document.getElementById(idp+'-egfr');
  if(box)box.outerHTML=ckdLineHTML(scr,age,female,idp);
 }
@@ -1966,7 +1973,7 @@ function go(name,code){
    HSTACK[d]=view;history.replaceState({v:view,d:d},'');
   }else{HSTACK=HSTACK.slice(0,d+1);HSTACK.push(view);history.pushState({v:view,d:d+1},'')}
  }
- if(pv==='visit'&&name!=='visit'){clearTimeout(VAUTO.timer);vAutoCommit()}
+ if(pv==='visit'&&name!=='visit'){clearTimeout(VAUTO.timer);vAutoCommit();vCodeCur=''}
  if(pv==='addpatient'&&name!=='addpatient'){clearTimeout(NAUTO.timer);npAutoCommit()}
  render();window.scrollTo(0,0);if(name==='home')setTimeout(()=>refreshData(false),300)}
 window.addEventListener('popstate',e=>{const st=e.state;view=(st&&st.v)||{name:'home'};HSTACK=HSTACK.slice(0,((st&&st.d)||0)+1);HSTACK[(st&&st.d)||0]=view;render();window.scrollTo(0,0)});
@@ -4409,9 +4416,11 @@ const RENAL_DOSES=[{"ingredient": "metformin", "metric": "eGFR", "threshold": 30
 function renalCtx(){
  const g=id=>document.getElementById(id);
  let scr='',sex='',age=0;
- if(g('np-ckd-creat')){scr=g('np-ckd-creat').value;sex=(g('np-ckd-sex')||{}).value||'';age=numOf((g('npage')||{}).value)||0}
- else if(typeof vCodeCur!=='undefined'&&vCodeCur){
-  const p=findPatient(vCodeCur);age=numOf(p&&p.age)||0;
+ const vw=(typeof view!=='undefined'&&view)?String(view.name||''):'';
+ /* شاشة الملف الجديد هي الوحيدة اللي بياناتها من حقولها هي — أي شاشة تانية بتاخد مريضها من كودها */
+ if(vw==='addpatient'&&g('np-ckd-creat')){scr=g('np-ckd-creat').value;sex=(g('np-ckd-sex')||{}).value||'';age=numOf((g('npage')||{}).value)||0}
+ else if(curCode()||(typeof vCodeCur!=='undefined'&&vCodeCur)){
+  const p=findPatient(curCode()||vCodeCur);age=numOf(p&&p.age)||0;
   const c=((p&&p.chronic)||[]).filter(x=>!x.stop&&/kidney|ckd|كلوي/i.test(String(x.name||''))).pop();
   if(c){scr=c.creat||'';sex=c.sex||''}
  }
@@ -5051,7 +5060,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v128';
+const BUILD_TAG='v129';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
