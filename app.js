@@ -82,8 +82,8 @@ function chCustomSave(name){
 /* ===== وظائف الكلى: eGFR بمعادلة CKD-EPI 2021 (كرياتينين، بدون عامل العِرق) =====
    المصدر: Inker LA, et al. NEJM 2021;385:1737-1749 — المعادلة المنشورة، الحساب بس، مفيش أي تعديل جرعة هنا. */
 function ckdEgfr(scr, age, female){
- const s=+scr, a=+age;
- if(!isFinite(s)||s<=0||!isFinite(a)||a<=0||a>120)return null;
+ const s=numOf(scr), a=numOf(age);
+ if(s==null||s<=0||a==null||a<=0||a>120)return null;
  const k=female?0.7:0.9, al=female?-0.241:-0.302;
  const e=142*Math.pow(Math.min(s/k,1),al)*Math.pow(Math.max(s/k,1),-1.2)*Math.pow(0.9938,a)*(female?1.012:1);
  return Math.round(e*10)/10;
@@ -119,11 +119,11 @@ function ckdCalc(prefix,key){
  const idp=prefix+'-'+key;
  const scrEl=document.getElementById(idp+'-creat'), sexEl=document.getElementById(idp+'-sex');
  if(!scrEl)return;
- const scr=parseFloat(String(scrEl.value||'').replace(',','.'));
+ const scr=numOf(scrEl.value);
  const female=sexEl&&sexEl.value?sexEl.value==='f':null;
  let age=0;
  if(prefix==='np'){age=+((document.getElementById('npage')||{}).value||0)}
- else{const p=findPatient((typeof vCodeCur!=='undefined'&&vCodeCur)||(typeof chCode!=='undefined'&&chCode)||(window.__chCode||''));age=+((p&&p.age)||0)}
+ else{const p=findPatient((typeof vCodeCur!=='undefined'&&vCodeCur)||(typeof chCode!=='undefined'&&chCode)||(window.__chCode||''));age=numOf(p&&p.age)||0}
  const box=document.getElementById(idp+'-egfr');
  if(box)box.outerHTML=ckdLineHTML(scr,age,female,idp);
 }
@@ -1981,7 +1981,7 @@ function renderAddPatient(code){
  <label class="fl">الكود (مطلوب — بتكتبه بنفسك)</label><input class="fi" id="npcode" dir="ltr" placeholder="${codePh()}" oninput="npDupCheck()">
  <div class="empty" style="padding:2px 0 0;font-size:11.5px">مفيش ترقيم تلقائي. لو الكود مستخدم قبل كده هيقولك صاحبه؛ ولو الاسم الثلاثي متسجل قبل كده مش هيعمل ملف جديد.</div>
  <label class="fl">الاسم</label><input class="fi" id="npname" placeholder="اسم المريض" oninput="npDupCheck()"><div id="npdup"></div>
- <label class="fl">السن</label><input class="fi" id="npage" type="number" dir="ltr" placeholder="مثال: 45">
+ <label class="fl">السن</label><input class="fi" id="npage" type="text" inputmode="numeric" dir="ltr" placeholder="مثال: 45">
  <label class="fl">العنوان</label><input class="fi" id="npaddr" placeholder="القرية / الشارع">
  <label class="fl">التاريخ المرضي — الأمراض المزمنة (Chronic diseases)</label>
  <div class="chk-grid" id="npChkGrid"></div>
@@ -2544,8 +2544,8 @@ function numEdit(code,field,elId,placeholder,msg){
  const inp=document.getElementById(elId+'-in');inp.focus();
  try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(_){}
  const commit=async()=>{
-  const v=String(inp.value||'').trim();
-  if(field==='age'){if(v&&!/^\d{1,3}$/.test(v)){toast('السن بالأرقام بس');return}
+  let v=String(inp.value||'').trim();
+  if(field==='age'){v=numNorm(v);if(v&&!/^\d{1,3}$/.test(v)){toast('السن بالأرقام بس');return}
    if(v&&(+v<0||+v>120)){toast('السن مش منطقي');return}}
   if(v===String(p[field]||'')){go('patient',code);return}
   const pf={};pf[field]=v;
@@ -3656,24 +3656,27 @@ const WT_RULE={
 const WT_EST_MAX_AGE=12;
 const AR_D='٠١٢٣٤٥٦٧٨٩';
 function arNum(s){return String(s==null?'':s).replace(/[٠-٩]/g,d=>AR_D.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));}
+/* رقم من أي كتابة: أرقام عربية/فارسية، الفاصلة العشرية العربية ٫ أو الفاصلة العادية، ومسافات أو حروف حواليه */
+function numNorm(s){return arNum(s).replace(/[٫،,]/g,'.').replace(/[^0-9.\-]/g,'')}
+function numOf(s){const v=parseFloat(numNorm(s));return isFinite(v)?v:null}
 function fmtNum(x){return String(Math.round(x*10)/10);}
 function estWeightKg(ageYears){
- const a=parseFloat(arNum(ageYears));
+ const a=numOf(ageYears);
  if(!(a>0))return null;
  if(a>=WT_EST_MAX_AGE)return null; /* بره مدى المعادلة: مفيش تقدير */
  const w=a<1?WT_RULE.under1(a*12):(a<=10?WT_RULE.y1to10(a):WT_RULE.over10(a));
  return Math.round(w*10)/10;}
 /* وزن الحالة: الوزن المكتوب في العلامات الحيوية لو موجود (أدق)، وإلا المقدّر من السن */
 function vitWeight(txt){
- const m=String(txt||'').match(/Weight\s*([\d.]+)/i);
- const w=m?parseFloat(m[1]):null;
+ const m=String(txt||'').match(/Weight\s*([0-9٠-٩۰-۹.,٫]+)/i);
+ const w=m?numOf(m[1]):null;
  return (w&&w>0)?w:null;}
 function lastVit(p){
  const vs=((p&&p.visits)||[]).slice().sort((a,b)=>String(b&&b.d).localeCompare(String(a&&a.d)));
  for(const v of vs){if(vitWeight(v&&v.vit))return v.vit;}
  return '';}
 function pedsAge(ageYears){
- const n=(ageYears===''||ageYears==null||isNaN(parseFloat(ageYears)))?null:parseFloat(ageYears);
+ const n=(ageYears===''||ageYears==null||numOf(ageYears)==null)?null:numOf(ageYears);
  return (n!=null&&n<15)?n:null;}
 function weightFor(ageYears,vitText){
  /* الوزن وحساب الجرعة للأطفال بس: السن متسجل وأقل من ١٥. الكبار مفيش وزن ولا mg/kg ولا سم. */
@@ -4395,14 +4398,14 @@ const RENAL_DOSES=[{"ingredient": "metformin", "metric": "eGFR", "threshold": 30
 function renalCtx(){
  const g=id=>document.getElementById(id);
  let scr='',sex='',age=0;
- if(g('np-ckd-creat')){scr=g('np-ckd-creat').value;sex=(g('np-ckd-sex')||{}).value||'';age=+((g('npage')||{}).value||0)}
+ if(g('np-ckd-creat')){scr=g('np-ckd-creat').value;sex=(g('np-ckd-sex')||{}).value||'';age=numOf((g('npage')||{}).value)||0}
  else if(typeof vCodeCur!=='undefined'&&vCodeCur){
-  const p=findPatient(vCodeCur);age=+((p&&p.age)||0);
+  const p=findPatient(vCodeCur);age=numOf(p&&p.age)||0;
   const c=((p&&p.chronic)||[]).filter(x=>!x.stop&&/kidney|ckd|كلوي/i.test(String(x.name||''))).pop();
   if(c){scr=c.creat||'';sex=c.sex||''}
  }
  const female=sex==='f'?true:(sex==='m'?false:null);
- const scrN=parseFloat(String(scr||'').replace(',','.'));
+ const scrN=numOf(scr);
  const eg=(female===null)?null:ckdEgfr(scrN,age,female);
  /* الوزن: المسجل في الزيارة بس — الوزن المقدّر من السن ميتستخدمش في قرار جرعة */
  let wt=0;
@@ -4785,7 +4788,8 @@ function npFormData(){
  const rxArr=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')+rxKindTxt(x)});
  const v={d:todayStr(),cc:g('npvcc')||'—',vit:vitParts.join(', '),exam:g('npvexam'),labs:g('npvlabs'),img:g('npvimg'),inv:g('npvinv'),dx:g('npvdx')||'—',rx:rxArr.length?rxArr:['—'],notes:noteLines.join('\n')};
  const hasVisit=!!(g('npvcc')||v.vit||v.exam||v.labs||v.img||v.inv||g('npvdx')||rxArr.length||noteLines.length);
- return {clinic:clinic,name:g('npname'),code:g('npcode'),age:g('npage'),addr:g('npaddr'),hx:hxLines.join('\n'),meds:medsParts.join(' + '),chronic:chronic,v:v,hasVisit:hasVisit};
+ const ageN=(numOf(g('npage'))!=null?String(numOf(g('npage'))):g('npage'));
+ return {clinic:clinic,name:g('npname'),code:g('npcode'),age:ageN,addr:g('npaddr'),hx:hxLines.join('\n'),meds:medsParts.join(' + '),chronic:chronic,v:v,hasVisit:hasVisit};
 }
 function npAutoReset(){NAUTO={code:null,last:'',timer:null,vcvid:null,vlast:''}}
 function npAutoSoon(){if(!view||view.name!=='addpatient')return;clearTimeout(NAUTO.timer);NAUTO.timer=setTimeout(npAutoCommit,1500)}
@@ -5036,7 +5040,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v124';
+const BUILD_TAG='v126';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
