@@ -78,10 +78,61 @@ function chCustomSave(name){
   localStorage.setItem(CHCUSTOM_KEY,JSON.stringify(a.slice(-80)))}catch(e){}
 }
 /* صندوق تفاصيل المرض: واحد للثابت وواحد للمرض اللي كتبه بنفسه */
+
+/* ===== وظائف الكلى: eGFR بمعادلة CKD-EPI 2021 (كرياتينين، بدون عامل العِرق) =====
+   المصدر: Inker LA, et al. NEJM 2021;385:1737-1749 — المعادلة المنشورة، الحساب بس، مفيش أي تعديل جرعة هنا. */
+function ckdEgfr(scr, age, female){
+ const s=+scr, a=+age;
+ if(!isFinite(s)||s<=0||!isFinite(a)||a<=0||a>120)return null;
+ const k=female?0.7:0.9, al=female?-0.241:-0.302;
+ const e=142*Math.pow(Math.min(s/k,1),al)*Math.pow(Math.max(s/k,1),-1.2)*Math.pow(0.9938,a)*(female?1.012:1);
+ return Math.round(e*10)/10;
+}
+function ckdStage(e){
+ if(e==null)return '';
+ if(e>=90)return 'G1';
+ if(e>=60)return 'G2';
+ if(e>=45)return 'G3a';
+ if(e>=30)return 'G3b';
+ if(e>=15)return 'G4';
+ return 'G5';
+}
+function ckdLineHTML(scr,age,female,idp){
+ if(!(scr>0))return `<div class="snote" id="${idp}-egfr">اكتب الكرياتينين (mg/dL) عشان يتحسب الـeGFR.</div>`;
+ if(!(age>0))return `<div class="snote" id="${idp}-egfr">السن مش مكتوب في الملف — eGFR محتاج السن.</div>`;
+ if(female!==true&&female!==false)return `<div class="snote" id="${idp}-egfr">اختار النوع (ذكر/أنثى) — المعادلة مختلفة بينهم.</div>`;
+ const e=ckdEgfr(scr,age,female);
+ if(e==null)return `<div class="snote" id="${idp}-egfr">قيمة الكرياتينين مش مقروءة.</div>`;
+ return `<div id="${idp}-egfr" style="margin-top:4px"><b style="font-size:15px">eGFR ${e} mL/min/1.73m²</b> <span style="color:#0b6e5d;font-weight:700">· ${ckdStage(e)}</span>
+  <div style="font-size:11px;color:#64748b">تقديري — CKD-EPI 2021 (كرياتينين، بدون عامل العِرق). مش بيفرّق بين قصور كلوي حاد ومزمن.</div></div>`;
+}
+function ckdCardHTML(key,prefix,p){
+ const scr=p?String(p.creat||''):'', sex=p?String(p.sex||''):'';
+ const idp=prefix+'-'+key;
+ return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">
+  <input class="fi" id="${idp}-creat" inputmode="decimal" placeholder="Creatinine mg/dL — مثال: 1.4" value="${esc(scr)}" oninput="ckdCalc('${prefix}','${key}')">
+  <select class="fi" id="${idp}-sex" onchange="ckdCalc('${prefix}','${key}')">
+   <option value="">النوع</option><option value="m"${sex==='m'?' selected':''}>ذكر</option><option value="f"${sex==='f'?' selected':''}>أنثى</option>
+  </select></div><div id="${idp}-egfr"></div>`;
+}
+function ckdCalc(prefix,key){
+ const idp=prefix+'-'+key;
+ const scrEl=document.getElementById(idp+'-creat'), sexEl=document.getElementById(idp+'-sex');
+ if(!scrEl)return;
+ const scr=parseFloat(String(scrEl.value||'').replace(',','.'));
+ const female=sexEl&&sexEl.value?sexEl.value==='f':null;
+ let age=0;
+ if(prefix==='np'){age=+((document.getElementById('npage')||{}).value||0)}
+ else{const p=findPatient((typeof vCodeCur!=='undefined'&&vCodeCur)||(typeof chCode!=='undefined'&&chCode)||'');age=+((p&&p.age)||0)}
+ const box=document.getElementById(idp+'-egfr');
+ if(box)box.outerHTML=ckdLineHTML(scr,age,female,idp);
+}
+
 function chBoxHTML(key,name){
  return `<div class="chronic-q" id="nchq-${key}" style="display:none">
   <div class="qt" dir="ltr" style="text-align:left">${esc(name)}</div>
   ${key==='other'?`<input class="fi" id="nchq-other-name" placeholder="اسم المرض — مثال: القولون العصبي" oninput="npSafetyRefresh()">`:''}
+  ${key==='ckd'?ckdCardHTML('ckd','np',null):''}
   <input class="fi" id="nchq-${key}-since" inputmode="numeric" placeholder="من كام شهر؟ مثال: 24">
   <div class="dd"><input class="fi" id="nchq-${key}-rxq" placeholder="العلاج — اكتب أو اختار من القايمة (تقدر تضيف أكتر من دوا)" oninput="npChronicDrugSearch('${key}',this.value)" autocomplete="off">
    <div class="ddlist" id="nchq-${key}-rxl" style="display:none"></div></div>
@@ -2883,6 +2934,7 @@ function renderChronicChecklist(p){
  q.innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>{const ex=id==='other'?(free||has(en)):has(en);return `<div class="chronic-q" id="chq-${id}" style="display:${ex?'grid':'none'}">
   <div class="qt" dir="ltr" style="text-align:left">${en}</div>
   ${id==='other'?`<input class="fi" id="chq-other-name" placeholder="اسم المرض — مثال: القولون العصبي" value="${free?esc(free.name):''}">`:''}
+  ${id==='ckd'?ckdCardHTML('ckd','ch',ex||null):''}
   <input class="fi" id="chq-${id}-since" inputmode="numeric" placeholder="من كام شهر؟ مثال: 24" value="${ex?esc(ex.since||''):''}">
   <input class="fi" id="chq-${id}-rx" placeholder="العلاج اللي بياخده ليه" value="${ex?esc(ex.treatment||''):''}">
   <select class="fi" id="chq-${id}-ctrl">${ctrlOptionsHTML(ex?ex.control:'')}</select>
@@ -2898,8 +2950,11 @@ function collectChronic(p){
   if(!box||!box.checked)continue;
   const nm=chNameFrom('chq',id,en);
   if(!nm)continue;                       /* «أخرى» من غير اسم — مفيش صف فاضي */
-  out.push({name:nm,since:chSince(document.getElementById('chq-'+id+'-since').value),
-   treatment:document.getElementById('chq-'+id+'-rx').value.trim(),control:document.getElementById('chq-'+id+'-ctrl').value});}
+  const _row={name:nm,since:chSince(document.getElementById('chq-'+id+'-since').value),
+   treatment:document.getElementById('chq-'+id+'-rx').value.trim(),control:document.getElementById('chq-'+id+'-ctrl').value};
+  if(id==='ckd'){const _c=document.getElementById('chq-ckd-creat'),_s=document.getElementById('chq-ckd-sex');
+   if(_c)_row.creat=String(_c.value||'').trim(); if(_s)_row.sex=String(_s.value||'');}
+  out.push(_row);}
  const ob=document.getElementById('chk-other');
  if(ob&&ob.checked&&!chNameFrom('chq','other','Other')&&p){
   (p.chronic||[]).filter(c=>!c.stop&&!isPresetCh(c.name)).forEach(c=>{
@@ -4855,7 +4910,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v103';
+const BUILD_TAG='v104';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
