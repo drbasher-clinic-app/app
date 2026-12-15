@@ -4335,6 +4335,75 @@ function ddiCheck(labels){
  }
  return {cov:cov,pairs:pairs};
 }
+
+/* ===== تعديل الجرعة في القصور الكلوي =====
+   كل بند جاي من ملصق FDA بالنص الإنجليزي زي ما هو + رقم الملصق. مفيش رقم من عندنا.
+   قاعدة صارمة: النطاق المكتوب بالـCrCl ميتقارنش بالـeGFR — والـCrCl محتاج وزن حقيقي مش موجود للمرضى الكبار،
+   فبيتعرض النص والمصدر من غير أي مقارنة رقمية. */
+const RENAL_DOSES=[{"ingredient": "metformin", "metric": "eGFR", "threshold": 30, "action": "ممنوع الاستخدام لو eGFR أقل من 30", "quote": "Do not use in patients with eGFR below 30 mL/min/1.73 m2", "source": "openFDA label 8c26dc1a (metformin, eff 20260812)", "review": "draft - needs clinical pharmacist sign-off"}, {"ingredient": "metformin", "metric": "eGFR", "threshold": 45, "action": "مش موصى به بين 30 و أقل من 45", "quote": "not recommended in patients with eGFR between 30 and less than 45 mL/min/1.73 m2", "source": "openFDA label 8c26dc1a", "review": "draft - needs clinical pharmacist sign-off"}, {"ingredient": "nitrofurantoin", "metric": "CrCl", "threshold": 60, "action": "تجنب لو CrCl أقل من 60", "quote": "renal impairment (creatinine clearance under 60 mL per minute or clinically significant elevated serum creatinine)", "source": "openFDA label 14c9efac (eff 20240329)", "review": "draft - needs clinical pharmacist sign-off"}, {"ingredient": "rivaroxaban", "metric": "CrCl", "threshold": 50, "action": "لو CrCl أقل من أو يساوي 50: 15 mg مرة يوميًا بدل 20", "quote": "CrCl <=50 mL/min ... 15 mg once daily Take with evening meal", "source": "openFDA label 5294926b (eff 20260910)", "review": "draft - needs clinical pharmacist sign-off"}, {"ingredient": "rivaroxaban", "metric": "CrCl", "threshold": 15, "action": "لو CrCl أقل من 15: يُتجنب", "quote": "CrCl <15 mL/min Avoid Use", "source": "openFDA label 5294926b", "review": "draft - needs clinical pharmacist sign-off"}, {"ingredient": "enoxaparin", "metric": "CrCl", "threshold": 30, "action": "لو CrCl أقل من 30: وقاية 30 mg تحت الجلد مرة يوميًا (جرعة مخفّضة)", "quote": "The recommended prophylaxis and treatment dosage regimens for patients with severe renal impairment (creatinine clearance <30 mL/min)", "source": "openFDA label 1b5d6d46 (eff 20240621)", "review": "draft - needs clinical pharmacist sign-off"}, {"ingredient": "gabapentin", "metric": "CrCl", "threshold": 60, "action": "لو CrCl أقل من 60: جرّب الجرعة اليومية 400–1400 mg بدل 900–3600", "quote": ">30 to 59 400 to 1400 ... >=60 900 to 3600 mg/day", "source": "openFDA label 6a6e1a33 (eff 20240402)", "review": "draft - needs clinical pharmacist sign-off"}, {"ingredient": "gabapentin", "metric": "CrCl", "threshold": 30, "action": "لو CrCl أقل من 30: جرّب 200–700 mg يوميًا", "quote": ">15 to 29 200 to 700 200 QD", "source": "openFDA label 6a6e1a33", "review": "draft - needs clinical pharmacist sign-off"}, {"ingredient": "meropenem", "metric": "CrCl", "threshold": 50, "action": "لو CrCl أقل من أو يساوي 50: قلّل الجرعة أو طوّل الفاصل (جدول الملصق)", "quote": "Recommended Meropenem for Injection, USP Dosage Schedule for Adult Patients with Renal Impairment Creatinine Clearance (mL/min) ... 26 to 50 ...", "source": "openFDA label 3ee484ef (eff 20240710)", "review": "draft - needs clinical pharmacist sign-off"}, {"ingredient": "apixaban", "metric": "CrCl", "threshold": 25, "action": "جرعة 2.5 mg مرتين يوميًا لو 2 من 3: سن 80+ أو وزن 60 كجم أو أقل أو كرياتينين 1.5+", "quote": "The recommended dose is 2.5 mg twice daily in patients with at least two of the following characteristics: age greater than or equal to 80 ...", "source": "openFDA label 6a6e421b (eff 20210615)", "review": "draft - needs clinical pharmacist sign-off"}, {"ingredient": "colchicine", "metric": "CrCl", "threshold": 30, "action": "لو CrCl أقل من 30: ابدأ بـ0.3 مجم يوميًا", "quote": "in patients with severe impairment, the starting dose should be 0.3 mg/day", "source": "openFDA label (colchicine, eff 20250701)", "review": "draft - needs clinical pharmacist sign-off"}];
+function renalCtx(){
+ const g=id=>document.getElementById(id);
+ let scr='',sex='',age=0;
+ if(g('np-ckd-creat')){scr=g('np-ckd-creat').value;sex=(g('np-ckd-sex')||{}).value||'';age=+((g('npage')||{}).value||0)}
+ else if(typeof vCodeCur!=='undefined'&&vCodeCur){
+  const p=findPatient(vCodeCur);age=+((p&&p.age)||0);
+  const c=((p&&p.chronic)||[]).filter(x=>!x.stop&&/kidney|ckd|كلوي/i.test(String(x.name||''))).pop();
+  if(c){scr=c.creat||'';sex=c.sex||''}
+ }
+ const female=sex==='f'?true:(sex==='m'?false:null);
+ const scrN=parseFloat(String(scr||'').replace(',','.'));
+ const eg=(female===null)?null:ckdEgfr(scrN,age,female);
+ /* الوزن: المسجل في الزيارة بس — الوزن المقدّر من السن ميتستخدمش في قرار جرعة */
+ let wt=0;
+ try{const vv=String(((document.getElementById('vvit')||{}).value)||'');if(vv&&typeof vitWeight==='function')wt=+vitWeight(vv)||0}catch(e){}
+ if(!wt){try{if(typeof rxCtx!=='undefined'&&rxCtx&&rxCtx.wt&&!rxCtx.wt.est)wt=+rxCtx.wt.kg||0}catch(e){}}
+ const crcl=(wt>0&&age>0&&scrN>0&&female!==null)?(((140-age)*wt*(female?0.85:1))/(72*scrN)):null;
+ return {scr:scrN,age:age,female:female,egfr:eg,wt:wt,crcl:crcl?Math.round(crcl*10)/10:null};
+}
+function renalFlagHTML(labels){
+ const c=renalCtx();
+ if(!(c.scr>0))return '';                       /* مفيش كرياتينين → مفيش بلوك */
+ const seen=new Set(),rows=[];
+ for(const l of labels){
+  const ings=(typeof ingList==='function')?ingList(l):[];
+  for(const ing of ings){
+   for(const r of RENAL_DOSES){
+    if(!(ing===r.ingredient||ing.indexOf(r.ingredient+' ')===0||ing.indexOf(r.ingredient)==0))continue;
+    const k=r.ingredient+'|'+r.metric+'|'+r.threshold;if(seen.has(k))continue;seen.add(k);
+    rows.push({label:l,ing:ing,r:r});
+   }
+  }
+ }
+ if(!rows.length)return '';
+ let h='<div style="font-size:12.5px;font-weight:700;color:var(--mut);margin:10px 0 4px">تعديل الجرعة مع وظائف الكلى</div>';
+ for(const x of rows){
+  const r=x.r;
+  let head='',cls='#fef3c7',bd='#fcd34d';
+  if(r.metric==='eGFR'&&c.egfr!=null){
+   if(c.egfr<r.threshold){head='⚠ '+x.label+' — eGFR '+c.egfr+' أقل من '+r.threshold}
+   else{head='✓ '+x.label+' — eGFR '+c.egfr+' ('+ckdStage(c.egfr)+') مش تحت '+r.threshold;cls='#ecfdf5';bd='#a7f3d0'}
+  }else if(r.metric==='CrCl'){
+   if(c.crcl==null){
+    head='ℹ '+x.label+' — الملصق بيربط التعديل بـCrCl '+r.threshold+' · محتاج وزن مقاس لحساب CrCl';
+    cls='#eff6ff';bd='#bfdbfe';
+   }else if(c.crcl<r.threshold){
+    head='⚠ '+x.label+' — CrCl '+c.crcl+' (محسوب من الوزن المسجل '+c.wt+' كجم) أقل من '+r.threshold;cls='#fef3c7';bd='#fcd34d';
+   }else{
+    head='✓ '+x.label+' — CrCl '+c.crcl+' (من الوزن المسجل '+c.wt+' كجم) مش تحت '+r.threshold;cls='#ecfdf5';bd='#a7f3d0';
+   }
+  }else{
+   head='ℹ '+x.label+' — '+r.metric+' '+r.threshold;cls='#eff6ff';bd='#bfdbfe';
+  }
+  h+=`<div style="border:1px solid ${bd};background:${cls};border-radius:8px;padding:8px;margin:6px 0;font-size:12.5px">
+   <div style="font-weight:800">${esc(head)}</div>
+   <div style="margin-top:3px">${esc(r.action)}</div>
+   <div dir="ltr" style="text-align:left;margin-top:3px;font-size:11px;color:#475569">"${esc(r.quote)}"</div>
+   <div style="margin-top:2px;font-size:11px;color:#64748b">${esc(r.source)}</div></div>`;
+ }
+ h+='<div class="snote">التعديلات دي من ملصقات الأدوية نفسها، ومراجعة صيدلي إكلينيكي لسه مطلوبة.</div>';
+ return h;
+}
+
 function ddiHTML(labels){
  if(!labels.length)return '';
  let h='<div style="font-size:12.5px;font-weight:700;color:var(--mut);margin:8px 0 4px">فحص التداخلات (بالمادة الفعالة)</div>';
@@ -4354,6 +4423,7 @@ function ddiHTML(labels){
    <div style="margin-top:4px;color:#92400e;font-size:11.5px">مسودة — محتاجة مراجعة صيدلي إكلينيكي.</div></div>`;
  }
  h+='<div class="empty" style="padding:4px 0;font-size:11.5px">التغطية: '+r.cov.map(c=>esc(c.name)+' — '+(c.ok?'مغطى':(c.ings.length?'مش مغطى (مواده مش في الجدول)':'مش مغطى (مفيش مادة فعالة)'))).join(' · ')+'</div>';
+ h+=renalFlagHTML(labels);
  h+='<div class="snote">التنبيه تحذير مش منع، والقرار ليك.</div>';
  return h;
 }
@@ -4910,7 +4980,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v104';
+const BUILD_TAG='v106';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
