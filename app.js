@@ -123,7 +123,7 @@ function ckdCalc(prefix,key){
  const female=sexEl&&sexEl.value?sexEl.value==='f':null;
  let age=0;
  if(prefix==='np'){age=+((document.getElementById('npage')||{}).value||0)}
- else{const p=findPatient((typeof vCodeCur!=='undefined'&&vCodeCur)||(typeof chCode!=='undefined'&&chCode)||'');age=+((p&&p.age)||0)}
+ else{const p=findPatient((typeof vCodeCur!=='undefined'&&vCodeCur)||(typeof chCode!=='undefined'&&chCode)||(window.__chCode||''));age=+((p&&p.age)||0)}
  const box=document.getElementById(idp+'-egfr');
  if(box)box.outerHTML=ckdLineHTML(scr,age,female,idp);
 }
@@ -200,13 +200,17 @@ function npChTicksFromValues(){
 }
 function npChronicCollected(){
  const out=[],seen=new Set();
- const push=(nm,si,rx,ct)=>{const k=chKey(nm);if(!k||seen.has(k))return;seen.add(k);
-  out.push({name:nm,since:chSince(si),treatment:String(rx==null?'':rx).trim(),control:ct||''})};
+ const push=(nm,si,rx,ct,extra)=>{const k=chKey(nm);if(!k||seen.has(k))return;seen.add(k);
+  const row={name:nm,since:chSince(si),treatment:String(rx==null?'':rx).trim(),control:ct||''};
+  if(extra){if(extra.creat!==undefined&&String(extra.creat||'').trim()!=='')row.creat=String(extra.creat).trim();if(extra.sex)row.sex=String(extra.sex)}
+  out.push(row)};
  for(const [id,ar,en] of CHRONIC_DEFS){
   const b=document.getElementById('nchk-'+id);if(!b||!b.checked)continue;
   const nm=chNameFrom('nchq',id,en);if(!nm)continue;
   const si=document.getElementById('nchq-'+id+'-since'),rx=document.getElementById('nchq-'+id+'-rx'),ct=document.getElementById('nchq-'+id+'-ctrl');
-  push(nm,si?si.value:'',rx?rx.value:'',ct?ct.value:'');
+  let ex=null;
+  if(id==='ckd'){const _c=document.getElementById('np-ckd-creat'),_s=document.getElementById('np-ckd-sex');ex={creat:_c?_c.value:'',sex:_s?_s.value:''}}
+  push(nm,si?si.value:'',rx?rx.value:'',ct?ct.value:'',ex);
  }
  NCHX.forEach((nm,i)=>{
   const b=document.getElementById('nchk-c'+i);if(!b||!b.checked)return;
@@ -2869,6 +2873,7 @@ async function chTxApply(code,gi,kind){
 let CHSAVE={timer:null};
 function chronicEdit(code){
  const p=findPatient(code);if(!p)return;
+ try{window.__chCode=code}catch(e){}
  const box=document.getElementById('chronicbox');if(!box)return;
  box.innerHTML=`<div style="font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px">الأمراض المزمنة</div><div>
   <div id="chkGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
@@ -2894,12 +2899,17 @@ function chronicTimeline(old,wanted){
  for(const c of out){if(!c.stop&&!wanted.some(w=>chKey(w.name)===chKey(c.name)))c.stop=today;}      /* اتشال من الشيك بوكس = اتقفل بتاريخ النهاردة */
  for(const w of wanted){
   const cur=out.filter(x=>chKey(x.name)===chKey(w.name)&&!x.stop).pop();
-  if(!cur){out.push({name:w.name,since:w.since,start:w.since||today,treatment:w.treatment,control:w.control,stop:''});continue}
+  const ck=(row,src)=>{if(src&&src.creat!==undefined&&String(src.creat||'').trim()!=='')row.creat=String(src.creat).trim();if(src&&src.sex)row.sex=String(src.sex);return row};
+  if(!cur){out.push(ck({name:w.name,since:w.since,start:w.since||today,treatment:w.treatment,control:w.control,stop:''},w));continue}
   if(String(cur.treatment||'').trim()!==String(w.treatment||'').trim()){
    cur.stop=today;
-   out.push({name:w.name,since:w.since||cur.since||'',start:today,treatment:w.treatment,control:w.control,stop:''});
+   const row=ck({name:w.name,since:w.since||cur.since||'',start:today,treatment:w.treatment,control:w.control,stop:''},w);
+   if(row.creat===undefined&&cur.creat!==undefined)row.creat=cur.creat; if(!row.sex&&cur.sex)row.sex=cur.sex;
+   out.push(row);
   }else{
    if(w.control!==undefined&&w.control!==cur.control)cur.control=w.control;
+   if(w.creat!==undefined&&String(w.creat||'').trim()!==''&&String(w.creat).trim()!==String(cur.creat||''))cur.creat=String(w.creat).trim();
+   if(w.sex&&w.sex!==cur.sex)cur.sex=String(w.sex);
    if(w.since&&w.since!==cur.since){const oldS=cur.since;cur.since=w.since;if(!cur.start||cur.start===oldS)cur.start=w.since;}
    if(!cur.start)cur.start=cur.since||'';
   }}
@@ -2945,7 +2955,7 @@ function renderChronicChecklist(p){
  q.innerHTML=CHRONIC_DEFS.map(([id,ar,en])=>{const ex=id==='other'?(free||has(en)):has(en);return `<div class="chronic-q" id="chq-${id}" style="display:${ex?'grid':'none'}">
   <div class="qt" dir="ltr" style="text-align:left">${en}</div>
   ${id==='other'?`<input class="fi" id="chq-other-name" placeholder="اسم المرض — مثال: القولون العصبي" value="${free?esc(free.name):''}">`:''}
-  ${id==='ckd'?ckdCardHTML('ckd','ch',ex||null):''}
+  ${id==='ckd'?ckdCardHTML('ckd','chq',ex||null):''}
   <input class="fi" id="chq-${id}-since" inputmode="numeric" placeholder="من كام شهر؟ مثال: 24" value="${ex?esc(ex.since||''):''}">
   <input class="fi" id="chq-${id}-rx" placeholder="العلاج اللي بياخده ليه" value="${ex?esc(ex.treatment||''):''}">
   <select class="fi" id="chq-${id}-ctrl">${ctrlOptionsHTML(ex?ex.control:'')}</select>
@@ -5024,7 +5034,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v121';
+const BUILD_TAG='v122';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
