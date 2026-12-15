@@ -1964,6 +1964,9 @@ function histD(){return (history.state&&history.state.d)||0}
 function go(name,code){
  const d=histD();
  const pv=view?view.name:'';
+ const pvView=view;                         /* الشاشة اللي بنسيبها — الحفظ بيحصل عليها قبل ما view يتغيّر */
+ if(pv==='visit'&&name!=='visit'){clearTimeout(VAUTO.timer);try{vLeaveCommit(pvView)}catch(e){}}
+ if(pv==='addpatient'&&name!=='addpatient'){clearTimeout(NAUTO.timer);try{npAutoCommit(pvView)}catch(e){}}
  if(name==='home'){
   if(d>0){history.go(-d);return}      /* popstate renders home */
   view={name:'home'};HSTACK=[view];history.replaceState({v:view,d:0},'');
@@ -1975,8 +1978,7 @@ function go(name,code){
    HSTACK[d]=view;history.replaceState({v:view,d:d},'');
   }else{HSTACK=HSTACK.slice(0,d+1);HSTACK.push(view);history.pushState({v:view,d:d+1},'')}
  }
- if(pv==='visit'&&name!=='visit'){clearTimeout(VAUTO.timer);vAutoCommit();vCodeCur=''}
- if(pv==='addpatient'&&name!=='addpatient'){clearTimeout(NAUTO.timer);npAutoCommit()}
+ if(pv==='visit'&&name!=='visit')vCodeCur='';
  render();window.scrollTo(0,0);if(name==='home')setTimeout(()=>refreshData(false),300)}
 window.addEventListener('popstate',e=>{const st=e.state;view=(st&&st.v)||{name:'home'};HSTACK=HSTACK.slice(0,((st&&st.d)||0)+1);HSTACK[(st&&st.d)||0]=view;render();window.scrollTo(0,0)});
 try{history.replaceState({v:{name:'home'},d:0},'')}catch(e){}
@@ -4736,7 +4738,8 @@ function doPrint(){document.body.classList.add('printing');window.print();setTim
    produce the same row, so drift shows up as a failing test. */
 const SYNCVID=(function(){try{return JSON.parse(localStorage.getItem('clinic_syncvid_v1')||'{}')}catch(e){return{}}})();
 function syncvidSave(){try{const k=Object.keys(SYNCVID);if(k.length>200)k.slice(0,k.length-200).forEach(x=>delete SYNCVID[x]);localStorage.setItem('clinic_syncvid_v1',JSON.stringify(SYNCVID))}catch(e){}}
-let VAUTO={code:null,cvid:null,last:'',timer:null};
+let VAUTO={code:null,cvid:null,last:'',timer:null,ack:null};
+let VHOLD=null;   /* شريط ثابت: الزيارة واقفة على تحذير شديد ومش متحفظة */
 let NAUTO={code:null,last:'',timer:null,vcvid:null,vlast:''};
 function visitFormData(code){
  const g=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
@@ -4754,14 +4757,61 @@ function visitFormData(code){
  const has=!!(g('vcc')||v.vit||v.exam||v.labs||v.img||v.inv||g('vdx')||npvRx.length||v.notes);
  return {v:v,flags:flagsChanged?nf:null,has:has};
 }
-function vAutoReset(code){VAUTO={code:code,cvid:null,last:'',timer:null}}
+function vAutoReset(code){VAUTO={code:code,cvid:null,last:'',timer:null,ack:null};vHoldHide()}
 function vAutoSoon(){if(!view||view.name!=='visit')return;clearTimeout(VAUTO.timer);VAUTO.timer=setTimeout(vAutoCommit,1500)}
-async function vAutoCommit(){
- if(!view||view.name!=='visit')return;
+/* التحذيرات الشديدة (sev h) اللي بتخص الأدوية اللي بتتكتب في الزيارة دي */
+function vSevereAlerts(p){
+ try{
+  const items=(typeof npvRx!=='undefined'?npvRx:[]).map(m=>drugItem(m.n||m.t));
+  if(!items.length)return [];
+  const ctx=vCtx(p);const r=safetyCheck(items.concat(regularItems(p)),ctx);
+  const lab=new Set(items.map(i=>i.label));
+  return r.alerts.filter(a=>a.sev==='h'&&a.who.some(w=>lab.has(w)));
+ }catch(e){return []}
+}
+function vSevText(alerts){
+ return alerts.map(a=>'• '+String(a.ar||'').replace(/<[^>]*>/g,'').slice(0,170)).join('\n');
+}
+function vHoldHide(){const b=document.getElementById('vhold');if(b)b.remove();VHOLD=null}
+function vHoldShow(alerts,sig){
+ vHoldHide();
+ const b=document.createElement('div');b.id='vhold';
+ b.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#7f1d1d;color:#fff;padding:10px 12px;font-size:12.5px;direction:rtl;box-shadow:0 -2px 10px rgba(0,0,0,.25)';
+ b.innerHTML='<div style="font-weight:800;margin-bottom:4px">⚠ الزيارة مش متحفظة — فيها تحذير شديد</div>'
+  +'<div style="white-space:pre-wrap;font-size:11.5px;line-height:1.5">'+esc(vSevText(alerts))+'</div>'
+  +'<button class="btn p" style="width:100%;margin-top:8px;background:#fff;color:#7f1d1d" onclick="vHoldSave()">احفظ على أي حال</button>'
+  +'<button class="btn s" style="width:100%;margin-top:6px" onclick="vHoldHide()">مش هحفظ دلوقتي</button>';
+ document.body.appendChild(b);VHOLD=sig;
+}
+function vHoldSave(){const s=VHOLD;VHOLD=null;vHoldHide();
+ if(!s)return;VAUTO.ack=s;VAUTO.last='';
+ if(!view||view.name!=='visit'){toast('⚠ الزيارة مش متحفظة — افتحها تاني واكتب من جديد');return}
+ try{vAutoCommit()}catch(e){}}
+/* الحفظ عند الخروج من شاشة الزيارة: بوابة واحدة لو فيه تحذير شديد، وإلا بيحفظ على طول */
+function vLeaveCommit(vw){
+ vw=vw||view;if(!vw||vw.name!=='visit')return true;
+ const p=findPatient(vw.code);if(!p)return true;
+ const d=visitFormData(vw.code);if(!d.has)return true;
+ const sig=JSON.stringify(d.v);
+ if(sig===VAUTO.last&&!VHOLD)return true;         /* اتحفظ خلاص — إلا لو واقف على بوابة تحذير */
+ const sev=vSevereAlerts(p);
+ if(sev.length&&VAUTO.ack!==sig){
+  const ok=confirm('⚠ تحذير شديد قبل الحفظ:\n\n'+vSevText(sev)+'\n\nتحفظ الزيارة زي ما هي؟');
+  if(!ok){VAUTO.last=sig;vHoldHide();toast('⚠ الزيارة مش متحفظة');return false}
+  VAUTO.ack=sig;
+ }
+ VAUTO.last='';vAutoCommit(vw);return true;
+}
+async function vAutoCommit(vw){
+ vw=vw||view;
+ if(!vw||vw.name!=='visit')return;
 
- const code=view.code,p=findPatient(code);if(!p)return;
+ const code=vw.code,p=findPatient(code);if(!p)return;
  const d=visitFormData(code);if(!d.has)return;                 /* an untouched form never creates a row */
- const sig=JSON.stringify(d.v);if(sig===VAUTO.last)return;VAUTO.last=sig;
+ const sig=JSON.stringify(d.v);if(sig===VAUTO.last)return;
+ const sev=vSevereAlerts(p);                                   /* تحذير واحد تقف عنده — مش منع */
+ if(sev.length&&VAUTO.ack!==sig){VAUTO.last=sig;vHoldShow(sev,sig);return}
+ VAUTO.last=sig;vHoldHide();                                  /* البوابة عدّت — الشريط بيتشال */
  try{
   if(!VAUTO.cvid){
    VAUTO.cvid=newCvid();                                        /* one create per form, idempotent on the server */
@@ -4815,8 +4865,9 @@ function npFormData(){
 }
 function npAutoReset(){NAUTO={code:null,last:'',timer:null,vcvid:null,vlast:''}}
 function npAutoSoon(){if(!view||view.name!=='addpatient')return;clearTimeout(NAUTO.timer);NAUTO.timer=setTimeout(npAutoCommit,1500)}
-async function npAutoCommit(){
- if(!view||view.name!=='addpatient')return;
+async function npAutoCommit(vw){
+ vw=vw||view;
+ if(!vw||vw.name!=='addpatient')return;
  const d=npFormData();
  if(!NAUTO.code){
   if(!NPC){                                                    /* a new file needs its name and a free code first */
@@ -5062,7 +5113,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v130';
+const BUILD_TAG='v131';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
