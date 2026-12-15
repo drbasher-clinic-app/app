@@ -1850,6 +1850,23 @@ function intakeLabel(r){
  if(r.result==='code_taken')return 'الكود '+(r.code||'')+' كان مستخدم — اتحفظ بكود '+code;
  return '⚠ '+(r.note||'تسجيل فيه مشكلة');
 }
+function jsq(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/</g,'&lt;').replace(/"/g,'&quot;')}
+function intakeHide(enc){try{const k=intakeLocalKeys();if(k.indexOf(enc)<0){k.push(enc);localStorage.setItem('intake_seen_keys',JSON.stringify(k.slice(-400)))}intakePushServer([enc])}catch(e){}}
+function intakeFreeCode(clinic,want){                    /* الكود اللي جاي: اللي في الرسالة لو لسه فاضي، وإلا أول كود فاضي */
+ const nm=c=>String(c||'').toUpperCase().replace(/^S/,'');
+ const used=new Set((DB.patients||[]).filter(p=>p.clinic===clinic).map(p=>nm(p.code)));
+ let c=String(want||'').trim().toUpperCase();
+ if(c&&!used.has(nm(c)))return c;
+ const mx=Math.max(0,...(DB.patients||[]).filter(p=>p.clinic===clinic).map(p=>parseInt(nm(p.code),10)||0));
+ return (clinic==='san'?'S':'')+(mx+1);}
+async function intakeRegisterNew(clinic,name,wantCode,enc){
+ const nm=String(name||'').trim();if(!nm)return;
+ const code=intakeFreeCode(clinic,wantCode);
+ try{
+  const np=await server('apiAddPatient',clinic,{code:code,name:nm,age:'',addr:'',hx:'',meds:'',chronic:[]});
+  if(np&&np.code){replacePatient(np);intakeHide(enc);toast('اتسجلت — كود '+np.code);go('patient',np.code);}
+  else toast('مش قادر أسجلها — جرّب من «+ مريض جديد»');
+ }catch(e){toast('مش قادر أسجلها: '+(e&&e.message?e.message:''));}}
 function intakeSection(){
  const rows=intakeRows();if(!rows.length)return '';
  const one=r=>{
@@ -1858,7 +1875,8 @@ function intakeSection(){
   const t=cairoStamp(r.t);
   return `<div class="it" ${p?`onclick="go('patient','${esc(p.code)}')" style="cursor:pointer"`:''}>
    <div style="font-weight:700">${esc(r.name||'')}${p?'':' <span style="font-weight:400;color:#b00020">(الملف مش موجود)</span>'}</div>
-   <div style="font-size:12.5px;color:#556">${cl}${r.code?' · الكود اللي جاي '+esc(r.code):''} · ${esc(intakeLabel(r))}${t?' · '+esc(regText({created:t})):''}</div></div>`;};
+   <div style="font-size:12.5px;color:#556">${cl}${r.code?' · الكود اللي جاي '+esc(r.code):''} · ${esc(intakeLabel(r))}${t?' · '+esc(regText({created:t})):''}</div>
+   ${p?'':`<button class="btn p" style="width:100%;margin-top:6px;font-size:12.5px" onclick="intakeRegisterNew('${jsq(r.clinic)}','${jsq(r.name)}','${jsq(r.code||'')}','${jsq(intakeKey(r))}')">سجلها كمريضة جديدة (كود ${esc(intakeFreeCode(r.clinic,r.code))})</button>`}</div>`;};
  return `<div class="box" style="margin:0 0 10px;border:1px solid #c9a227;background:#fffdf5">
   <div class="sec" style="margin-top:0">تسجيلات محتاجة قرار (${rows.length})</div>
   ${rows.slice(0,8).map(one).join('')}
@@ -4965,7 +4983,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v139';
+const BUILD_TAG='v140';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
