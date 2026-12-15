@@ -1871,6 +1871,17 @@ function intakeFreeCode(clinic,want){                    /* الكود اللي 
  if(c&&!used.has(nm(c)))return c;
  const mx=Math.max(0,...(DB.patients||[]).filter(p=>p.clinic===clinic).map(p=>parseInt(nm(p.code),10)||0));
  return (clinic==='san'?'S':'')+(mx+1);}
+function intakeOpenNew(clinic,name,enc){                    /* مفيش ترقيم تلقائي: الاسم بس والكود هو يكتبه */
+ const nm=String(name||'').trim();if(!nm)return;
+ try{intakeHide(enc)}catch(e){}
+ try{go('addpatient');
+  setTimeout(function(){try{
+   const c=document.getElementById('npclinic');if(c){c.value=clinic;c.dispatchEvent(new Event('change',{bubbles:true}))}
+   const n=document.getElementById('npname');if(n){n.value=nm;n.dispatchEvent(new Event('input',{bubbles:true}))}
+   const cd=document.getElementById('npcode');if(cd)cd.focus();
+  }catch(e){}},120);
+ }catch(e){}
+}
 async function intakeRegisterNew(clinic,name,wantCode,enc){
  const nm=String(name||'').trim();if(!nm)return;
  const code=intakeFreeCode(clinic,wantCode);
@@ -1889,7 +1900,7 @@ function intakeSection(){
   return `<div class="it" ${p?`onclick="go('patient','${esc(p.code)}')" style="cursor:pointer"`:''}>
    <div style="font-weight:700">${esc(r.name||'')}${p?'':' <span style="font-weight:400;color:#b00020">(الملف مش موجود)</span>'}</div>
    <div style="font-size:12.5px;color:#556">${cl}${r.code?' · الكود اللي جاي '+esc(r.code):''} · ${esc(intakeLabel(r))}${t?' · '+esc(regText({created:t})):''}</div>
-   ${needsNew?`<button class="btn p" style="width:100%;margin-top:6px;font-size:12.5px" onclick="event.stopPropagation();intakeRegisterNew('${jsq(r.clinic)}','${jsq(r.name)}','${jsq(r.code||'')}','${jsq(intakeKey(r))}')">سجلها كمريضة جديدة (كود ${esc(intakeFreeCode(r.clinic,r.code))})</button>`:''}</div>`;};
+   ${needsNew?`<button class="btn p" style="width:100%;margin-top:6px;font-size:12.5px" onclick="event.stopPropagation();intakeOpenNew('${jsq(r.clinic)}','${jsq(r.name)}','${jsq(intakeKey(r))}')">سجلها كمريضة جديدة (اكتب الكود بنفسك)</button>`:''}</div>`;};
  return `<div class="box" style="margin:0 0 10px;border:1px solid #c9a227;background:#fffdf5">
   <div class="sec" style="margin-top:0">تسجيلات محتاجة قرار (${rows.length})</div>
   ${rows.slice(0,8).map(one).join('')}
@@ -3070,7 +3081,9 @@ function renderEditVisit(arg){
    S('evmeds',medsOf(f)||String(p.meds||''));
    S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds|Preg):/i.test(l)).join('\n'));evPregWrite(f)},
   applyLocal:pf=>{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)},
-  commit:async pf=>{let r;const _q=findPatient(code),_w=_q&&_q.visits.find(x=>x.id===vid);if(isGAS)r=await server('apiUpdateVisit',p.clinic,code,vid,pf,_w?vBase(_q,_w):null);else{if(_w)Object.assign(_w,pf)}
+  commit:async pf=>{let r;const _q=findPatient(code),_w=_q&&_q.visits.find(x=>x.id===vid);
+   if(_w){const _s=vSnap(_w);VBASE.set(vkey(_q,_w),_s)}   /* القاعدة = آخر نسخة شفناها من السيرفر، مش لقطة وقت الفتح */
+   if(isGAS)r=await server('apiUpdateVisit',p.clinic,code,vid,pf,_w?vBase(_q,_w):null);else{if(_w)Object.assign(_w,pf)}
    const me=document.getElementById('evmeds');const newest=(p.visits[p.visits.length-1]||{}).id===vid;
    return await medsSync(p.clinic,code,newest?(medsOf(pf)||(me?me.value.trim():'')):null,r)}});
  ['evd','evcc','ev-rbs','ev-bp','ev-hr','ev-so2','ev-temp','ev-rr','ev-vother','evexam','evimg','evlabs','evinv','evdx','evrx','evmeds','evplan','evn'].forEach(id=>document.getElementById(id).addEventListener('input',asChanged));}
@@ -4997,7 +5010,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v145';
+const BUILD_TAG='v146';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
