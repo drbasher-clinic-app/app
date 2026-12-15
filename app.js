@@ -1884,10 +1884,11 @@ function intakeSection(){
   const p=(r.ref&&findPatient(r.ref))||null;
   const cl=r.clinic==='san'?'سنتريس':'أبوكبير';
   const t=cairoStamp(r.t);
+  const needsNew=!(r.result==='created'||r.result==='code_taken'||r.result==='dup_same'||r.result==='dup_name');
   return `<div class="it" ${p?`onclick="go('patient','${esc(p.code)}')" style="cursor:pointer"`:''}>
    <div style="font-weight:700">${esc(r.name||'')}${p?'':' <span style="font-weight:400;color:#b00020">(الملف مش موجود)</span>'}</div>
    <div style="font-size:12.5px;color:#556">${cl}${r.code?' · الكود اللي جاي '+esc(r.code):''} · ${esc(intakeLabel(r))}${t?' · '+esc(regText({created:t})):''}</div>
-   ${p?'':`<button class="btn p" style="width:100%;margin-top:6px;font-size:12.5px" onclick="intakeRegisterNew('${jsq(r.clinic)}','${jsq(r.name)}','${jsq(r.code||'')}','${jsq(intakeKey(r))}')">سجلها كمريضة جديدة (كود ${esc(intakeFreeCode(r.clinic,r.code))})</button>`}</div>`;};
+   ${needsNew?`<button class="btn p" style="width:100%;margin-top:6px;font-size:12.5px" onclick="event.stopPropagation();intakeRegisterNew('${jsq(r.clinic)}','${jsq(r.name)}','${jsq(r.code||'')}','${jsq(intakeKey(r))}')">سجلها كمريضة جديدة (كود ${esc(intakeFreeCode(r.clinic,r.code))})</button>`:''}</div>`;};
  return `<div class="box" style="margin:0 0 10px;border:1px solid #c9a227;background:#fffdf5">
   <div class="sec" style="margin-top:0">تسجيلات محتاجة قرار (${rows.length})</div>
   ${rows.slice(0,8).map(one).join('')}
@@ -4994,7 +4995,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v141';
+const BUILD_TAG='v142';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
