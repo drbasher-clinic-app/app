@@ -2677,7 +2677,17 @@ function renderVisitForm(code){
  <label class="fl">سبب الزيارة</label>
  <div class="chk-grid"><label class="chk"><input type="radio" name="vreason" id="vr-fu" value="متابعة" checked onchange="vReasonChg()"> متابعة</label><label class="chk"><input type="radio" name="vreason" id="vr-new" value="شكوى جديدة" onchange="vReasonChg()"> شكوى جديدة</label></div>
  <label class="fl" id="vcc-l">الشكوى الجديدة (لو في)</label><textarea class="fi" id="vcc" style="min-height:52px" placeholder="مثال: حموضة وألم أعلى البطن من أسبوع"></textarea>
- <label class="fl">العلامات الحيوية (RBS / BP / HR / SO2 / Temp)</label><input class="fi" id="vvit" placeholder="RBS 148, BP 120/80, HR 76, SO2 98%" dir="ltr">
+ <label class="fl">العلامات الحيوية</label>
+ <div id="vvit-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+  <div><div style="font-size:11.5px;color:#64748b">RBS — سكر عشوائي (mg/dL)</div><input class="fi" id="vv-rbs" inputmode="decimal" dir="ltr" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">BP — ضغط الدم (mmHg)</div><input class="fi" id="vv-bp" dir="ltr" placeholder="120/80" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">HR — النبض (نبضة/دقيقة)</div><input class="fi" id="vv-hr" inputmode="numeric" dir="ltr" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">RR — التنفس (نفس/دقيقة)</div><input class="fi" id="vv-rr" inputmode="numeric" dir="ltr" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">Temp — الحرارة (°C)</div><input class="fi" id="vv-temp" inputmode="decimal" dir="ltr" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">SpO2 — الأكسجين (%)</div><input class="fi" id="vv-so2" inputmode="numeric" dir="ltr" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">Weight — الوزن (kg)</div><input class="fi" id="vv-wt" inputmode="decimal" dir="ltr" oninput="vitCompose()"></div>
+ </div>
+ <input type="hidden" id="vvit"><input type="hidden" id="vvit-extra">
  <label class="fl">الفحص الإكلينيكي</label><input class="fi" id="vexam" placeholder="Chest: clear. Abdomen: lax." dir="ltr">
  <label class="fl">الأشعة / السونار</label><input class="fi" id="vimg" placeholder="Abdominal US: ..." dir="ltr">
  <label class="fl">نتايج التحاليل المهمة</label><input class="fi" id="vlabs" placeholder="HbA1c 7.4% - LDL 118" dir="ltr">
@@ -3250,6 +3260,34 @@ function parseVit(raw){
    .replace(/\s{2,}/g,' ').replace(/\s*,\s*,+/g,',').trim();
  return out;
 }
+
+/* ===== العلامات الحيوية: كل واحدة في خانة لوحدها، والنص المتخزن يفضل زي ما هو =====
+   الشكل اتغير بس؛ النص اللي بيتحفظ لسه بنفس صيغة buildVit (RBS 148, BP 120/80, Weight 70 …)
+   فكل الحسابات اللي بتقرا الوزن أو الضغط ملمسناهاش. */
+function vitCompose(){
+ const g=id=>{const e=document.getElementById(id);return e?String(e.value||'').trim():''};
+ const txt=buildVit({rbs:g('vv-rbs'),bp:g('vv-bp'),hr:g('vv-hr'),rr:g('vv-rr'),temp:g('vv-temp'),so2:g('vv-so2'),wt:g('vv-wt'),extra:g('vvit-extra')});
+ const h=document.getElementById('vvit');if(h)h.value=txt;
+ try{if(typeof vSafetyRefresh==='function'&&typeof vCodeCur!=='undefined'&&vCodeCur)vSafetyRefresh(vCodeCur)}catch(e){}
+ return txt;
+}
+function vitFill(txt){
+ const t=String(txt||'');
+ const one=(re)=>{const m=t.match(re);return m?m[1]:''};
+ const set=(id,v)=>{const e=document.getElementById(id);if(e)e.value=v||''};
+ set('vv-rbs',one(/RBS\s*([\d.]+)/i));
+ set('vv-bp',one(/BP\s*([\d./]+)/i));
+ set('vv-hr',one(/HR\s*([\d.]+)/i));
+ set('vv-rr',one(/RR\s*([\d.]+)/i));
+ set('vv-temp',one(/Temp\s*([\d.]+)/i));
+ set('vv-so2',one(/SO2\s*([\d.]+)/i));
+ set('vv-wt',one(/Weight\s*([\d.]+)/i));
+ const known=/RBS\s*[\d.]+|BP\s*[\d./]+|HR\s*[\d.]+|RR\s*[\d.]+|Temp\s*[\d.]+|SO2\s*[\d.]+|Weight\s*[\d.]+/gi;
+ const rest=t.replace(known,'').replace(/[,;]+/g,' ').replace(/\s+/g,' ').trim();
+ const ex=document.getElementById('vvit-extra');if(ex)ex.value=rest;
+ return vitCompose();
+}
+
 function buildVit(f){
  const p=[];
  if(f.rbs)p.push('RBS '+f.rbs);
@@ -4980,7 +5018,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v106';
+const BUILD_TAG='v107';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
