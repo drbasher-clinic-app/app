@@ -1034,9 +1034,9 @@ async function eqFlush(){
    const already=it.kind==='patient'?sameP(sp,it.fields):sameV(sv,it.fields);
    let conflict=false;
    if(it.kind==='patient'&&!it.force){
-    const up=cairoStamp(sp.updated),ut=up?Date.parse(up+'+02:00'):NaN;
-    if(!isNaN(ut)&&it.ts&&ut>it.ts+500)conflict=true;              /* تعديل السيرفر أجدد من تعديل الموبايل */
-    else if(isNaN(ut)&&it.base)conflict=!sameP(sp,it.base);        /* مفيش توقيت: قارن باللي شفناه قبل التعديل */
+    /* مقارنة بالحقول اللي شفناها آخر مرة من السيرفر — مش بساعة الجهاز */
+    const snap=it.snap||(it.base&&Object.keys(it.base).length?it.base:null);
+    if(snap)conflict=Object.keys(it.fields).some(k=>String(sp[k]==null?'':sp[k])!==String(snap[k]==null?'':snap[k])&&String(sp[k]==null?'':sp[k])!==String(it.fields[k]==null?'':it.fields[k]));
    }else if(it.kind!=='patient'){
     if(!sv)conflict=true;                                          /* الزيارة مش موجودة على السيرفر */
     else if(it.base)conflict=!sameV(sv,it.base);
@@ -1455,7 +1455,10 @@ function vRebase(p,v){try{VBASE.set(vkey(p,v),vSnap(v))}catch(e){}}
 let CONF=null;
 /* آخر قيمة كتبها التطبيق ده لكل زيارة — لو السيرفر فيها نفس القيمة دي يبقى ده حفظنا إحنا مش تعديل من جهاز تاني */
 const LWROTE=new Map();
-function lwSet(key,pf){try{LWROTE.set(String(key),Object.assign({},pf))}catch(e){}}
+function lwSet(key,pf){try{LWROTE.set(String(key),Object.assign({},pf));lwSave()}catch(e){}}
+/* كتابتنا إحنا بتتحفظ على الجهاز — عشان بعد reload التطبيق يفضل عارف إنه هو اللي كتب */
+function lwSave(){try{const o={};LWROTE.forEach((v,k)=>o[k]=v);localStorage.setItem('clinic_lwrote',JSON.stringify(o))}catch(e){}}
+function lwLoad(){try{const o=JSON.parse(localStorage.getItem('clinic_lwrote')||'{}');Object.keys(o||{}).forEach(k=>{if(o[k]&&typeof o[k]==='object')LWROTE.set(k,o[k])})}catch(e){}}
 function dropOurOwn(key,flds){
  const last=LWROTE.get(String(key))||{};const out=Object.assign({},flds||{});let dropped=0;
  Object.keys(out).forEach(k=>{if(last[k]!==undefined&&String(last[k])===String(out[k])){delete out[k];dropped++}});
@@ -1553,6 +1556,7 @@ async function boot(){
   await tokInit();
   await queueLoad();
   await eqLoad();
+  lwLoad();                                   /* كتابتنا إحنا من آخر مرة — بتفضل معروفة بعد reload */
   const cached=await KV.get('db');
   /* الفتح السريع: لو في نسخة محفوظة على الجهاز، اعرضها على طول قبل أي نداء للسيرفر.
      التحديث بيحصل في الخلفية بعد الرسم، فمش بيوقف الفتح على نت الموبايل. */
@@ -2556,7 +2560,7 @@ function numEdit(code,field,elId,placeholder,msg){
   const pf={};pf[field]=v;
   const q=findPatient(code);if(q)q[field]=v;
   try{if(isGAS)await server('apiUpdatePatient',p.clinic,String(code).toUpperCase(),pf);toast('اتحفظ')}
-  catch(e){enqEdit({eid:newEid(),key:'patient:'+p.clinic+':'+String(code).toUpperCase()+':'+field,kind:'patient',clinic:p.clinic,code:String(code).toUpperCase(),vid:null,fields:pf,base:{},ts:Date.now(),status:'pending',err:''});toast('هيتحفظ لما النت يرجع')}
+  catch(e){enqEdit({eid:newEid(),key:'patient:'+p.clinic+':'+String(code).toUpperCase()+':'+field,kind:'patient',clinic:p.clinic,code:String(code).toUpperCase(),vid:null,fields:pf,base:null,snap:{name:String(p.name||''),age:String(p.age||''),addr:String(p.addr||''),hx:String(p.hx||''),meds:String(p.meds||'')},ts:Date.now(),status:'pending',err:''});toast('هيتحفظ لما النت يرجع')}
   go('patient',code);};
  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();commit()}});
  inp.addEventListener('blur',()=>{setTimeout(commit,150)});
@@ -4724,18 +4728,30 @@ async function vAutoCommit(vw){
   }
  }catch(e){asLine('⚠ مش قادر يحفظ دلوقتي','err')}
 }
-async function vAutoPatch(code,p,d){
- const vid=SYNCVID[VAUTO.cvid];if(!vid)return;                  /* upload still in flight; next tick retries */
- const fields={d:d.v.d,cc:d.v.cc,vit:d.v.vit,exam:d.v.exam,labs:d.v.labs,img:d.v.img,inv:d.v.inv,dx:d.v.dx,rx:d.v.rx,notes:d.v.notes};
+const VPEND=new Map();   /* حفظ واحد بس في المرة لنفس الزيارة — التاني يستنى الأول ويركب على نتيجته */
+function vAutoPatch(code,p,d){
+ const vid=SYNCVID[VAUTO.cvid];if(!vid)return Promise.resolve();
+ const k=String(p.clinic)+'|'+String(code).toUpperCase()+'|'+vid;
+ const prev=VPEND.get(k)||Promise.resolve();
+ const nx=prev.then(()=>vAutoPatch1(code,p,d,vid),()=>vAutoPatch1(code,p,d,vid));
+ VPEND.set(k,nx);nx.then(()=>{if(VPEND.get(k)===nx)VPEND.delete(k)},()=>{if(VPEND.get(k)===nx)VPEND.delete(k)});
+ return nx;
+}
+async function vAutoPatch1(code,p,d,vid){
+ const all={d:d.v.d,cc:d.v.cc,vit:d.v.vit,exam:d.v.exam,labs:d.v.labs,img:d.v.img,inv:d.v.inv,dx:d.v.dx,rx:d.v.rx,notes:d.v.notes};
  const _lv=(p.visits||[]).find(x=>x.id===vid);
  const _base=_lv?vBase(p,_lv):null;
+ const fields={};
+ Object.keys(all).forEach(k=>{const a=JSON.stringify(all[k]==null?'':all[k]);
+  if(!_base||a!==JSON.stringify(_base[k]==null?'':_base[k]))fields[k]=all[k]});   /* الحقول اللي اتغيرت بس */
+ if(!Object.keys(fields).length){asLine('✓ اتحفظ '+asTime());return}
  try{const np=await server('apiUpdateVisit',p.clinic,code,vid,fields,_base);
   if(np&&np.conflict){
    confBar(p,_lv||{id:vid},np.fields,{eid:newEid(),key:'visit:'+p.clinic+':'+String(code).toUpperCase()+':'+vid+':conf',kind:'visit',clinic:p.clinic,code:String(code).toUpperCase(),vid:vid,fields:fields,base:null,ts:Date.now(),status:'pending',err:''});
    asLine('⚠ اتعدلت من جهاز تاني — اختار','err');return}
   if(np){replacePatient(np);if(_lv)vRebase(p,_lv)}asLine('✓ اتحفظ '+asTime())}
  catch(e){
-  enqEdit({eid:newEid(),key:'visit:'+p.clinic+':'+String(code).toUpperCase()+':'+vid+':auto',kind:'visit',clinic:p.clinic,code:String(code).toUpperCase(),vid:vid,fields:fields,base:{},ts:Date.now(),status:'pending',err:''});
+  enqEdit({eid:newEid(),key:'visit:'+p.clinic+':'+String(code).toUpperCase()+':'+vid+':auto',kind:'visit',clinic:p.clinic,code:String(code).toUpperCase(),vid:vid,fields:fields,base:null,ts:Date.now(),status:'pending',err:''});
   asLine('⏳ هيتحفظ لما النت يرجع','off');
  }
 }
@@ -4787,7 +4803,8 @@ async function npAutoCommit(vw){
    const fields={name:d.name,age:d.age,addr:d.addr,hx:d.hx,meds:d.meds,chronic:d.chronic};
    try{const np=await server('apiUpdatePatient',d.clinic,NAUTO.code,fields);if(np)replacePatient(np);asLine('✓ اتحفظ '+asTime())}
    catch(e){asLine('⏳ هيتحفظ لما النت يرجع','off');
-    enqEdit({eid:newEid(),key:'patient:'+d.clinic+':'+NAUTO.code.toUpperCase()+':auto',kind:'patient',clinic:d.clinic,code:NAUTO.code.toUpperCase(),vid:null,fields:fields,base:{},ts:Date.now(),status:'pending',err:''});}
+    const _sp=findPatient(NAUTO.code);
+    enqEdit({eid:newEid(),key:'patient:'+d.clinic+':'+NAUTO.code.toUpperCase()+':auto',kind:'patient',clinic:d.clinic,code:NAUTO.code.toUpperCase(),vid:null,fields:fields,base:null,snap:_sp?{name:String(_sp.name||''),age:String(_sp.age||''),addr:String(_sp.addr||''),hx:String(_sp.hx||''),meds:String(_sp.meds||'')}:null,ts:Date.now(),status:'pending',err:''});}
   }
  }
  if(NAUTO.code&&d.hasVisit){                                    /* the optional first visit rides the same queue */
@@ -5013,7 +5030,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v147';
+const BUILD_TAG='v148';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
