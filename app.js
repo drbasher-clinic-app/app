@@ -1022,12 +1022,13 @@ async function eqFlush(){
  let fresh=null;
  try{fresh=await apiLoad()}catch(e){}
  if(!fresh||!fresh.patients){eqSyncing=false;renderSync();return}
- const sameP=(sp,f)=>Object.keys(f).every(k=>String(sp[k]==null?'':sp[k])===String(f[k]==null?'':f[k]));
- const sameV=(sv,f)=>sv&&Object.keys(f).every(k=>JSON.stringify(sv[k]==null?'':sv[k])===JSON.stringify(f[k]==null?'':f[k]));
+ const sameP=(sp,f)=>Object.keys(f).every(k=>eqField(sp[k]==null?'':sp[k],f[k]==null?'':f[k]));
+ const sameV=(sv,f)=>sv&&Object.keys(f).every(k=>eqField(sv[k]==null?'':sv[k],f[k]==null?'':f[k]));
  try{
   let dropped=0;
   for(const it of EDITS.slice()){
    if(it.status==='orphan')continue;                              /* مستني مراجعة الدكتور */
+   if(it.status==='conflict')continue;                            /* مستني قرار المستخدم — مفيش إزعاج متكرر */
    const sp=fresh.patients.find(x=>x.clinic===it.clinic&&String(x.code).toUpperCase()===String(it.code).toUpperCase());
    if(!sp){it.status='orphan';it.err='الملف مش موجود على السيرفر — راجعه';await eqSave();continue}   /* يفضل في الطابور بحالة واضحة */
    const sv=it.kind==='visit'?(sp.visits||[]).find(x=>x.id===it.vid):null;
@@ -1040,10 +1041,14 @@ async function eqFlush(){
    }else if(it.kind!=='patient'){
     if(!sv)conflict=true;                                          /* الزيارة مش موجودة على السيرفر */
     else if(it.base)conflict=!sameV(sv,it.base);
+    if(conflict&&sv)it.confFields0={d:String(sv.d||''),cc:String(sv.cc||''),vit:String(sv.vit||''),exam:String(sv.exam||''),labs:String(sv.labs||''),img:String(sv.img||''),inv:String(sv.inv||''),dx:String(sv.dx||''),rx:sv.rx||[],notes:String(sv.notes||'')};
    }
    if(already){EDITS=EDITS.filter(x=>x.eid!==it.eid);await eqSave();continue}
-   if(conflict){it.status='conflict';it.confFields=sv?{cc:String(sv.cc||''),labs:String(sv.labs||''),dx:String(sv.dx||'')}:{};
-    await eqSave();confBar(sp,sv||{id:it.vid},it.confFields,it);replacePatient(sp);continue}
+   if(conflict){
+    const _same=dropSameTxt(it.confFields0||(sv?{cc:String(sv.cc||''),labs:String(sv.labs||''),dx:String(sv.dx||'')}:{}),it.fields);
+    if(!Object.keys(_same.fields).length){it.base=null;it.status='pending';await eqSave();continue}
+    it.status='conflict';it.confFields=_same.fields;
+    await eqSave();confBar(sp,sv||{id:it.vid},_same.fields,it);replacePatient(sp);continue}
    try{
     const np=it.kind==='patient'?await api('apiUpdatePatient',[it.clinic,it.code,it.fields]):await api('apiUpdateVisit',[it.clinic,it.code,it.vid,it.fields,it.base||null]);
     if(np&&np.conflict){
@@ -1098,10 +1103,15 @@ async function asCommit(sess,pref){
     vRebaseFrom(findPatient(sess.code)||{});
     if(!sess._retry){sess._retry=1;setTimeout(()=>{try{asCommit(sess,f)}catch(e){}},60)}
     return}
-   np.fields=_own.fields;
+   const _same=dropSameTxt(_own.fields,pf);
+   if(!Object.keys(_same.fields).length){                     /* نفس النص بمسافات/سطور مختلفة = مش تعارض */
+    try{const np2=await server('apiUpdateVisit',sess.clinic,String(sess.code).toUpperCase(),sess.vid,pf,null);
+     if(np2&&np2.visits){replacePatient(np2);sess.base=f;sess.busy=false;sess.dirty=false;lwSet(sess.key,pf);badge('✓ تم الحفظ','ok',true);return}}catch(e){}
+    sess.base=f;sess.busy=false;sess.dirty=false;return}
    const _p=findPatient(sess.code);const _v=_p?(_p.visits||[]).find(x=>x.id===sess.vid):null;
-   confBar(_p||{clinic:sess.clinic,code:sess.code},_v||{id:sess.vid},np.fields||{},
-    {eid:newEid(),key:sess.key,kind:sess.kind,clinic:sess.clinic,code:String(sess.code).toUpperCase(),vid:sess.vid||null,fields:pf,base:null,ts:Date.now(),status:'pending',err:''});
+   const _mine={eid:newEid(),key:sess.key,kind:sess.kind,clinic:sess.clinic,code:String(sess.code).toUpperCase(),vid:sess.vid||null,fields:pf,confFields:_same.fields,allFields:pf,base:null,ts:Date.now(),status:'conflict',err:''};
+   enqEdit(_mine);                                            /* التعديل مايضيعش لو خرج من الشاشة */
+   confBar(_p||{clinic:sess.clinic,code:sess.code},_v||{id:sess.vid},_same.fields||{},_mine);
    sess.base=f;sess.busy=false;if(show)badge('⚠ اتعدلت من جهاز تاني','err');return}
   if(np)replacePatient(np);
   lwSet(sess.key,pf);
@@ -1447,6 +1457,30 @@ function findPatient(code){const c=String(code).trim().toUpperCase();return DB.p
 const VBASE=new Map();
 const VLAB={cc:'الشكوى',vit:'العلامات الحيوية',exam:'الفحص',labs:'التحاليل',img:'الأشعة',inv:'المطلوب',dx:'التشخيص',notes:'الملاحظات',rx:'العلاج',d:'التاريخ'};
 function vkey(p,v){return String(p.clinic)+'|'+String(p.code).toUpperCase()+'|'+String(v&&v.id)}
+/* تطبيع للمقارنة بس — النص اللي بيتكتب في الشيت يفضل زي ما هو.
+   بيشيل \r، ويوحّد المسافات المتكررة، ويشيل المسافات والسطور الفاضية في الآخر.
+   السبب: نفس النص بمسافة زيادة أو سطر جديد في الآخر كان بيتقرا «تعارض من جهاز تاني». */
+function normTxt(x){
+ return String(x==null?'':x).replace(/\r\n?/g,'\n').split('\n')
+  .map(function(l){return l.replace(/[ \t\u00a0]+/g,' ').trim()})
+  .filter(function(l,i,a){return !(l===''&&(i===0||i===a.length-1||a[i-1]===''))})
+  .join('\n').trim();
+}
+function sameTxt(a,b){return normTxt(a)===normTxt(b)}
+function asArr(x){try{const v=typeof x==='string'?JSON.parse(x):x;return Array.isArray(v)?v:null}catch(e){return null}}
+function eqField(a,b){
+ const A=asArr(a),B=asArr(b);
+ if(A||B){const n=v=>(v||[]).map(function(x){return normTxt(x)});return JSON.stringify(n(A))===JSON.stringify(n(B))}
+ return sameTxt(a,b);
+}
+/* يشيل من حقول التعارض اللي السيرفر شايفها اللي هي أصلاً نفس نصنا (مسافات/سطور مختلفة) */
+function dropSameTxt(flds,mine){
+ const out={};let dropped=0;
+ Object.keys(flds||{}).forEach(function(k){
+  if(mine&&mine[k]!==undefined&&eqField(flds[k],mine[k])){dropped++;return}
+  out[k]=flds[k];});
+ return {fields:out,dropped:dropped};
+}
 function vSnap(v){const o={};for(const k of ['d','cc','vit','exam','labs','img','inv','dx','notes'])o[k]=String((v&&v[k])==null?'':v[k]);
  o.rx=Array.isArray(v&&v.rx)?(v.rx||[]).slice():[];return o}
 function vCapture(p){for(const v of ((p&&p.visits)||[])){const k=vkey(p,v);if(!VBASE.has(k))VBASE.set(k,vSnap(v))}}
@@ -1461,7 +1495,7 @@ function lwSave(){try{const o={};LWROTE.forEach((v,k)=>o[k]=v);localStorage.setI
 function lwLoad(){try{const o=JSON.parse(localStorage.getItem('clinic_lwrote')||'{}');Object.keys(o||{}).forEach(k=>{if(o[k]&&typeof o[k]==='object')LWROTE.set(k,o[k])})}catch(e){}}
 function dropOurOwn(key,flds){
  const last=LWROTE.get(String(key))||{};const out=Object.assign({},flds||{});let dropped=0;
- Object.keys(out).forEach(k=>{if(last[k]!==undefined&&String(last[k])===String(out[k])){delete out[k];dropped++}});
+ Object.keys(out).forEach(k=>{if(last[k]!==undefined&&eqField(last[k],out[k])){delete out[k];dropped++}});
  return {fields:out,dropped:dropped};
 }
 const CONFSEEN=new Map();      /* نفس التعارض اتسأل عليه قريب؟ مانزعجوش بيه تاني */
@@ -1489,6 +1523,7 @@ function confHide(){const el=document.getElementById('confbar');if(el)el.remove(
 function confKeepMine(){
  const c=CONF;if(!c)return;CONF=null;confHide();
  if(c.mine){c.mine.force=true;c.mine.base=null;c.mine.status='pending';c.mine.err='';
+  if(c.mine.allFields)c.mine.fields=c.mine.allFields;          /* نسختي = الزيارة كلها زي ما هي في الشاشة */
   const i=EDITS.findIndex(x=>x.key===c.mine.key);if(i>=0)EDITS[i]=c.mine;else EDITS.push(c.mine);eqSave();eqFlush()}
  else toast('هيتحفظ لما تفتح الزيارة تاني');
 }
@@ -4742,12 +4777,19 @@ async function vAutoPatch1(code,p,d,vid){
  const _lv=(p.visits||[]).find(x=>x.id===vid);
  const _base=_lv?vBase(p,_lv):null;
  const fields={};
- Object.keys(all).forEach(k=>{const a=JSON.stringify(all[k]==null?'':all[k]);
-  if(!_base||a!==JSON.stringify(_base[k]==null?'':_base[k]))fields[k]=all[k]});   /* الحقول اللي اتغيرت بس */
+ Object.keys(all).forEach(k=>{if(!_base||!eqField(all[k],_base[k]))fields[k]=all[k]});   /* الحقول اللي اتغيرت بس (بمقارنة مطبّعة) */
  if(!Object.keys(fields).length){asLine('✓ اتحفظ '+asTime());return}
  try{const np=await server('apiUpdateVisit',p.clinic,code,vid,fields,_base);
   if(np&&np.conflict){
-   confBar(p,_lv||{id:vid},np.fields,{eid:newEid(),key:'visit:'+p.clinic+':'+String(code).toUpperCase()+':'+vid+':conf',kind:'visit',clinic:p.clinic,code:String(code).toUpperCase(),vid:vid,fields:fields,base:null,ts:Date.now(),status:'pending',err:''});
+   const _own=dropOurOwn('visit:'+p.clinic+':'+String(code).toUpperCase()+':'+vid+':auto',np.fields);
+   const _same=dropSameTxt(_own.fields,all);
+   if(!Object.keys(_same.fields).length){                    /* نفس النص بمسافات/سطور مختلفة = مش تعارض */
+    try{const np2=await server('apiUpdateVisit',p.clinic,code,vid,fields,null);
+     if(np2&&np2.visits){replacePatient(np2);asLine('✓ اتحفظ '+asTime());return}}catch(e){}
+   }
+   const _mine={eid:newEid(),key:'visit:'+p.clinic+':'+String(code).toUpperCase()+':'+vid+':conf',kind:'visit',clinic:p.clinic,code:String(code).toUpperCase(),vid:vid,fields:fields,confFields:_same.fields,allFields:all,base:null,ts:Date.now(),status:'conflict',err:''};
+   enqEdit(_mine);                                            /* التعديل مايضيعش لو خرج من الشاشة */
+   confBar(p,_lv||{id:vid},_same.fields,_mine);
    asLine('⚠ اتعدلت من جهاز تاني — اختار','err');return}
   if(np){replacePatient(np);if(_lv)vRebase(p,_lv)}asLine('✓ اتحفظ '+asTime())}
  catch(e){
@@ -5030,7 +5072,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v148';
+const BUILD_TAG='v149';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
