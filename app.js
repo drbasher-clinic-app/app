@@ -3090,6 +3090,31 @@ function edKind(i,k){const m=EDRX[i];if(!m)return;
 function edFreqSet(i,f){if(!EDRX[i])return;EDRX[i].freq=EDRX[i].freq===f?'':f;edRxHTML();asChanged();}
 function edRxDel(i){EDRX.splice(i,1);edRxHTML();asChanged();}
 /* ================= EDIT VISIT ================= */
+/* ===== اختيار الدواء في شاشة تعديل الزيارة — نفس قايمة الأدوية بتاعة الزيارة الأولى ===== */
+let EVRXHITS=[];
+function evRxHide(){const l=document.getElementById('evrxq-list');if(l){l.style.display='none';l.innerHTML=''}}
+function evRxBlur(){setTimeout(function(){try{evRxHide()}catch(e){}},180)}
+function evRxSearch(q){
+ const l=document.getElementById('evrxq-list');if(!l)return;
+ q=String(q||'').trim();
+ if(!q){EVRXHITS=[];evRxHide();return}
+ if(!DRUGS.length){l.innerHTML='<div class="it">⏳ القايمة لسه بتتحمل — استنى ثانية</div>';l.style.display='block';return}
+ EVRXHITS=(typeof drugHits==='function'?drugHits(q):[]).slice(0,12);
+ if(!EVRXHITS.length){l.innerHTML='<div class="it">مفيش دوا بالاسم ده — اكتبه بالإيد في الخانة تحت</div>';l.style.display='block';return}
+ l.innerHTML=EVRXHITS.map(function(d,i){return '<div class="it" onclick="evRxAddIdx('+i+')">'+esc(d.n||'')+'</div>'}).join('');
+ l.style.display='block';
+}
+function evRxAddIdx(i){const d=EVRXHITS[i];if(d)evRxAdd(d.n)}
+function evRxAdd(name){
+ const ta=document.getElementById('evrx');if(!ta||!name)return;
+ const cur=ta.value.split('\n').map(function(x){return x.trim()}).filter(Boolean);
+ if(!cur.some(function(x){return nName(x)===nName(name)}))cur.push(name);
+ ta.value=cur.join('\n');
+ try{ta.dispatchEvent(new Event('input',{bubbles:true}))}catch(e){}
+ const q=document.getElementById('evrxq');if(q)q.value='';
+ evRxHide();EVRXHITS=[];
+ try{toast('اتضاف للروشتة')}catch(e){}
+}
 function renderEditVisit(arg){
  const [code,ks]=String(arg).split('|');const k=+ks;const p=findPatient(code),v=p.visits[k];
  const pm=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);
@@ -3100,8 +3125,11 @@ function renderEditVisit(arg){
  const T=(id,lb,val,ltr)=>`<label class="fl">${lb}</label><textarea class="fi" id="${id}" ${ltr?'dir="ltr"':''}>${esc(val||'')}</textarea>`;
  app.innerHTML=`<div class="empty" style="padding:2px 0 8px;color:#0b6e5d">التعديلات بتتحفظ لوحدها أثناء الكتابة. تقدر ترجّع الزيارة الأصلية من الزرار اللي تحت لحد ما تخرج من الصفحة دي.</div>
  <label class="fl">تاريخ الزيارة</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="evd" value="${esc(fmtD(v.d))}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
- ${T('evcc','الشكوى',v.cc)}${vitFieldsHTML(v)}${evPregUI(v)}${T('evexam','الفحص',v.exam)}${T('evimg','الأشعة / السونار',v.img)}${T('evlabs','التحاليل',v.labs,1)}${T('evinv','فحوصات مطلوبة',v.inv)}${T('evdx','التشخيص',v.dx,1)}
- ${T('evrx','الروشتة (كل دواء في سطر)',rx,1)}${T('evmeds','العلاج المنتظم (بيتحدّث في ملف المريض)',vm0,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}<div id="attbox-${v.id}"></div>
+ ${T('evcc','الشكوى',v.cc)}${vitFieldsHTML(v)}${evPregUI(v)}${T('evexam','الفحص',v.exam)}${T('evimg','الأشعة / السونار',v.img)}${T('evlabs','التحاليل',v.labs,1)}<label class="fl">فحوصات مطلوبة</label><div class="dd"><input class="fi" id="evinv" dir="ltr" placeholder="اكتب اسم التحليل — CBC, ANA, vitamin D, سونار…" value="${esc(v.inv||'')}" oninput="invType('evinv')" onfocus="invType('evinv',1)" onblur="invHideLater('evinv')" autocomplete="off"><div class="ddlist" id="evinv-invlist" style="display:none"></div></div><div id="evinv-pick"></div>${T('evdx','التشخيص',v.dx,1)}
+ <label class="fl">الروشتة (كل دواء في سطر)</label>
+ <div class="dd"><input class="fi" id="evrxq" placeholder="اكتب أول حروف الدواء واختاره — بيتضاف في الروشتة تحت" oninput="evRxSearch(this.value)" onblur="evRxBlur()" autocomplete="off">
+  <div class="ddlist" id="evrxq-list" style="display:none"></div></div>
+ <textarea class="fi" id="evrx" dir="ltr">${esc(rx||'')}</textarea>${T('evmeds','العلاج المنتظم (بيتحدّث في ملف المريض)',vm0,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}<div id="attbox-${v.id}"></div>
  <div style="height:6px"></div>
  <button class="btn s" id="asundo" style="display:none;width:100%;margin-bottom:8px" onclick="asUndo()">رجّع الزيارة الأصلية</button>
  <button class="btn p" style="width:100%" onclick="go('patient','${p.code}')">تم</button>`;
@@ -3128,6 +3156,7 @@ function renderEditVisit(arg){
    if(isGAS)r=await server('apiUpdateVisit',p.clinic,code,vid,pf,_w?vBase(_q,_w):null);else{if(_w)Object.assign(_w,pf)}
    const me=document.getElementById('evmeds');const newest=(p.visits[p.visits.length-1]||{}).id===vid;
    return await medsSync(p.clinic,code,newest?(medsOf(pf)||(me?me.value.trim():'')):null,r)}});
+ try{invInit('evinv',p.clinic)}catch(e){}          /* شرائح الفحوصات — نفس اللي في الزيارة الأولى */
  ['evd','evcc','ev-rbs','ev-bp','ev-hr','ev-so2','ev-temp','ev-rr','ev-vother','evexam','evimg','evlabs','evinv','evdx','evrx','evmeds','evplan','evn'].forEach(id=>document.getElementById(id).addEventListener('input',asChanged));}
 /* ================= EDIT HISTORY ================= */
 function renderEditHx(code){
@@ -5072,7 +5101,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v149';
+const BUILD_TAG='v150';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
