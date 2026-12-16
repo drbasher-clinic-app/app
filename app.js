@@ -2891,6 +2891,9 @@ function chronicEdit(code){
   el.addEventListener('change',()=>chronicSaveSoon(code,0));
   el.addEventListener('blur',()=>chronicSaveSoon(code,0),true);
   /* مفيش حفظ أثناء الكتابة: كل وقفة كانت بتعمل سجل جديد مبتور — بقى الحفظ لما يسيب الحقل */});
+ /* eGFR يظهر من أول فتحة لو الكرياتين محفوظ — من غير ما حد يلمس الحقل (ومفيش نداء لو الحقل فاضي) */
+ try{const _ck=document.getElementById('chk-ckd'),_ce=document.getElementById('chq-ckd-creat');
+  if(_ck&&_ck.checked&&_ce&&String(_ce.value||'').trim()!=='')ckdCalc('chq','ckd');}catch(e){}
 }
 function chronEq(a,b){
  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
@@ -5010,7 +5013,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v146';
+const BUILD_TAG='v147';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
