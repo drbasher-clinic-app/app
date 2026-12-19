@@ -15,17 +15,17 @@ const CHRONIC_DEFS=[
  ['other','أخرى','Other']];
 const INVEST_GROUPS=[
  ['general','تحاليل عامة',['CBC','RBS','Fasting glucose','Kidney function (urea, creatinine)','Liver enzymes (ALT, AST)','Lipid profile','Urine analysis','ECG','Chest X-ray','Abdominal ultrasound','TSH','CRP']],
- ['dm','السكر (Diabetes)',['HbA1c','Fasting glucose','Urine albumin/creatinine','Fundus examination','Lipid profile','Creatinine + eGFR','Foot examination']],
+ ['dm','السكر (Diabetes)',['HbA1c','Fasting glucose','Urine albumin/creatinine','Fundus examination','Lipid profile','Creatinine + eGFR','Foot examination','Anti-glutamic acid decarboxylase antibody (Anti-GAD65)','Anti-islet antigen 2 antibody (IA2)','Anti-zinc transporter 8 antibody (ZnT8)','Anti-insulin antibody (IAA)','C-peptide']],
  ['htn','الضغط (Hypertension)',['ECG','Creatinine + eGFR','Electrolytes (Na, K)','Urine analysis','Lipid profile','Echo','Urine albumin/creatinine','Fundus examination']],
  ['ihd','شرايين القلب (IHD)',['ECG','Echo','Troponin (لو في ألم صدر)','Lipid profile','Stress ECG / CT coronary']],
  ['hf','هبوط القلب (HF)',['Echo','BNP / NT-proBNP','Chest X-ray','Electrolytes (Na, K)','Creatinine + eGFR','TSH']],
  ['ckd','الكلى (CKD)',['Creatinine + eGFR','Urea','Electrolytes (Na, K, Ca, PO4)','Urine albumin/creatinine','CBC','PTH','Renal ultrasound']],
  ['liver','الكبد (Liver)',['ALT + AST','Bilirubin (total, direct)','Albumin','INR / PT','HCV Ab','HBsAg','AFP','Abdominal ultrasound','CBC (platelets)']],
- ['thyroid','الغدة الدرقية (Thyroid)',['TSH','Free T4','Anti-TPO (لو محتاج)']],
+ ['thyroid','الغدة الدرقية (Thyroid)',['TSH','Free T4','Anti-TPO (لو محتاج)','Anti-thyroglobulin antibody (Anti-TG)']],
  ['anemia','الأنيميا (Anemia)',['CBC + reticulocytes','Ferritin + S. iron + TIBC','B12 + Folate','Stool occult blood','Hb electrophoresis (لو محتاج)']],
  ['chest','الصدر / الربو (Chest)',['Chest X-ray','Spirometry (PFT)','CBC (eosinophils)','Total IgE']],
  ['fever','السخونية / العدوى (Infection)',['CBC with differential','CRP','ESR','Urine analysis + culture','Blood culture (لو محتاج)','Chest X-ray','Widal + Brucella (لو محتاج)']],
- ['immuno','المناعة / الروماتيزم (Autoimmune)',['ANA','Anti-dsDNA','RF','Anti-CCP','C3 + C4','ANCA (c-ANCA, p-ANCA)','Anti-phospholipid (aCL, anti-β2GP1, lupus anticoagulant)','Anti-Sm','Anti-Ro (SSA) + Anti-La (SSB)','Anti-centromere / Scl-70','Immunoglobulins (IgG, IgA, IgM)','IgG4','HLA-B27','ESR','CRP','Uric acid','Anti-mitochondrial Ab (AMA)','Anti-smooth muscle Ab (ASMA)','Cryoglobulins']],
+ ['immuno','المناعة / الروماتيزم (Autoimmune)',['ANA','Anti-dsDNA','RF','Anti-CCP','C3 + C4','ANCA (c-ANCA, p-ANCA)','Anti-phospholipid (aCL, anti-β2GP1, lupus anticoagulant)','Anti-Sm','Anti-Ro (SSA) + Anti-La (SSB)','Anti-centromere / Scl-70','Immunoglobulins (IgG, IgA, IgM)','IgG4','HLA-B27','ESR','CRP','Uric acid','Anti-mitochondrial Ab (AMA)','Anti-smooth muscle Ab (ASMA)','Cryoglobulins','Extractable nuclear antigen panel (ENA panel)','Anti-neutrophil cytoplasmic antibody, proteinase 3 (ANCA-PR3)','Anti-neutrophil cytoplasmic antibody, myeloperoxidase (ANCA-MPO)']],
  ['celiac','السيلياك (Celiac)',['Anti-tTG IgA','Total IgA','Anti-endomysial Ab (EMA)','Anti-DGP IgG','HLA-DQ2/DQ8','Upper GI endoscopy + duodenal biopsy','CBC','Ferritin + S. iron','Vitamin D','B12 + Folate','ALT + AST','Calcium']],
  ['gi','الجهاز الهضمي (GI)',['H. pylori stool Ag','H. pylori breath test','Upper GI endoscopy','Colonoscopy','Stool analysis','Stool occult blood','Fecal calprotectin','Stool culture','Lipase + Amylase','Abdominal ultrasound','CT abdomen','Barium study','CEA','CA 19-9']],
  ['haem','الدم (Hematology)',['CBC with differential','Peripheral blood film','Reticulocyte count','ESR','Hb electrophoresis','G6PD','Coombs test (direct / indirect)','LDH','Haptoglobin','Bone marrow aspirate','Blood group + Rh','Sickling test']],
@@ -5101,7 +5101,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v150';
+const BUILD_TAG='v151';
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
