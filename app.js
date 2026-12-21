@@ -1981,6 +1981,8 @@ function renderHome(){
   <button class="btn s" style="width:100%;margin-bottom:8px;color:#b00020" onclick="toggleMenu(false);wipeDevice()">🔒 خروج ومسح بيانات الجهاز</button>
   <button class="btn s" style="width:100%;margin-top:6px" onclick="toggleMenu(false)">إغلاق</button>
   <div id="tokwarn" style="display:none;font-size:11px;color:#8a6d1b;margin-top:8px;line-height:1.5">الكود السري قصير (أقل من ١٢ حرف) — تحسين مش شرط، والتطبيق شغال بيه عادي</div>
+   <div style="font-weight:700;margin:4px 0 8px">المظهر</div>
+   <button class="btn s" id="themebtn" style="width:100%;margin-bottom:8px" onclick="themeToggle()">${themeLabel()}</button>
   <div id="buildtag" style="text-align:center;font-size:11.5px;color:#8b9aa3;margin-top:10px;direction:rtl">نسخة ${BUILD_TAG}</div>
  </div></div>
  <div id="lastref" onclick="refreshData(true)" style="text-align:center;font-size:11px;color:#6b7c85;margin:2px 0 6px;cursor:pointer"></div>
@@ -5101,7 +5103,78 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v151';
+const BUILD_TAG='v152';
+
+/* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
+const THEME_CSS=`
+:root,html[data-theme=light]{--t-bg:#edf2f7;--t-card:#ffffff;--t-soft:#e4ebf3;--t-ink:#16222e;--t-mut:#4e6177;--t-line:#d1dce7;--t-acc:#2a6b8f;--t-accD:#1b4a63;--t-btn:#2a6b8f;--t-btnInk:#ffffff;--t-chip:#e4ebf3;--t-chipInk:#1b4a63;--t-topFrom:#3e8cb0;--t-topTo:#2a6b8f;--t-topInk:#ffffff;--t-warnBg:#f7f1e2;--t-warnInk:#8a6410;--t-warnLine:#dfcba6;--t-infoBg:#e4ebf3;--t-infoInk:#1b4a63;--t-okInk:#14785a;--t-dangerInk:#ae3a36;--t-dangerBg:#fbeae9;--t-paper:#ffffff;--t-paperInk:#16222e}
+html[data-theme=dark]{color-scheme:dark;--t-bg:#0a1520;--t-card:#112232;--t-soft:#16293c;--t-ink:#edf3f9;--t-mut:#a7bbcd;--t-line:#2a4460;--t-acc:#6fb3d6;--t-accD:#9fd0e6;--t-btn:#2a6b8f;--t-btnInk:#ffffff;--t-chip:#1b3048;--t-chipInk:#bfd9ea;--t-topFrom:#132b3d;--t-topTo:#0a1520;--t-topInk:#edf3f9;--t-warnBg:#2a2216;--t-warnInk:#f0ce8b;--t-warnLine:#7a5a24;--t-infoBg:#16293c;--t-infoInk:#9ec1ff;--t-okInk:#3fbf8f;--t-dangerInk:#e4635b;--t-dangerBg:#2a1616;--t-paper:#ffffff;--t-paperInk:#16222e}
+body{background:var(--t-bg)!important;color:var(--t-ink)!important}
+.topbar{background:linear-gradient(135deg,var(--t-topFrom),var(--t-topTo))!important;color:var(--t-topInk)!important}
+.topbar h1,.topbar .sub,.ptitle,.ptitle .nm,.ptitle .meta,.back{color:var(--t-topInk)!important}
+.pcard,.visit,.rxitem,.chk,.safebox,.chronic-q,.sidebox,.ddlist,.pad-outer,.rep-outer,.tribox{background:var(--t-card)!important;border-color:var(--t-line)!important}
+.pcard .nm,.rxitem .tx .a,.chk,.chronic-q .qt,.safebox .sw{color:var(--t-ink)!important}
+.pcard .meta,.empty,.ddlist .it small,.rxitem .tx .b,.scov,.sun{color:var(--t-mut)!important}
+.codechip{background:var(--t-chip)!important;color:var(--t-chipInk)!important}
+.searchbox input,input.fi,textarea.fi,select.fi{background:var(--t-card)!important;border-color:var(--t-line)!important;color:var(--t-ink)!important}
+.searchbox input:focus,input.fi:focus,textarea.fi:focus,select.fi:focus{border-color:var(--t-acc)!important}
+.searchbox .ic,label.fl{color:var(--t-mut)!important}
+.tabs button{background:var(--t-card)!important;border-color:var(--t-line)!important;color:var(--t-mut)!important}
+.tabs button.on{background:var(--t-btn)!important;border-color:var(--t-btn)!important;color:var(--t-btnInk)!important}
+.sec{color:var(--t-accD)!important}
+.visit .vd{color:var(--t-acc)!important}
+.visit .row{color:var(--t-ink)!important}
+.visit .row b{color:var(--t-mut)!important}
+.btn.p{background:var(--t-btn)!important;color:var(--t-btnInk)!important}
+.btn.s{background:var(--t-card)!important;color:var(--t-accD)!important;border-color:var(--t-acc)!important}
+.chipbtn{background:var(--t-card)!important;color:var(--t-accD)!important;border-color:var(--t-acc)!important}
+.chipbtn.on{background:var(--t-btn)!important;color:var(--t-btnInk)!important;border-color:var(--t-btn)!important}
+.ddlist{border-color:var(--t-acc)!important}
+.ddlist .it{color:var(--t-ink)!important;border-bottom-color:var(--t-line)!important}
+.ddlist .it:hover,.ddlist .it:active{background:var(--t-chip)!important}
+.toast{background:var(--t-ink)!important;color:var(--t-bg)!important}
+.chk input{accent-color:var(--t-acc)!important}
+.sa.h{background:var(--t-dangerBg)!important;color:var(--t-dangerInk)!important}
+.sa.m,.tribox{background:var(--t-warnBg)!important;border-color:var(--t-warnLine)!important;color:var(--t-warnInk)!important}
+.sa .sr{color:var(--t-ink)!important}
+.sa.h .st,.sa.m .st{color:inherit!important}
+.sok{color:var(--t-okInk)!important}
+.snote{background:var(--t-warnBg)!important;color:var(--t-warnInk)!important}
+.pad-outer,.rep-outer{background:var(--t-paper)!important;color:var(--t-paperInk)!important}
+[style*="background:#fff"]{background:var(--t-card)!important}
+[style*="background:#f8fafc"],[style*="background:#f1f5f9"],[style*="background:#eef7f7"],[style*="background:#e7f4f4"]{background:var(--t-soft)!important}
+[style*="background:#fff7ed"],[style*="background:#fffbeb"],[style*="background:#fef3c7"],[style*="background:#fff4d6"],[style*="background:#fffdf5"],[style*="background:#fffaf0"],[style*="background:#fffbe6"],[style*="background:#fff6e0"]{background:var(--t-warnBg)!important}
+[style*="background:#eef6ff"],[style*="background:#eff6ff"],[style*="background:#fdecea"],[style*="background:#fee2e2"],[style*="background:#fff5f5"],[style*="background:#ecfdf5"],[style*="background:#f3fbf9"]{background:var(--t-infoBg)!important}
+[style*="#fcd34d"],[style*="#c9a227"],[style*="#e6cf8b"],[style*="#e69500"],[style*="#b7791f"],[style*="rgb(245, 158, 11)"],[style*="rgb(201, 162, 39)"]{border-color:var(--t-warnLine)!important}
+[style*="rgb(255, 247, 237)"],[style*="rgb(255, 244, 214)"],[style*="rgb(255, 251, 230)"]{background:var(--t-warnBg)!important;color:var(--t-warnInk)!important}
+[style*="color:#7c2d12"],[style*="color:#b45309"],[style*="color:#92400e"],[style*="color:#8a6d1b"],[style*="color:#8a5a00"],[style*="color:#7a5b00"],[style*="color:#b06a00"]{color:var(--t-warnInk)!important}
+[style*="color:#2e7d32"]{color:var(--t-okInk)!important}
+[style*="color:#0b6e5d"]{color:var(--t-acc)!important}
+[style*="color:#b00020"],[style*="color:#dc2626"],[style*="color:#c62828"],[style*="color:#b3261e"],[style*="color:#7f1d1d"],[style*="color:#c0392b"]{color:var(--t-dangerInk)!important}
+.btn[style*="color:#b00020"],.btn.s[style*="color:#b00020"],.btn[style*="color:#7f1d1d"]{color:var(--t-dangerInk)!important}
+[style*="color:#0b4a6f"],[style*="color:#1d4ed8"]{color:var(--t-infoInk)!important}
+[style*="color:#64748b"],[style*="color:#6b7c85"],[style*="color:#4b5563"],[style*="color:#475569"],[style*="color:#8b9aa3"],[style*="color:#555"],[style*="color:#666"],[style*="color:#888"],[style*="color:#111"]{color:var(--t-mut)!important}
+[style*="color:#222"]{color:var(--t-ink)!important}
+.rep-outer [style*="color:#7c2d12"],.rep-outer [style*="color:#b45309"],.rep-outer [style*="color:#0b6e5d"],.rep-outer [style*="color:#b00020"],.rep-outer [style*="color:#64748b"],.rep-outer [style*="color:#111"],.rep-outer [style*="color:#555"],.rep-outer [style*="color:#666"]{color:inherit!important}
+`;
+
+function themeNow(){return document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light'}
+function themeLabel(){return themeNow()==='dark'?'☀️ الوضع الفاتح':'🌙 الوضع الداكن'}
+function themeSet(t,save){
+ const v=(t==='dark')?'dark':'light';
+ document.documentElement.setAttribute('data-theme',v);
+ if(save!==false){try{localStorage.setItem('clinic_theme',v)}catch(e){}}
+ const b=document.getElementById('themebtn');if(b)b.textContent=themeLabel();
+}
+function themeToggle(){themeSet(themeNow()==='dark'?'light':'dark');}
+(function themeBoot(){
+ let t=null;try{t=localStorage.getItem('clinic_theme')}catch(e){}
+ if(t!=='dark'&&t!=='light'){try{t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'}catch(e){t='light'}}
+ document.documentElement.setAttribute('data-theme',t);
+ try{const st=document.createElement('style');st.id='theme-css';st.textContent=THEME_CSS;(document.head||document.documentElement).appendChild(st);}catch(e){}
+})();
+try{window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(e){let s=null;try{s=localStorage.getItem('clinic_theme')}catch(_){};if(s!=='dark'&&s!=='light')themeSet(e.matches?'dark':'light',false);});}catch(e){}
+
 
 /* ================= المرفقات: صور أشعة / رسم قلب / تحاليل =================
    الصورة بتتصغّر على الجهاز (أقصى ضلع ١٢٠٠ بكسل، JPEG) قبل الرفع، والسيرفر بيحفظها
