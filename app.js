@@ -4913,6 +4913,19 @@ window.addEventListener('pagehide',()=>{
 
 /* ================= CLINICAL REPORT ================= */
 /* ===== كارت أول الملف بنفس شكل التقرير (PATIENT CLINICAL REPORT) ===== */
+/* ===== مستويات العناوين في التقرير: L1 عناوين الأقسام (rep-h) / L2 العناوين الفرعية (rep-k) / L3 النص العادي ===== */
+function repBody(b){
+ const L2={'Complaint':1,'Vital signs':1,'Examination':1,'Lab results':1,'Imaging/Ultrasound':1,'Investigations requested':1,'Diagnosis':1,'Plan':1};
+ return String(b).split('\n').map(function(ln){
+  var m=ln.match(/^(\s*-\s*)(.+)$/);
+  if(m){var rest=m[2],since='';var k=rest.lastIndexOf(' (since ');
+   if(k>0){since=rest.slice(k);rest=rest.slice(0,k)}
+   return esc(m[1])+'<span class="rep-k">'+esc(rest)+'</span>'+esc(since);}
+  m=ln.match(/^(\s*)([A-Za-z][A-Za-z \/()-]{1,30}):(.*)$/);
+  if(m&&L2[m[2].trim()])return esc(m[1])+'<span class="rep-k">'+esc(m[2])+':</span>'+esc(m[3]);
+  return esc(ln);
+ }).join('\n');
+}
 function fileSummaryHTML(p){
  const vs=p.visits||[];
  const secs=buildReport(p);
@@ -4927,7 +4940,7 @@ function fileSummaryHTML(p){
  const first=vs[0]||{};
  let h=`<div class="rep-outer" id="filesum"><div class="rep-doc"><div class="rep-title">PATIENT CLINICAL REPORT</div>
  <div class="rep-head"><div><b>PATIENT:</b> <bdi>${esc(p.name)}</bdi></div><div><b>CODE:</b> ${esc(p.code)}${p.age?` &nbsp;&nbsp; <b>AGE:</b> ${esc(p.age)}`:''}</div>${fmtD(first.d)?`<div><b>FIRST VISIT:</b> ${fmtD(first.d)}</div>`:''}</div>`;
- for(const [n,ti,b] of keep)h+=`<div class="rep-sec"><div class="rep-h">\u2756 ${[n,ti].filter(Boolean).join(' | ')} \u2756</div><div class="rep-b">${esc(b)}</div></div>`;
+ for(const [n,ti,b] of keep)h+=`<div class="rep-sec"><div class="rep-h">\u2756 ${[n,ti].filter(Boolean).join(' | ')} \u2756</div><div class="rep-b">${repBody(b)}</div></div>`;
  if(skipped)h+=`<div class="rep-sec"><div class="rep-b" style="color:#666">+ ${skipped} older visit(s) in the log below</div></div>`;
  return h+'</div></div>';
 }
@@ -4969,7 +4982,7 @@ function reportHTML(p,brk,showClinic){
  const first=p.visits[0]||{};
  let h=`<div class="rep-doc"${brk?' style="page-break-after:always"':''}><div class="rep-title">PATIENT CLINICAL REPORT</div>
  <div class="rep-head">${showClinic?`<div><b>CLINIC:</b> ${esc(CLINICS[p.clinic].name)}</div>`:''}<div><b>PATIENT:</b> <bdi>${esc(p.name)}</bdi></div><div><b>CODE:</b> ${esc(p.code)}${p.age?` &nbsp;&nbsp; <b>AGE:</b> ${esc(p.age)}`:''}</div>${fmtD(first.d)?`<div><b>FIRST VISIT:</b> ${fmtD(first.d)}</div>`:''}</div>`;
- for(const [n,ti,b] of buildReport(p))h+=`<div class="rep-sec"><div class="rep-h">❖ ${[n,ti].filter(Boolean).join(' | ')} ❖</div><div class="rep-b">${esc(b)}</div></div>`;
+ for(const [n,ti,b] of buildReport(p))h+=`<div class="rep-sec"><div class="rep-h">❖ ${[n,ti].filter(Boolean).join(' | ')} ❖</div><div class="rep-b">${repBody(b)}</div></div>`;
  return h+'</div>';}
 function renderReport(code){
  const p=findPatient(code);if(!p)return renderHome();
@@ -5103,7 +5116,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v152';
+const BUILD_TAG='v154';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
