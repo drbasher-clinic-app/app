@@ -1982,7 +1982,10 @@ function renderHome(){
   <button class="btn s" style="width:100%;margin-top:6px" onclick="toggleMenu(false)">إغلاق</button>
   <div id="tokwarn" style="display:none;font-size:11px;color:#8a6d1b;margin-top:8px;line-height:1.5">الكود السري قصير (أقل من ١٢ حرف) — تحسين مش شرط، والتطبيق شغال بيه عادي</div>
    <div style="font-weight:700;margin:4px 0 8px">المظهر</div>
-   <button class="btn s" id="themebtn" style="width:100%;margin-bottom:8px" onclick="themeToggle()">${themeLabel()}</button>
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+    <button class="btn s" id="themebtn" style="width:100%;padding:10px 4px;font-size:12.5px" onclick="themeToggle()">${themeLabel()}</button>
+    <button class="btn s" id="fontbtn" style="width:100%;padding:10px 4px;font-size:12.5px" onclick="fontToggle()">${fontLabel()}</button>
+   </div>
   <div id="buildtag" style="text-align:center;font-size:11.5px;color:#8b9aa3;margin-top:10px;direction:rtl">نسخة ${BUILD_TAG}</div>
  </div></div>
  <div id="lastref" onclick="refreshData(true)" style="text-align:center;font-size:11px;color:#6b7c85;margin:2px 0 6px;cursor:pointer"></div>
@@ -2091,7 +2094,7 @@ function renderAddPatient(code){
  <label class="fl">العيادة</label>
  <select class="fi" id="npclinic" onchange="npDupCheck();invFreqRender('npvinv')"><option value="abu">عيادة أبوكبير</option><option value="san">عيادة سنتريس</option></select>
  <label class="fl">الكود (مطلوب — بتكتبه بنفسك)</label><input class="fi" id="npcode" dir="ltr" placeholder="${codePh()}" oninput="npDupCheck()">
- <div class="empty" style="padding:2px 0 0;font-size:11.5px">مفيش ترقيم تلقائي. لو الكود مستخدم قبل كده هيقولك صاحبه؛ ولو الاسم الثلاثي متسجل قبل كده مش هيعمل ملف جديد.</div>
+ <div class="empty" style="padding:2px 0 0;font-size:11.5px">مفيش ترقيم تلقائي. لو الكود مستخدم قبل كده أو الاسم متسجل قبل كده، هيقولك تنبيه — والملف بيتسجل عادي.</div>
  <label class="fl">الاسم</label><input class="fi" id="npname" placeholder="اسم المريض" oninput="npDupCheck()"><div id="npdup"></div>
  <label class="fl">السن</label><input class="fi" id="npage" type="text" inputmode="numeric" dir="ltr" placeholder="مثال: 45">
  <label class="fl">العنوان</label><input class="fi" id="npaddr" placeholder="القرية / الشارع">
@@ -2117,8 +2120,10 @@ function renderAddPatient(code){
   <div class="tw" id="npbf-warn" style="display:block">المدة بتتحسب من تاريخ التسجيل، وبتتقفل تلقائياً بعد ٢٤ شهر.</div></div>
  <label class="fl">عمليات سابقة؟</label><input class="fi" id="npsurg" placeholder="مثال: استئصال مرارة 2019">
  <label class="fl">الأدوية اللي ماشي عليها حالياً</label>
- <div class="dd"><input class="fi" id="npq" placeholder="اكتب أول حروف الدواء واختاره من القايمة…" oninput="npDrugSearch(this.value)" autocomplete="off">
-  <div class="ddlist" id="npdlist" style="display:none"></div></div>
+ <div style="display:flex;gap:8px;align-items:flex-start">
+  <div class="dd" style="flex:1"><input class="fi" id="npq" placeholder="اكتب أول حروف الدواء واختاره من القايمة…" oninput="npDrugSearch(this.value)" autocomplete="off">
+  <div class="ddlist" id="npdlist" style="display:none"></div></div> ${catBtnHTML('npPick')}
+ </div>
  <div id="npmedslist" style="margin-top:6px"></div>
  <input class="fi" id="npmedsfree" placeholder="أدوية تانية مش في القايمة (اختياري)" oninput="npSafetyRefresh()">
  <label class="fl">حاجات تانية في التاريخ المرضي؟</label><textarea class="fi" id="npother" placeholder="اختياري"></textarea>
@@ -2145,8 +2150,10 @@ function renderAddPatient(code){
  <div id="npvinv-pick"></div>
  <label class="fl">Plan — الخطة</label><textarea class="fi" id="npvplan" placeholder="مثال: تعديل جرعة، دايت، متابعة بعد أسبوعين"></textarea>
  <label class="fl">Treatment — الروشتة (اختر من القايمة)</label>
- <div class="dd inline"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
-  <div class="ddlist" id="npvrxl" style="display:none"></div></div>
+ <div style="display:flex;gap:8px;align-items:flex-start">
+  <div class="dd style="flex:1" inline"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
+  <div class="ddlist" id="npvrxl" style="display:none"></div></div> ${catBtnHTML('npvPick')}
+ </div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="npsafe"></div>
  <div id="npddi"></div>
@@ -2190,6 +2197,9 @@ async function npvAddNew(){
  }
  if(l)l.style.display='none';}
 /* نفس الدوا مايتكررش في الروشتة — المقارنة بعد تنضيف المسافات */
+const FREQ_WORDS='مرة يوميًا|مرتين يوميًا|٣ مرات يوميًا|٤ مرات يوميًا|٥ مرات يوميًا|كل ٨ ساعات|كل ١٢ ساعة|مرة أسبوعيًا|عند اللزوم';
+function rxDedupFreq(s){let t=String(s==null?'':s);const re=new RegExp('('+FREQ_WORDS+')(\\s*[،,]?\\s*—\\s*)\\1','g');
+ let prev=null,guard=0;while(prev!==t&&guard++<5){prev=t;t=t.replace(re,'$1')}return t.replace(/\s+/g,' ').trim();}
 function dedupeRx(list){
  const out=[],seen=new Set();
  for(const x of (list||[])){
@@ -2200,11 +2210,11 @@ function dedupeRx(list){
  return out;
 }
 function npvPickRaw(d){
- const s=(d.n+' '+(d.d||'')+' '+(d.f||'')).replace(/\s+/g,' ').trim();
+ const s=(d.n+' '+(d.d||'')+(FREQS.includes(d.f)?'':' '+(d.f||''))).replace(/\s+/g,' ').trim();
  if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
  npvRxHTML();try{vAutoSoon()}catch(e){}}
 function npvPick(i){
- const d=DRUGS[i];if(!d)return;const s=(d.n+' '+(d.d||'')+' '+(d.f||'')).replace(/\s+/g,' ').trim();
+ const d=DRUGS[i];if(!d)return;const s=(d.n+' '+(d.d||'')+(FREQS.includes(d.f)?'':' '+(d.f||''))).replace(/\s+/g,' ').trim();
  if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
  const _q=document.getElementById('npvrxq'),_l=document.getElementById('npvrxl');
  if(_q)_q.value='';
@@ -2499,6 +2509,14 @@ function npDupInfo(){
  const otherHits=name?other.filter(p=>nName(p.name)===name):[];
  return {codeHit,codeSame:!!(codeHit&&nName(codeHit.name)===name),nameHits,otherHits};}
 function npNameParts(){return nName((document.getElementById('npname')||{}).value).split(' ').filter(Boolean).length}
+/* الكود لو مستخدم لشخص تاني: بنحفظ بكود فاضي (الأصل-2، الأصل-3 ...) بدل ما نوقف الحفظ */
+function npFreeCode(code){
+ const clinic=(document.getElementById('npclinic')||{}).value||'abu';
+ const c=String(code||'').trim().toUpperCase();if(!c)return '';
+ const taken=new Set(DB.patients.filter(p=>p.clinic===clinic).map(p=>String(p.code||'').toUpperCase()));
+ if(!taken.has(c))return c;
+ for(let n=2;n<=99;n++){const cand=c+'-'+n;if(!taken.has(cand))return cand}
+ return c;}
 let npDupCodeAck=false;
 function npCodeAck(){npDupCodeAck=true;npDupCheck();npAutoSoon();toast('تمام — هيتحفظ بنفس الكود')}
 function codePh(){const c=(document.getElementById('npclinic')||{}).value||'abu';return c==='san'?'مثال: S1296':'مثال: 752'}
@@ -2506,13 +2524,10 @@ function npDupCheck(){
  const el=document.getElementById('npdup');if(!el)return;const r=npDupInfo();
  const row=p=>`<div style="margin-top:6px">• ${esc(p.name)} — كود <b dir="ltr">${esc(p.code)}</b>${p.age?' · '+esc(p.age)+' سنة':''}${p.addr?' · '+esc(p.addr):''}<br><button class="btn s" style="margin-top:4px;font-size:12.5px" onclick="go('patient','${esc(p.code)}')">افتح الملف ده</button></div>`;
  let h='';
- if(r.codeHit&&r.codeSame)h+=`<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⛔ ده نفس العيان — نفس الكود ونفس الاسم:</b>${row(r.codeHit)}<div style="margin-top:6px;font-size:12.5px">مش هيتعمل ملف جديد. افتح الملف الموجود من الزرار.</div></div>`;
- if(r.codeHit&&!r.codeSame)h+=`<div style="background:#fff7ed;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⚠️ الكود ده مستخدم قبل كده لشخص تاني:</b>${row(r.codeHit)}
-  ${apiCodeReuse()
-   ?`<div style="margin-top:8px;font-size:12.5px">ينفع تكمّل بنفس الكود، بس الأفضل تغيّره بعد التسجيل عشان زيارات الاتنين متتلخبطش.</div>
-  ${npDupCodeAck?'<div style="margin-top:6px;color:#166534;font-weight:700">✓ مسجل — هيكمّل بالكود ده</div>':'<button class="btn s" style="margin-top:6px;font-size:12.5px" onclick="npCodeAck()">كمّل بالكود ده</button>'}`
-   :`<div style="margin-top:8px;font-size:12.5px">مش هينفع يتسجل بنفس الكود دلوقتي — غيّر الكود.</div>`}</div>`;
- if(r.nameHits.length&&npNameParts()>=3)h+=`<div style="background:#fee2e2;border:1px solid #dc2626;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⛔ الاسم ده متسجل قبل كده — مفيش ملف جديد:</b>${r.nameHits.slice(0,5).map(row).join('')}<div style="margin-top:6px;font-size:12.5px">افتح ملف العيان القديم من الزرار، أو غيّر الاسم لو ده شخص مختلف.</div></div>`;
+ if(r.codeHit&&r.codeSame)h+=`<div style="background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>ℹ️ نفس الكود ونفس الاسم — ده نفس العيان:</b>${row(r.codeHit)}<div style="margin-top:6px;font-size:12.5px">لو كمّلت، هيتفتح الملف الموجود بدل ما يتعمل ملف جديد.</div></div>`;
+ if(r.codeHit&&!r.codeSame){const fc=npFreeCode((document.getElementById('npcode')||{}).value||'');
+  h+=`<div style="background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⚠️ الكود ده مستخدم قبل كده لشخص تاني:</b>${row(r.codeHit)}<div style="margin-top:8px;font-size:12.5px">الملف هيتسجل عادي — هيتحفظ بكود <b dir="ltr">${esc(fc)}</b> عشان زيارات الاتنين ما تتلخبطش.</div></div>`;}
+ if(r.nameHits.length&&npNameParts()>=3)h+=`<div style="background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>⚠️ الاسم ده متسجل قبل كده لملف تاني:</b>${r.nameHits.slice(0,5).map(row).join('')}<div style="margin-top:6px;font-size:12.5px">الملف هيتسجل عادي زي أي ملف جديد. لو ده نفس العيان، افتح ملفه القديم من الزرار.</div></div>`;
  if(r.otherHits.length)h+=`<div style="background:#eff6ff;border:1px solid #93c5fd;border-radius:8px;padding:8px;margin:6px 0;font-size:12.5px">ℹ️ نفس الاسم موجود في العيادة التانية (معلومة بس، السجلات منفصلة):${r.otherHits.slice(0,3).map(p=>`<div style="margin-top:4px">• ${esc(p.name)} — كود <span dir="ltr">${esc(p.code)}</span></div>`).join('')}</div>`;
  el.innerHTML=h;}
 let CURCODE='';
@@ -2652,7 +2667,7 @@ function renderPatient(code){
  setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm" id="nmname" onclick="nameEdit('${p.code}')" style="cursor:pointer">${esc(p.name)}<span style="font-size:11px;opacity:.65;font-weight:400"> ✏️</span></div>
   <div class="meta">كود <b dir="ltr" onclick="go('editcode','${p.code}')" style="direction:ltr;cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.55);padding-bottom:1px">${esc(p.code)}</b> · <b id="npage" onclick="ageEdit('${p.code}')" style="cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.55);padding-bottom:1px">${p.age?esc(p.age)+' سنة':'السن؟'}</b> · ${c.name}${regLine(p)}<br><span id="npaddr" onclick="addrEdit('${p.code}')" style="cursor:pointer;border-bottom:1px dashed rgba(255,255,255,.4)">${esc(p.addr||'العنوان؟')}</span></div></div>`);
  const _vnf=visitsNewestFirst(p);const visits=_vnf.map(x=>x.v);
- const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='—').join(' + ');
+ const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>rxDedupFreq(x)).filter(x=>x&&x!=='—').join(' + ');
  const hasV=x=>{const s=String(x==null?'':x).trim();return !!s&&s!=='—'};
  const chAll=(p.chronic||[]);
  const chCur=chAll.filter(c=>!c.stop),chOld=chAll.filter(c=>c.stop);
@@ -2755,8 +2770,10 @@ function renderVisitForm(code){
   <div class="tw" id="vbf-warn" style="display:none"></div></div>
  <label class="fl">التشخيص (Diagnosis)</label><input class="fi" id="vdx" placeholder="مثال: GERD">
  <label class="fl">العلاج المكتوب في الزيارة (اختر من القايمة)</label>
- <div class="dd inline"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
-  <div class="ddlist" id="npvrxl" style="display:none"></div></div>
+ <div style="display:flex;gap:8px;align-items:flex-start">
+  <div class="dd style="flex:1" inline"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
+  <div class="ddlist" id="npvrxl" style="display:none"></div></div> ${catBtnHTML('npvPick')}
+ </div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="vsafe"></div>
  <div id="vddi"></div>
@@ -2859,8 +2876,11 @@ function chTxAsk(code,gi,kind){
  const g=chGroups(p.chronic)[gi];if(!g)return;
  const box=document.getElementById('chtx-in');if(!box)return;
  box.innerHTML=`<div style="margin-top:6px"><label class="fl" style="margin-top:2px">${kind==='change'?'العلاج الجديد':'العلاج اللي هيتضاف'} (من قايمة الأدوية)</label>
-  <div class="dd inline"><input class="fi" id="chtx-name" placeholder="اكتب أول حروف الدواء واختاره…" style="font-size:13px" oninput="chTxSearch(this.value)" onfocus="chTxFocus()" onblur="chTxBlur()" autocomplete="off">
+  <div style="display:flex;gap:8px;align-items:flex-start">
+  <div class="dd inline" style="flex:1"><input class="fi" id="chtx-name" placeholder="اكتب أول حروف الدواء واختاره…" style="font-size:13px" oninput="chTxSearch(this.value)" onfocus="chTxFocus()" onblur="chTxBlur()" autocomplete="off">
    <div class="ddlist" id="chtx-list" style="display:none"></div></div>
+  ${catBtnHTML('chTxPick')}
+  </div>
   <div style="display:flex;gap:6px;margin-top:6px"><button class="btn p" style="font-size:12.5px" onclick="chTxApply('${esc(p.code)}',${gi},'${kind}')">حفظ</button>
   <button class="btn s" style="font-size:12.5px" onclick="chTxMenu('${esc(p.code)}',${gi})">إلغاء</button></div></div>`;
  const i=document.getElementById('chtx-name');if(i)i.focus();
@@ -3129,8 +3149,10 @@ function renderEditVisit(arg){
  <label class="fl">تاريخ الزيارة</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="evd" value="${esc(fmtD(v.d))}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
  ${T('evcc','الشكوى',v.cc)}${vitFieldsHTML(v)}${evPregUI(v)}${T('evexam','الفحص',v.exam)}${T('evimg','الأشعة / السونار',v.img)}${T('evlabs','التحاليل',v.labs,1)}<label class="fl">فحوصات مطلوبة</label><div class="dd"><input class="fi" id="evinv" dir="ltr" placeholder="اكتب اسم التحليل — CBC, ANA, vitamin D, سونار…" value="${esc(v.inv||'')}" oninput="invType('evinv')" onfocus="invType('evinv',1)" onblur="invHideLater('evinv')" autocomplete="off"><div class="ddlist" id="evinv-invlist" style="display:none"></div></div><div id="evinv-pick"></div>${T('evdx','التشخيص',v.dx,1)}
  <label class="fl">الروشتة (كل دواء في سطر)</label>
- <div class="dd"><input class="fi" id="evrxq" placeholder="اكتب أول حروف الدواء واختاره — بيتضاف في الروشتة تحت" oninput="evRxSearch(this.value)" onblur="evRxBlur()" autocomplete="off">
-  <div class="ddlist" id="evrxq-list" style="display:none"></div></div>
+ <div style="display:flex;gap:8px;align-items:flex-start">
+  <div class="dd" style="flex:1"><input class="fi" id="evrxq" placeholder="اكتب أول حروف الدواء واختاره — بيتضاف في الروشتة تحت" oninput="evRxSearch(this.value)" onblur="evRxBlur()" autocomplete="off">
+  <div class="ddlist" id="evrxq-list" style="display:none"></div></div> ${catBtnHTML('evRxAddIdx')}
+ </div>
  <textarea class="fi" id="evrx" dir="ltr">${esc(rx||'')}</textarea>${T('evmeds','العلاج المنتظم (بيتحدّث في ملف المريض)',vm0,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}<div id="attbox-${v.id}"></div>
  <div style="height:6px"></div>
  <button class="btn s" id="asundo" style="display:none;width:100%;margin-bottom:8px" onclick="asUndo()">رجّع الزيارة الأصلية</button>
@@ -3145,7 +3167,7 @@ function renderEditVisit(arg){
    const r=g('evrx').split('\n').map(x=>x.trim()).filter(Boolean);
    const md=mergeMeds(g('evmeds'),EDRX.filter(x=>x.reg).map(x=>x.t));
    const _pg=evPregRead(v);
-   return {d:parseD(g('evd')),cc:g('evcc')||'—',vit:readVitFields(),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'—',rx:r.length?r:['—'],notes:(_pg?_pg+'\n':'')+medsNotes([pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n'),md)}},
+   return {d:parseD(g('evd')),cc:g('evcc')||'—',vit:readVitFields(),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'—',rx:r.length?r:[],notes:(_pg?_pg+'\n':'')+medsNotes([pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n'),md)}},
   write:f=>{const S=(id,val)=>{document.getElementById(id).value=val==null?'':val};
    S('evd',fmtD(f.d));S('evcc',f.cc);writeVitFields(f.vit);S('evexam',f.exam);S('evimg',f.img);S('evlabs',f.labs);S('evinv',f.inv);S('evdx',f.dx);
    S('evrx',(Array.isArray(f.rx)?f.rx:[f.rx||'']).join('\n'));
@@ -4197,6 +4219,8 @@ function safetyCheck(items,ctx,focus){
        :'السن صغير — راجع الجرعة والدواعي. السن المسجل '+ag+' سنة والمرجع '+fmtNum(ref)+' سنة · '+asrc+link+'.')});break}}}}
  const unchecked=items.filter(it=>!it.known).map(it=>it.label);
  let res=out.sort((a,b)=>(a.sev==='h'?0:1)-(b.sev==='h'?0:1));
+ /* نفس التنبيه ممكن يتولّد من أكتر من قاعدة (نفس الزوج ونفس النص) — يتعرض مرة واحدة */
+ {const _s=new Set();res=res.filter(a=>{const k=a.kind+'|'+a.sev+'|'+(a.who||[]).slice().sort().join('~')+'|'+a.ar;if(_s.has(k))return false;_s.add(k);return true});}
  if(focus)res=res.filter(a=>a.who.includes(focus));
  return{alerts:res,unchecked:focus?unchecked.filter(x=>x===focus):unchecked};}
 function safeHTML(r,ctx,opts){opts=opts||{};
@@ -4512,8 +4536,11 @@ function renderRx(code){
  ${rxFlagsHTML()}
  <label class="fl">اختر دواء من القايمة</label>
  <style>.dd.inline .ddlist{position:static!important;left:auto!important;right:auto!important;top:auto!important;margin-top:6px;max-height:300px;overflow:auto;box-shadow:none}</style>
- <div class="dd inline"><input class="fi" id="dq" placeholder="اكتب أول حروف… مثال: gas أو concor" oninput="drugSearch(this.value)" onfocus="drugFocus()" onblur="drugBlur()" autocomplete="off">
+ <div style="display:flex;gap:8px;align-items:flex-start">
+ <div class="dd inline" style="flex:1"><input class="fi" id="dq" placeholder="اكتب أول حروف… مثال: gas أو concor" oninput="drugSearch(this.value)" onfocus="drugFocus()" onblur="drugBlur()" autocomplete="off">
   <div class="ddlist" id="dlist" style="display:none"></div></div>
+ ${catBtnHTML()}
+ </div>
  <div id="dform"></div>
  <div id="rxsafe"></div>
  <div class="sec">أدوية الروشتة (${rxItems.length})</div>
@@ -4617,6 +4644,168 @@ function drugBlur(){
   l.style.display='none';
  },120);
 }
+/* ================= تصنيفات الأدوية بالاستخدام (v156) ================= */
+const DRUG_USE=[
+ ['مضاد حيوي', /antibiotic|penicillin|cephalosporin|quinolone|macrolide|tetracyclin|aminoglycosid|sulfonamid|lincosamid|carbapenem|glycopeptid|nitrofuran|oxazolidin|antimycobacterial|anti-tubercul|rifaximin/],
+ ['مسكن/خافض حرارة', /nsaid|analgesic|antipyretic|paracetamol|opioid|anti-rheumatic|muscle relaxant|antigout|anti-migraine|neuropathic pain/],
+ ['ضغط', /anti-hypertensive|antihypertensive|angiotensin|\bace\b|beta blocker|calcium channel|diuretic|alpha ?1? ?blocker|vasodilat|renin|terazosin|doxazosin/],
+ ['سكر', /anti-diabetic|antidiabetic|insulin|secretagogue|sensitizer|sglt|dpp|glp-1|biguanid|alpha glucosidase|hypoglycemic|glucose/],
+ ['قلب', /cardiac|anti-arrhythmic|antiarrhythmic|anti-anginal|antianginal|anti-coagulant|anticoagulant|anti-platelet|antiplatelet|heart failure|nitrate|digoxin|inotropic|anti-ischemic|ivabradine|nicorandil|amiodarone/],
+ ['موسع شعب/تنفسي', /bronchodilat|asthma|copd|inhaler|beta agonist|leukotriene|mucolytic|expectorant|respiratory/],
+ ['مضاد كحة', /cough/],
+ ['مضاد هيستامين', /anti-histamine|antihistamine|anti-allergy|anti allergy|allergic/],
+ ['هضمي/قرحة', /peptic ulcer|antacid|proton pump|h2 receptor|gastro|git disturbance|anti-spasmodic|antispasmodic|liver support|irritable bowel|colitis|colon|motility|itopride|antiflatulent|simethicone/],
+ ['مضاد قيء', /antiemetic|anti-emetic|antinausea|anti-nausea|vomit/],
+ ['إسهال/إمساك', /laxative|antidiarrhoeal|antidiarrheal|constipat|anti-diarrh|diarrh|lubiprostone/],
+ ['كورتيزون', /glucocorticoid|corticosteroid|steroid/],
+ ['غدة درقية', /thyroid|levothyroxine|carbimazole|anti-thyroid/],
+ ['دهون', /anti-hyperlipidemic|antihyperlipidemic|statin|fibrate|cholesterol|lipid/],
+ ['نفسي', /psychiatric|antidepress|antipsych|anxiolytic|hypnotic|anti-epilep|antiepilep|anticonvuls|parkinson|alzheimer|neurolog|sedative|mood|gaba analog|benzodiazepin|cns|dementia/],
+ ['مكملات/فيتامينات', /vitamin|supplement|mineral|\biron\b|calcium supplement|zinc|folic|multivitamin|probiotic|amino acid|nutrition/],
+ ['أخرى', /anti-viral|antiviral|anti-fungal|antifungal|anti-parasit|antiparasit|anthelmintic|hormon|contracept|ophthalm|dermato|topical|vaccine|enzyme|immuno|blood|hematin|electrolyte|antiseptic|disinfect|diagnostic|osteoporosis/]
+];
+const USE_ORDER=DRUG_USE.map(x=>x[0]).concat(['غير مصنّف']);
+function useCatOf(d){
+ const t=String((d&&(d.uc||d.c))||'').toLowerCase();
+ if(d&&d.uc)return d.uc;
+ for(const pair of DRUG_USE){if(pair[1].test(t))return pair[0]}
+ return 'غير مصنّف';
+}
+function customCats(){try{return JSON.parse(localStorage.getItem('clinic_custom_cats')||'[]')}catch(e){return []}}
+function customCatsSave(v){try{localStorage.setItem('clinic_custom_cats',JSON.stringify(v))}catch(e){}}
+let catSel='',catQ='';
+function catBtnHTML(fn){return '<button class="btn s" id="catbtn" onclick="catOpen(event,\''+(fn||'pickDrug')+'\')" title="تصنيفات الأدوية" style="flex:0 0 auto;padding:10px 10px;font-size:15px;line-height:1">🗂</button>'}
+let CAT_PICK='pickDrug';
+function catOpen(ev,pickFn){
+ if(ev&&ev.preventDefault)ev.preventDefault();
+ CAT_PICK=pickFn||'pickDrug';
+ let ov=document.getElementById('catpanel');
+ if(ov){ov.remove();return}
+ catSel='';catQ='';
+ ov=document.createElement('div');ov.id='catpanel';
+ ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-end';
+ ov.innerHTML='<div style="background:var(--card,#fff);width:100%;max-height:82vh;border-radius:16px 16px 0 0;padding:12px;overflow:auto;direction:rtl">'
+  +'<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><b style="flex:1;font-size:14px">تصنيفات الأدوية</b>'
+  +'<button class="btn s" onclick="catNewAsk()" style="font-size:12px;padding:6px 10px">+ تصنيف جديد</button>'
+  +'<button class="btn s" onclick="document.getElementById(&quot;catpanel&quot;).remove()" style="font-size:12px;padding:6px 10px">إغلاق</button></div>'
+  +'<input class="fi" id="catq" placeholder="ابحث داخل التصنيف…" oninput="catQ=this.value;catRender()" style="margin-bottom:8px">'
+  +'<div id="catchips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>'
+  +'<div id="catlist"></div></div>';
+ ov.addEventListener('click',function(e){if(e.target===ov)ov.remove()});
+ document.body.appendChild(ov);
+ catRender();
+ setTimeout(function(){var i=document.getElementById('catq');if(i)i.focus()},50);
+}
+function catNewAsk(){
+ var n=prompt('اسم التصنيف الجديد؟');
+ if(!n||!n.trim())return;
+ var c=customCats(),nm=n.trim();
+ if(!c.some(function(x){return x.name===nm})){c.push({name:nm,drugs:[]});customCatsSave(c)}
+ catSel=nm;catRender();
+}
+function catCounts(){
+ var m={};for(var i=0;i<DRUGS.length;i++){var k=useCatOf(DRUGS[i]);m[k]=(m[k]||0)+1}
+ var cc=customCats();for(var j=0;j<cc.length;j++)m[cc[j].name]=cc[j].drugs.length;
+ return m;
+}
+function catChip(label,n,on,fn,extra){
+ return '<button onclick="'+fn+'" style="border:1px solid '+(extra?'#b06':'var(--line,#dde)')+';background:'+(on?(extra?'#b06':'var(--teal,#0e7c7b)'):'#fff')+';color:'+(on?'#fff':(extra?'#b06':'inherit'))+';border-radius:20px;padding:6px 12px;font-size:12.5px">'+label+' ('+n+')</button>';
+}
+function catRender(){
+ var chips=document.getElementById('catchips'),list=document.getElementById('catlist');
+ if(!chips||!list)return;
+ var cnt=catCounts();
+ var h=catChip('الكل',DRUGS.length,catSel==='',"catSel='';catRender()",false);
+ var cc=customCats();
+ for(var j=0;j<cc.length;j++){var c=cc[j];
+  h+=catChip('★ '+esc(c.name),c.drugs.length,catSel===c.name,"catSel='"+esc(c.name).replace(/'/g,'')+"';catRender()",true)}
+ for(var i=0;i<USE_ORDER.length;i++){var k=USE_ORDER[i];if(!cnt[k])continue;
+  h+=catChip(esc(k),cnt[k],catSel===k,"catSel='"+esc(k).replace(/'/g,'')+"';catRender()",false)}
+ chips.innerHTML=h;
+ var q=catQ.trim().toLowerCase();
+ var sel=null;for(var t=0;t<cc.length;t++)if(cc[t].name===catSel)sel=cc[t];
+ var rows=[];
+ if(sel){for(var a=0;a<sel.drugs.length;a++){var nm=sel.drugs[a];var dd=null;
+   for(var b=0;b<DRUGS.length;b++){if(DRUGS[b]&&DRUGS[b].n===nm){dd=DRUGS[b];break}}
+   if(dd)rows.push(dd)}}
+ else{for(var x=0;x<DRUGS.length;x++){var d=DRUGS[x];if(!d||!d.n)continue;
+   if(catSel&&useCatOf(d)!==catSel)continue;
+   if(q&&((d.n+' '+(d.c||'')).toLowerCase().indexOf(q)<0))continue;
+   rows.push(d);if(rows.length>=200)break}}
+ var bulk=(sel&&CAT_PICK==='pickDrug')?('<button class="btn s" style="width:100%;margin:0 0 8px;font-weight:700" onclick="catAddAll(\''+esc(sel.name).replace(/'/g,'')+'\')">أضف التصنيف كله للروشتة ('+sel.drugs.length+')</button>'):'';
+ if(!rows.length){list.innerHTML=(typeof CAT_WARN!=='undefined'?CAT_WARN:'')+bulk+'<div class="empty" style="padding:14px">مفيش أدوية هنا'+(q?' بالبحث ده':'')+'</div>';return}
+ var out='';
+ for(var z=0;z<rows.length;z++){
+  var dr=rows[z],idx=DRUGS.indexOf(dr);
+  out+='<div class="it" style="padding:9px 6px;border-bottom:1px solid #eee;display:flex;gap:8px;align-items:center">'
+   +'<span style="flex:1;font-size:13px" onclick="catPick('+idx+')">'+esc(dr.n)
+   +'<small style="color:#789;display:block;font-size:11px">'+esc(useCatOf(dr))+(dr.c?' — '+esc(String(dr.c).split('|')[0]):'')+'</small></span>'
+   +(sel?'<button class="btn s" style="font-size:11px;padding:4px 8px" onclick="catAssign(\''+esc(sel.name).replace(/'/g,'')+'\','+idx+')">+ للتصنيف</button>':'')
+   +'</div>'}
+ list.innerHTML=(typeof CAT_WARN!=='undefined'?CAT_WARN:'')+bulk+out;
+}
+let CAT_WARN='';
+function catAddAll(cat,force){
+ const cc=customCats();let t=null;
+ for(let i=0;i<cc.length;i++)if(cc[i].name===cat)t=cc[i];
+ if(!t||!t.drugs.length)return;
+ const have={};for(let i=0;i<rxItems.length;i++)have[nName(rxItems[i].n)]=1;
+ const cand=[];
+ for(let i=0;i<t.drugs.length;i++){
+  const nm=t.drugs[i];if(have[nName(nm)])continue;
+  let d=null;
+  for(let j=0;j<DRUGS.length;j++){if(DRUGS[j]&&DRUGS[j].n===nm){d=DRUGS[j];break}}
+  cand.push(d||{n:nm,d:'',f:'',c:''});
+ }
+ if(!cand.length){CAT_WARN='';const o0=document.getElementById('catpanel');if(o0)o0.remove();try{toast('كل أدوية التصنيف موجودة في الروشتة بالفعل')}catch(e){}return}
+ let warn='';
+ try{
+  const p=findPatient(rxCode);
+  const items=cand.map(function(d){return drugItem(d.n)})
+   .concat(rxItems.map(function(m){return drugItem(m.n)}))
+   .concat(regularItems(p));
+  const r=safetyCheck(items,rxCtx);
+  const names=cand.map(function(d){return d.n});
+  const seen={};
+  const mine=(r.alerts||[]).filter(function(al){if(!al.who.some(function(w){return names.indexOf(w)>=0}))return false;
+   const k=al.kind+'|'+al.who.slice().sort().join('+')+'|'+(al.text||al.msg||'');if(seen[k])return false;seen[k]=1;return true});
+  if(mine.length&&!force){
+   CAT_WARN='<div class="safebox" style="margin-bottom:8px">'
+    +'<div style="font-weight:800;font-size:12.5px;margin-bottom:4px">تنبيه قبل الإضافة الجماعية ('+mine.length+')</div>'
+    +alertsOnly(mine)
+    +'<div style="display:flex;gap:8px;margin-top:8px">'
+    +'<button class="btn p" style="flex:1;font-size:12.5px" onclick="catAddAll(\''+esc(cat).replace(/'/g,'')+'\',true)">أضف رغم التنبيه</button>'
+    +'<button class="btn s" style="flex:1;font-size:12.5px" onclick="CAT_WARN=\'\';catRender()">إلغاء</button>'
+    +'</div></div>';
+   catRender();
+   return;
+  }
+  if(mine.length)warn=' — مع '+mine.length+' تنبيه (شوف التنبيه فوق قايمة الأدوية)';
+ }catch(e){}
+ CAT_WARN='';
+ let added=0;
+ for(let i=0;i<cand.length;i++){
+  const d=cand[i];
+  const g=(String(d.c||'').split('|')[0]||'').trim();
+  rxItems.push({n:d.n,g:g,d:d.d||'',f:d.f||'',t:'',freq:'',note:g,unc:!g});
+  added++;
+ }
+ rxAck=false;
+ try{const l=document.getElementById('rxlist');if(l)l.innerHTML=rxListHTML()}catch(e){}
+ try{rxSafetyRefreshOld()}catch(e){}
+ try{const ss=document.querySelectorAll('.sec');for(let i=0;i<ss.length;i++){if(/أدوية الروشتة/.test(ss[i].textContent))ss[i].textContent='أدوية الروشتة ('+rxItems.length+')'}}catch(e){}
+ const o=document.getElementById('catpanel');if(o)o.remove();
+ try{toast('اتضاف '+added+' دوا للروشتة'+warn)}catch(e){}
+}
+function catPick(i){try{var f=(typeof window[CAT_PICK]==='function')?window[CAT_PICK]:pickDrug;f(i)}catch(e){}var o=document.getElementById('catpanel');if(o)o.remove()}
+function catAssign(cat,i){
+ var d=DRUGS[i];if(!d)return;
+ var c=customCats(),t=null;
+ for(var j=0;j<c.length;j++)if(c[j].name===cat)t=c[j];
+ if(!t)return;
+ if(t.drugs.indexOf(d.n)<0)t.drugs.push(d.n);
+ customCatsSave(c);catRender();
+}
 function drugSearch(q){
  const l=document.getElementById('dlist');q=q.trim();
  if(!q){drugFocus();return}
@@ -4675,7 +4864,7 @@ function addDrug(name){
 function rxListHTML(){
  if(!rxItems.length)return '<div class="empty">لسه مفيش أدوية — اختر من القايمة فوق</div>';
  const _p=findPatient(rxCode);const _r=rxCtx?rxAlertsAll(_p):{alerts:[],unchecked:[]};
- return rxItems.map((m,i)=>`<div class="rxitem"><div class="tx"><div class="a">${esc(m.n)}</div><div class="b">${esc(m.d)} · ${esc(m.f)} · ${esc(m.t)}</div>${fnote(m)?`<div class="b" dir="rtl" style="text-align:right;color:#0b6e5d;font-weight:700">${esc(fnote(m))}</div>`:''}${(()=>{const l=mgkgLine(m.n,m.d,rxCtx&&rxCtx.wt);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,rxCtx&&rxCtx.wt);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,m.d,rxCtx&&rxCtx.wt,m.f);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,m.d,rxCtx&&rxCtx.wt);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}${alertsOnly(_r.alerts.filter(a=>a.who.includes(m.n)))}${_r.unchecked.includes(m.n)?'<div class="sun">غير مفحوص (مفيش generic معروف)</div>':''}${(m.unc||rxUncName(m.n))?'<div class="sun" style="color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</div>':''}</div>
+ return rxItems.map((m,i)=>`<div class="rxitem"><div class="tx"><div class="a">${esc(m.n)}</div><div class="b">${esc(m.d)} · ${esc(m.f)} · ${esc(m.t)}</div>${fnote(m)?`<div class="b" dir="rtl" style="text-align:right;color:#0b6e5d;font-weight:700">${esc(fnote(m))}</div>`:''}${(()=>{const l=mgkgLine(m.n,m.d,rxCtx&&rxCtx.wt);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,rxCtx&&rxCtx.wt);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,m.d,rxCtx&&rxCtx.wt,m.f);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,m.d,rxCtx&&rxCtx.wt);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}${''}${_r.unchecked.includes(m.n)?'<div class="sun">غير مفحوص (مفيش generic معروف)</div>':''}${(m.unc||rxUncName(m.n))?'<div class="sun" style="color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</div>':''}</div>
  <button class="rm" onclick="rxItems.splice(${i},1);rxAck=false;document.getElementById('rxlist').innerHTML=rxListHTML();rxSafetyRefresh()">✕</button></div>`).join('');}
 /* ================= PREVIEW + PRINT ON THE PAD ================= */
 let PADBG_TRIED=false;
@@ -4717,7 +4906,7 @@ function visitFormData(code){
  const v={d:parseD(g('vd'))||todayStr(),
   cc:(()=>{const r=(document.querySelector('input[name=vreason]:checked')||{}).value||'';const c=g('vcc');return c?(r?r+' — '+c:c):r})(),
   vit:g('vvit'),exam:g('vexam'),img:g('vimg'),labs:g('vlabs'),inv:g('vinv'),dx:g('vdx')||'—',
-  rx:(()=>{const a=dedupeRx(npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')}));return a.length?a:['—']})(),
+  rx:(()=>{const a=dedupeRx(npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')}));return a.length?a:[]})(),
   notes:[g('vplan')?'Plan: '+g('vplan').replace(/\s*\n+\s*/g,' / '):'',''].filter(Boolean).join('\n')};
  const nf={preg:!!(document.getElementById('vpreg')||{}).checked,week:+((document.getElementById('vpregw')||{}).value||0)||0,
   bf:!!(document.getElementById('vbf')||{}).checked,mon:+((document.getElementById('vbfm')||{}).value||0)||0};if(!nf.preg)nf.week=0;if(!nf.bf)nf.mon=0;
@@ -4847,7 +5036,7 @@ function npFormData(){
  const plan=g('npvplan').replace(/\s*\n+\s*/g,' / ');if(plan)noteLines.push('Plan: '+plan);
  if(String(medsParts.join(' + ')).trim())noteLines.push('Meds: '+medsParts.join(' + ').trim());
  const rxArr=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')+rxKindTxt(x)});
- const v={d:todayStr(),cc:g('npvcc')||'—',vit:vitParts.join(', '),exam:g('npvexam'),labs:g('npvlabs'),img:g('npvimg'),inv:g('npvinv'),dx:g('npvdx')||'—',rx:rxArr.length?rxArr:['—'],notes:noteLines.join('\n')};
+ const v={d:todayStr(),cc:g('npvcc')||'—',vit:vitParts.join(', '),exam:g('npvexam'),labs:g('npvlabs'),img:g('npvimg'),inv:g('npvinv'),dx:g('npvdx')||'—',rx:rxArr.length?rxArr:[],notes:noteLines.join('\n')};
  const hasVisit=!!(g('npvcc')||v.vit||v.exam||v.labs||v.img||v.inv||g('npvdx')||rxArr.length||noteLines.length);
  const ageN=(numOf(g('npage'))!=null?String(numOf(g('npage'))):g('npage'));
  return {clinic:clinic,name:g('npname'),code:g('npcode'),age:ageN,addr:g('npaddr'),hx:hxLines.join('\n'),meds:medsParts.join(' + '),chronic:chronic,v:v,hasVisit:hasVisit};
@@ -4861,8 +5050,10 @@ async function npAutoCommit(vw){
  if(!NAUTO.code){
   if(!NPC){                                                    /* a new file needs its name and a free code first */
    if(!d.name||!d.code)return;
-   const r=npDupInfo();if(r.codeHit)return;                    /* الحفظ التلقائي مش بيعمل ملف بكود مستخدم */
-   if(r.nameHits.length&&npNameParts()>=3)return;              /* نفس الاسم متسجل — مفيش ملف جديد */
+   /* فلتر التكرار بقى تنبيه بس: الحفظ بيكمّل عادي. الكود لو مستخدم لشخص تاني بنحفظ بكود فاضي */
+   const r=npDupInfo();
+   if(r.codeHit&&!r.codeSame){const fc=npFreeCode(d.code);
+    if(fc&&String(fc).toUpperCase()!==String(d.code).toUpperCase()){d.code=fc;const _ci=document.getElementById('npcode');if(_ci)_ci.value=fc;npDupCheck();}}
   }
   try{
    const np=NPC?await server('apiUpdatePatient',d.clinic,NPC,{hx:d.hx,meds:d.meds})
@@ -4962,7 +5153,7 @@ function buildReport(p){
  if(_pcs)addS('PREGNANCY/LACTATION (CURRENT)','\u2066'+(_pcs.state==='pregnant'?('Pregnant \u2014 week '+(_pcs.cur||_pcs.w0||'?')):('Breastfeeding \u2014 month '+(_pcs.cur||_pcs.m0||'?')))+'\u2069');
  const _mShown=String(p.meds||'').trim()||curMedsFromHx(p);
  if(_mShown)addS('LATEST MEDICINE PATIENT ON','\u2066'+_mShown+'\u2069');
- const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>String(x==null?'':x).trim()).filter(x=>x&&x!=='—').join(' + ');
+ const rxTxt=v=>(Array.isArray(v.rx)?v.rx:[v.rx||'']).map(x=>rxDedupFreq(x)).filter(x=>x&&x!=='—').join(' + ');
  const visitSec=(v,title)=>{
   const lines=[];const add=(l,val)=>{if(val&&String(val).trim()&&String(val).trim()!=='—')lines.push(`${l}: \u2066${String(val).trim()}\u2069`)};
   add('Complaint',v.cc);add('Vital signs',v.vit);add('Pregnancy/lactation',pregEn(v));add('Examination',v.exam);
@@ -5116,7 +5307,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v154';
+const BUILD_TAG='v157';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
@@ -5180,6 +5371,20 @@ function themeSet(t,save){
  const b=document.getElementById('themebtn');if(b)b.textContent=themeLabel();
 }
 function themeToggle(){themeSet(themeNow()==='dark'?'light':'dark');}
+/* ================= مفتاح الخط: IBM Plex Sans Arabic (افتراضي) ⇄ Cairo ================= */
+function fontNow(){const v=document.documentElement.getAttribute('data-font');return v==='cairo'?'cairo':'ibm'}
+function fontLabel(){return '\uD83D\uDD24 \u0627\u0644\u062E\u0637: '+(fontNow()==='cairo'?'Cairo':'IBM')}
+function fontSet(v,save){
+ const ok=v==='cairo'?'cairo':'ibm';
+ document.documentElement.setAttribute('data-font',ok);
+ if(save!==false){try{localStorage.setItem('clinic_font',ok)}catch(e){}}
+ const b=document.getElementById('fontbtn');if(b)b.textContent=fontLabel();
+}
+function fontToggle(){fontSet(fontNow()==='cairo'?'ibm':'cairo');}
+(function fontBoot(){
+ let v=null;try{v=localStorage.getItem('clinic_font')}catch(e){}
+ document.documentElement.setAttribute('data-font',v==='cairo'?'cairo':'ibm');
+})();
 (function themeBoot(){
  let t=null;try{t=localStorage.getItem('clinic_theme')}catch(e){}
  if(t!=='dark'&&t!=='light'){try{t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'}catch(e){t='light'}}
