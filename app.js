@@ -1036,10 +1036,24 @@ async function eqFlush(){
  try{
   let dropped=0;
   for(const it of EDITS.slice()){
+   if(it.status==='blocked')continue;                             /* v163: موقوف — مستني قرار المستخدم */
    if(it.status==='orphan')continue;                              /* مستني مراجعة الدكتور */
    if(it.status==='conflict')continue;                            /* مستني قرار المستخدم — مفيش إزعاج متكرر */
    const sp=fresh.patients.find(x=>x.clinic===it.clinic&&String(x.code).toUpperCase()===String(it.code).toUpperCase());
    if(!sp){it.status='orphan';it.err='الملف مش موجود على السيرفر — راجعه';await eqSave();continue}   /* يفضل في الطابور بحالة واضحة */
+   if(it.kind==='patient'){
+    /* v163: نفس بوابة الاسم عند التنفيذ — الحالة ممكن تكون اتغيرت بين اللحظة والتنفيذ */
+    const _fn=String((it.fields&&it.fields.name!=null)?it.fields.name:'');
+    if(_fn.trim()&&nName(_fn)!==nName(sp.name==null?'':sp.name)){
+     it.status='blocked';it.err='الكود '+it.code+' مسجل باسم '+String(sp.name||'')+' — الاسم في الطابور مختلف، مش هيتكتب';await eqSave();continue}
+    /* v163: ممنوع حقل فاضي يمسح قيمة موجودة */
+    const _f={};
+    Object.keys(it.fields||{}).forEach(function(k){const v=it.fields[k];
+     if(k==='chronic'){if(Array.isArray(v)&&v.length)_f[k]=v;return}
+     if(String(v==null?'':v).trim()!=='')_f[k]=v});
+    if(!Object.keys(_f).length){EDITS=EDITS.filter(x=>x.eid!==it.eid);await eqSave();continue}
+    it.fields=_f;
+   }
    const sv=it.kind==='visit'?(sp.visits||[]).find(x=>x.id===it.vid):null;
    const already=it.kind==='patient'?sameP(sp,it.fields):sameV(sv,it.fields);
    let conflict=false;
@@ -1281,7 +1295,7 @@ function showPending(){
  const old=document.getElementById('pendov');if(old)old.remove();
  const ov=document.createElement('div');ov.id='pendov';
  const rows=QUEUE.map(q=>{const p=findPatient(q.code,q.clinic);return `<div class="pr"><b>${esc(p?p.name:q.code)}</b> <span dir="ltr">${esc(q.code)}</span> — ${fD(q.v.d)}<br><small>${q.status==='error'||(q.err&&!q.visitDone)?'⚠ '+esc(q.err||'خطأ'):(q.visitDone?'اترفعت، باقي تحديث بيانات المريض':'⏳ في انتظار الرفع')}</small></div>`});
- const erows=EDITS.map(it=>{const p=findPatient(it.code,it.clinic);return `<div class="pr"><b>${esc(p?p.name:it.code)}</b> <span dir="ltr">${esc(it.code)}</span> — تعديل ${it.kind==='visit'?'زيارة':'بيانات'}<br><small>${it.status==='error'?'⚠ '+esc(it.err||'خطأ'):'⏳ في انتظار الحفظ'}</small></div>`});
+ const erows=EDITS.map(it=>{const p=findPatient(it.code,it.clinic);return `<div class="pr"><b>${esc(p?p.name:it.code)}</b> <span dir="ltr">${esc(it.code)}</span> — تعديل ${it.kind==='visit'?'زيارة':'بيانات'}<br><small>${it.status==='blocked'?'⛔ '+esc(it.err||'موقوف'):it.status==='error'?'⚠ '+esc(it.err||'خطأ'):'⏳ في انتظار الحفظ'}</small></div>`});
  ov.innerHTML=`<div class="box"><h3>عناصر في انتظار الرفع (${QUEUE.length+EDITS.length})</h3>${rows.join('')+erows.join('')}<div class="bt"><button class="btn p" id="pr-retry">إعادة المحاولة</button><button class="btn s" id="pr-exp">نسخ احتياطي كنص</button><button class="btn s" id="pr-x">إغلاق</button></div><small>العناصر دي محفوظة على الموبايل ومش هتتمسح إلا لما السيرفر يأكد استلامها.</small></div>`;
  document.body.appendChild(ov);
  document.getElementById('pr-x').onclick=()=>ov.remove();
@@ -2907,7 +2921,12 @@ let npDupCodeAck=false;
 function npCodeAck(){npDupCodeAck=true;npDupCheck();npAutoSoon();toast('تمام — هيتحفظ بنفس الكود')}
 function codePh(){const c=(document.getElementById('npclinic')||{}).value||'abu';return c==='san'?'مثال: S1296':'مثال: 752'}
 function npDupCheck(){
- const el=document.getElementById('npdup');if(!el)return;const r=npDupInfo();
+ const el=document.getElementById('npdup');if(!el)return;
+ /* v163: ولو الحفظ واقف على تعارض كود/اسم، الرسالة دي هي اللي تفضل معروضة — مش رسالة «هيتحفظ عادي» */
+ const _b=(typeof NAUTO!=='undefined'&&NAUTO&&NAUTO.blocked)?String(NAUTO.blocked).toUpperCase():'';
+ const _cur=String(((document.getElementById('npcode')||{}).value)||'').trim().toUpperCase();
+ if(_b&&_cur===_b){const _o=npOwnerOf((document.getElementById('npclinic')||{}).value||'',_b);if(_o){npBlockOwner(_o,_b);return}}
+ const r=npDupInfo();
  const row=p=>`<div style="margin-top:6px">• ${esc(p.name)} — كود <b dir="ltr">${esc(p.code)}</b>${p.age?' · '+esc(p.age)+' سنة':''}${p.addr?' · '+esc(p.addr):''}<br><button class="btn s" style="margin-top:4px;font-size:12.5px" onclick="go('patient','${esc(p.code)}')">افتح الملف ده</button></div>`;
  let h='';
  if(r.codeHit&&r.codeSame)h+=`<div style="background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;padding:8px;margin:6px 0;font-size:13px"><b>ℹ️ نفس الكود ونفس الاسم — ده نفس العيان:</b>${row(r.codeHit)}<div style="margin-top:6px;font-size:12.5px">لو كمّلت، هيتفتح الملف الموجود بدل ما يتعمل ملف جديد.</div></div>`;
@@ -5283,6 +5302,43 @@ function npFormData(){
  const ageN=(numOf(g('npage'))!=null?String(numOf(g('npage'))):g('npage'));
  return {clinic:clinic,name:g('npname'),code:g('npcode'),age:ageN,addr:g('npaddr'),hx:hxLines.join('\n'),meds:medsParts.join(' + '),chronic:chronic,v:v,hasVisit:hasVisit};
 }
+/* ===== v163: بوابة الكود/الاسم =====
+   الكود بتاع مريض موجود والاسم في الفورم مختلف = مفيش كتابة ولا إدخال في الطابور.
+   السبب: الحفظ التلقائي كان بيكتب بيانات الفورم على NAUTO.code من غير ما يتأكد إن الكود
+   ده بتاع المريض اللي في الفورم (S1392 في 27/12). */
+function npOwnerOf(clinic,code){
+ const c=nCode(code||'');if(!c)return null;
+ const hits=(DB.patients||[]).filter(p=>p.clinic===clinic&&nCode(p.code)===c);
+ return hits.length?hits[0]:null;
+}
+function npOwnerConflict(clinic,code,name){
+ const n=nName(name||'');if(!n)return null;
+ const o=npOwnerOf(clinic,code);if(!o)return null;
+ const on=nName(o.name||'');
+ if(!on)return null;                 /* ملف من غير اسم — مفيش تعارض */
+ if(on===n)return null;              /* نفس الاسم — طبيعي */
+ return o;
+}
+function npBlockOwner(owner,code){
+ NAUTO.blocked=String(code||'').toUpperCase();
+ clearTimeout(NAUTO.timer);NAUTO.timer=null;
+ const fc=npFreeCode(code);
+ const el=document.getElementById('npdup');
+ if(el)el.innerHTML=`<div style="background:#fee2e2;border:1px solid #ef4444;border-radius:8px;padding:9px;margin:6px 0;font-size:13px">
+  <b>⛔ الكود <span dir="ltr">${esc(code)}</span> مسجل باسم ${esc(owner.name)}</b>
+  <div style="margin-top:6px;font-size:12.5px">مفيش حفظ لحد ما تختار: تفتح ملفه، أو تسجّل بكود تاني (مثلاً <b dir="ltr">${esc(fc)}</b>).</div>
+  <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+   <button class="btn s" style="width:auto" onclick="go('patient','${esc(owner.code)}')">افتح الملف ده</button>
+   <button class="btn s" style="width:auto" onclick="npUseOtherCode()">سجّل بكود تاني</button>
+  </div></div>`;
+ asLine('⛔ الكود '+code+' مسجل باسم '+owner.name+' — الحفظ واقف لحد ما تختار','err');
+}
+function npUseOtherCode(){
+ NAUTO.blocked=null;
+ const i=document.getElementById('npcode');
+ if(i){i.value='';try{i.focus()}catch(e){};i.dispatchEvent(new Event('input',{bubbles:true}))}
+ npDupCheck();
+}
 function npAutoReset(){NAUTO={code:null,last:'',timer:null,vcvid:null,vlast:'',locked:false}}
 function npAutoSoon(){if(!view||view.name!=='addpatient')return;clearTimeout(NAUTO.timer);NAUTO.timer=setTimeout(npAutoCommit,1500)}
 async function npAutoCommit(vw){
@@ -5295,6 +5351,17 @@ async function npAutoCommit(vw){
  }
  const d=npFormData();
  let r=null;
+ /* v163: البوابة — قبل أي كتابة أو إدخال في الطابور */
+ if(NAUTO.blocked){
+  const _bc=String(((document.getElementById('npcode')||{}).value)||'').trim().toUpperCase();
+  if(!_bc||_bc===String(NAUTO.blocked).toUpperCase())return;   /* لسه واقف لحد ما يختار */
+  NAUTO.blocked=null;
+ }
+ if(!NPC){
+  const _gateCode=NAUTO.code||String(d.code||'').trim().toUpperCase();
+  const _own=npOwnerConflict(d.clinic,_gateCode,d.name);
+  if(_own){npBlockOwner(_own,_gateCode);return}
+ }
  if(!NAUTO.code){
   if(!NPC){                                                    /* a new file needs its name and a free code first */
    if(!d.name||!d.code)return;
@@ -5308,7 +5375,11 @@ async function npAutoCommit(vw){
                :await server('apiAddPatient',d.clinic,{code:d.code,name:d.name,age:d.age,addr:d.addr,hx:d.hx,meds:d.meds,chronic:d.chronic,dupOk:true});
    if(np){
     const _same=(DB.patients||[]).filter(function(x){return x.clinic===np.clinic&&String(x.code||'').toUpperCase()===String(np.code||'').toUpperCase()&&String(x.name||'')===String(np.name||'')&&String(x.created||'')===String(np.created||'')}).pop();
-    if(_same){replacePatient(np);NAUTO.code=np.code;NAUTO.last='';toast('الملف ده موجود بالفعل — بيتحدّث');npDupCheck();return npAutoCommit(vw)}
+    if(_same){
+     /* v163: نفس البوابة قبل ما نكمّل — الرجوع التلقائي ده كان بيكتب بيانات الفورم (بالاسم) على ملف موجود */
+     const _own2=npOwnerConflict(d.clinic,np.code,d.name);
+     if(_own2){npBlockOwner(_own2,np.code);return}
+     replacePatient(np);NAUTO.code=np.code;NAUTO.last='';toast('الملف ده موجود بالفعل — بيتحدّث');npDupCheck();return npAutoCommit(vw)}
     const _collide=(DB.patients||[]).some(function(x){return x.clinic===np.clinic&&String(x.code||'').toUpperCase()===String(np.code||'').toUpperCase()});
     if(_collide){addPatientLocal(np);NAUTO.locked=true;NAUTO.code=np.code;asLine('⚠ اتحفظ بكود مكرر — افتح «تسجيلات محتاجة قرار»','err');toast('اتحفظ بكود مكرر — شوف «تسجيلات محتاجة قرار»');npDupCheck();return}
     replacePatient(np);NAUTO.code=np.code;NAUTO.last=JSON.stringify([d.name,d.age,d.addr,d.hx,d.meds,d.chronic]);asLine('✓ اتحفظ — كود '+np.code+' '+asTime());npDupCheck()}
@@ -5317,11 +5388,23 @@ async function npAutoCommit(vw){
   const sig=JSON.stringify([d.name,d.age,d.addr,d.hx,d.meds,d.chronic]);
   if(sig!==NAUTO.last){
    NAUTO.last=sig;
-   const fields={name:d.name,age:d.age,addr:d.addr,hx:d.hx,meds:d.meds,chronic:d.chronic};
-   try{const np=await server('apiUpdatePatient',d.clinic,NAUTO.code,fields);if(np)replacePatient(np);asLine('✓ اتحفظ '+asTime())}
-   catch(e){asLine('⏳ هيتحفظ لما النت يرجع','off');
-    const _sp=findPatient(NAUTO.code);
-    enqEdit({eid:newEid(),key:'patient:'+d.clinic+':'+NAUTO.code.toUpperCase()+':auto',kind:'patient',clinic:d.clinic,code:NAUTO.code.toUpperCase(),vid:null,fields:fields,base:null,snap:_sp?{name:String(_sp.name||''),age:String(_sp.age||''),addr:String(_sp.addr||''),hx:String(_sp.hx||''),meds:String(_sp.meds||'')}:null,ts:Date.now(),status:'pending',err:''});}
+   /* v163: بنكتب بس الحقول اللي فيها قيمة واتغيرت فعلاً — الفاضي مايمسحش اللي موجود،
+      والاسم مايتكتبش فاضي */
+   const _cur=findPatient(NAUTO.code)||{};
+   const fields={};
+   ['name','age','addr','hx','meds'].forEach(function(k){
+    const v=String(d[k]==null?'':d[k]);
+    if(!v.trim())return;
+    if(v===String(_cur[k]==null?'':_cur[k]))return;
+    fields[k]=v;
+   });
+   if(Array.isArray(d.chronic)&&d.chronic.length&&JSON.stringify(d.chronic)!==JSON.stringify(_cur.chronic||[]))fields.chronic=d.chronic;
+   if(Object.keys(fields).length){
+    try{const np=await server('apiUpdatePatient',d.clinic,NAUTO.code,fields);if(np)replacePatient(np);asLine('✓ اتحفظ '+asTime())}
+    catch(e){asLine('⏳ هيتحفظ لما النت يرجع','off');
+     const _sp=findPatient(NAUTO.code);
+     enqEdit({eid:newEid(),key:'patient:'+d.clinic+':'+NAUTO.code.toUpperCase()+':auto',kind:'patient',clinic:d.clinic,code:NAUTO.code.toUpperCase(),vid:null,fields:fields,base:null,snap:_sp?{name:String(_sp.name||''),age:String(_sp.age||''),addr:String(_sp.addr||''),hx:String(_sp.hx||''),meds:String(_sp.meds||'')}:null,ts:Date.now(),status:'pending',err:''});}
+   }
   }
  }
  if(NAUTO.code&&d.hasVisit){                                    /* the optional first visit rides the same queue */
@@ -5561,7 +5644,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v162';
+const BUILD_TAG='v163';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
