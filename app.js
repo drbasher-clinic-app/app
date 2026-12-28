@@ -2024,7 +2024,9 @@ async function tplDel(id){
 /* ---- الروشتات الجاهزة جوه شاشة استكمال الملف ----
    الزرار جنب خانة Treatment بيفتح قايمة الروشتات، والاختيار بينزّل أدويتها على روشتة الزيارة
    اللي قدامه (npvRx) — ويفضل يعدّلها عادي. مابيلمسش روشتة شاشة الروشتة (rxItems). */
-function npvTplOpen(){
+let TPLTGT='npv';                 /* npv = استكمال الملف · ev = تعديل زيارة */
+function npvTplOpen(tgt){
+ TPLTGT=(tgt==='ev'?'ev':'npv');
  let ov=document.getElementById('tplpanel');if(ov)ov.remove();
  ov=document.createElement('div');ov.id='tplpanel';
  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70;display:flex;align-items:flex-end';
@@ -2048,8 +2050,32 @@ function npvTplList(){
    +'<div style="font-size:18px;color:#0b6e5d;font-weight:700">＋</div></div></div>';
  }).join('')+(TPL_SRC==='local'?'<div style="font-size:11px;color:#a16207;margin-top:6px">الروشتات دي محفوظة على الجهاز</div>':'');
 }
+/* شاشة تعديل الزيارة: الروشتة سطر لكل دوا — بنضيف نفس السطر اللي التطبيق بيكتبه وقت الحفظ */
+function evTplApply(t){
+ const ta=document.getElementById('evrx');if(!ta)return 0;
+ const items=t.items||[];let added=0;
+ const cur=ta.value.split('\n').map(function(x){return x.trim()}).filter(Boolean);
+ items.forEach(function(m){
+  if(!m||!m.n)return;
+  const nm=nName(m.n);
+  if(cur.some(function(x){return nName(x).indexOf(nm)>=0}))return;
+  const base=(m.n+' '+(m.d||'')+((FREQS.indexOf(m.f)>=0)?'':' '+(m.f||''))).replace(/\s+/g,' ').trim();
+  const fn=[m.freq,m.note].filter(Boolean).join('، ');
+  cur.push(base+(fn?' — '+fn:''));
+  added++;
+ });
+ if(added){ta.value=cur.join('\n');try{ta.dispatchEvent(new Event('input',{bubbles:true}))}catch(e){}}
+ return added;
+}
 function npvTplApply(id){
  const t=tplById(id);if(!t)return;
+ if(TPLTGT==='ev'&&document.getElementById('evrx')){   /* الهدف من الشاشة المفتوحة فعلاً، مش من آخر مرة */
+  const n=evTplApply(t);
+  const p2=document.getElementById('tplpanel');if(p2)p2.remove();
+  toast(n?('اتضاف '+n+' دوا للروشتة'):'أدوية الروشتة دي موجودة بالفعل');
+  if(n){try{server('apiTemplateUsed',t.id)}catch(e){}}
+  return;
+ }
  const items=t.items||[];let added=0;
  items.forEach(function(m){
   if(!m||!m.n)return;
@@ -3613,9 +3639,10 @@ function renderEditVisit(arg){
  <label class="fl">تاريخ الزيارة</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="evd" value="${esc(fmtD(v.d))}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right">
  ${T('evcc','الشكوى',v.cc)}${vitFieldsHTML(v)}${evPregUI(v)}${T('evexam','الفحص',v.exam)}${T('evimg','الأشعة / السونار',v.img)}${T('evlabs','التحاليل',v.labs,1)}<label class="fl">فحوصات مطلوبة</label><div class="dd"><input class="fi" id="evinv" dir="ltr" placeholder="اكتب اسم التحليل — CBC, ANA, vitamin D, سونار…" value="${esc(v.inv||'')}" oninput="invType('evinv')" onfocus="invType('evinv',1)" onblur="invHideLater('evinv')" autocomplete="off"><div class="ddlist" id="evinv-invlist" style="display:none"></div></div><div id="evinv-pick"></div>${T('evdx','التشخيص',v.dx,1)}
  <label class="fl">الروشتة (كل دواء في سطر)</label>
- <div style="display:flex;gap:8px;align-items:flex-start">
-  <div class="dd" style="flex:1"><input class="fi" id="evrxq" placeholder="اكتب أول حروف الدواء واختاره — بيتضاف في الروشتة تحت" oninput="evRxSearch(this.value)" onblur="ddCloseList('evrxq-list','evrxq')" autocomplete="off">
+ <div style="display:flex;gap:8px;align-items:stretch">
+  <div class="dd" style="flex:1;min-width:0"><input class="fi" id="evrxq" placeholder="اكتب أول حروف الدواء واختاره — بيتضاف في الروشتة تحت" oninput="evRxSearch(this.value)" onblur="ddCloseList('evrxq-list','evrxq')" autocomplete="off">
   <div class="ddlist" id="evrxq-list" style="display:none"></div></div>
+  <button type="button" class="btn s" id="evtplbtn" title="روشتات جاهزة" aria-label="روشتات جاهزة" style="flex:0 0 auto;width:46px;min-width:46px;padding:0;font-size:18px;line-height:1" onclick="npvTplOpen('ev')">📋</button>
  </div>
  <textarea class="fi" id="evrx" dir="ltr">${esc(rx||'')}</textarea>${T('evmeds','العلاج المنتظم (بيتحدّث في ملف المريض)',vm0,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}<div id="attbox-${v.id}"></div>
  <div style="height:6px"></div>
@@ -5688,7 +5715,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v164';
+const BUILD_TAG='v165';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
