@@ -3255,9 +3255,10 @@ function renderVisitForm(code){
   <div class="tw" id="vbf-warn" style="display:none"></div></div>
  <label class="fl">التشخيص (Diagnosis)</label><input class="fi" id="vdx" placeholder="مثال: GERD">
  <label class="fl">العلاج المكتوب في الزيارة (اختر من القايمة)</label>
- <div style="display:flex;gap:8px;align-items:flex-start">
-  <div class="dd style="flex:1" inline"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
+ <div style="display:flex;gap:8px;align-items:stretch">
+  <div class="dd" style="flex:1;min-width:0"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
   <div class="ddlist" id="npvrxl" style="display:none"></div></div>
+  <button type="button" class="btn s" id="vtplbtn" title="روشتات جاهزة" aria-label="روشتات جاهزة" style="flex:0 0 auto;width:46px;min-width:46px;padding:0;font-size:18px;line-height:1" onclick="npvTplOpen()">📋</button>
  </div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="vsafe"></div>
@@ -5715,7 +5716,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v165';
+const BUILD_TAG='v166';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`

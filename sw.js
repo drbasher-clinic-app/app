@@ -1,8 +1,8 @@
-const V='clinic-shell-v165';
+const V='clinic-shell-v166';
 /* الملفات الأساسية: بتتجاب من النت الأول كل مرة (لو النت شغال)، والكاش بديل بس لو النت وقع.
    ده بيمنع إن كاش قديم/ناقص يخلي التطبيق يفتح «offline» والنت شغال. */
 const CORE=['./','index.html','app.js','style.css','config.js'];
-const EXTRA=['manifest.webmanifest','icon-192.png','icon-192-maskable.png','icon-512.png','icon-512-maskable.png',
+const EXTRA=['padbg.js','manifest.webmanifest','icon-192.png','icon-192-maskable.png','icon-512.png','icon-512-maskable.png',
  'fonts/IBMPlexSansArabic-400.woff2','fonts/IBMPlexSansArabic-600.woff2','fonts/IBMPlexSansArabic-700.woff2',
  'fonts/ClinicSymbols-400.woff2','fonts/ClinicSymbols-600.woff2','fonts/Cairo-400-800.woff2'];
 const NETFIRST=['/sw.js','/','/index.html','/app.js','/style.css','/config.js','/manifest.webmanifest'];
@@ -34,11 +34,15 @@ self.addEventListener('fetch',e=>{
  e.respondWith((async()=>{
   const c=await caches.open(V);
   if(nf){
+   /* مهلة ٣ ثواني: لو النت ضعيف/مقطوع من غير ما يعلن، منقعدش نستنى — نفتح من الكاش فورًا */
+   const ac=new AbortController();const tm=setTimeout(()=>{try{ac.abort()}catch(_){}},3000);
    try{
-    const res=await fetch(r,{cache:'no-store'});
+    const res=await fetch(r,{cache:'no-store',signal:ac.signal});
+    clearTimeout(tm);
     if(res&&res.ok){try{c.put(r,res.clone())}catch(_){}}
     return res;
    }catch(err){
+    clearTimeout(tm);
     const hit=await c.match(r,{ignoreSearch:true})||(r.mode==='navigate'?await c.match('index.html'):null);
     return hit||new Response('مفيش نت — افتح التطبيق لما الاتصال يرجع',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
    }
@@ -46,6 +50,8 @@ self.addEventListener('fetch',e=>{
   const hit=await c.match(r,{ignoreSearch:true});
   const net=fetch(r).then(res=>{if(res&&res.ok)c.put(r,res.clone());return res}).catch(()=>null);
   if(hit){e.waitUntil(net);return hit}
+  const fb=r.mode==='navigate'?await c.match('index.html'):null;
+  if(fb){e.waitUntil(net);return fb}
   return (await net)||new Response('',{status:503});
  })());
 });
