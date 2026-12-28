@@ -1872,7 +1872,7 @@ function tplPanel(id){
  const items=t.items||[];
  const ov=document.createElement('div');ov.id='tplpanel';
  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70;display:flex;align-items:flex-end';
- ov.innerHTML='<div style="background:var(--card,#fff);width:100%;max-height:82vh;border-radius:16px 16px 0 0;padding:14px 14px 18px;overflow:auto;direction:rtl">'
+ ov.innerHTML='<div style="background:var(--t-card,#fff);color:var(--t-ink,#16222e);width:100%;max-height:82vh;border-radius:16px 16px 0 0;padding:14px 14px 18px;overflow:auto;direction:rtl">'
   +'<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="flex:1;font-size:14.5px;white-space:nowrap">روشتة جاهزة — '+esc(t.name)+'</b>'
   +'<button class="btn s" style="flex:0 0 auto;font-size:12px;padding:5px 9px" onclick="document.getElementById(\'tplpanel\').remove()">إغلاق</button></div>'
   +'<div style="font-size:11.5px;color:#789;margin-bottom:10px">'+items.length+' أدوية'+(t.updated?' · آخر تحديث '+esc(String(t.updated).slice(0,10)):'')+'</div>'
@@ -2020,6 +2020,49 @@ async function tplDel(id){
  catch(e){const loc=tplLocal().filter(function(x){return String(x.id)!==String(id)});tplLocalSave(loc);TEMPLATES=loc;toast('اتمسح من الجهاز')}
  TPLASK=null;const p=document.getElementById('tplpanel');if(p)p.remove();
  renderRx(rxCode);
+}
+/* ---- الروشتات الجاهزة جوه شاشة استكمال الملف ----
+   الزرار جنب خانة Treatment بيفتح قايمة الروشتات، والاختيار بينزّل أدويتها على روشتة الزيارة
+   اللي قدامه (npvRx) — ويفضل يعدّلها عادي. مابيلمسش روشتة شاشة الروشتة (rxItems). */
+function npvTplOpen(){
+ let ov=document.getElementById('tplpanel');if(ov)ov.remove();
+ ov=document.createElement('div');ov.id='tplpanel';
+ ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70;display:flex;align-items:flex-end';
+ ov.innerHTML='<div style="background:var(--t-card,#fff);color:var(--t-ink,#16222e);width:100%;max-height:82vh;border-radius:16px 16px 0 0;padding:14px 14px 18px;overflow:auto;direction:rtl">'
+  +'<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="flex:1;font-size:14.5px">روشتات جاهزة</b>'
+  +'<button class="btn s" style="flex:0 0 auto;font-size:12px;padding:5px 9px" onclick="document.getElementById(\'tplpanel\').remove()">إغلاق</button></div>'
+  +'<div id="tplplist" style="font-size:12.5px;color:#789;padding:6px 2px">⏳ بيحمّل الروشتات…</div></div>';
+ ov.addEventListener('click',function(e){if(e.target===ov)ov.remove()});
+ document.body.appendChild(ov);
+ tplLoad().then(function(){npvTplList()}).catch(function(){npvTplList()});
+}
+function npvTplList(){
+ const box=document.getElementById('tplplist');if(!box)return;
+ const t=TEMPLATES||[];
+ if(!t.length){box.innerHTML='<div style="padding:10px 2px;line-height:1.9;color:#556">مفيش روشتات جاهزة لسه.<br>افتح روشتة فيها الأدوية اللي بتتكرر واضغط «احفظ الروشتة دي كروشتة جاهزة».</div>';return}
+ box.innerHTML=t.map(function(x){
+  const n=String((x.items||[]).length).replace(/[0-9]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'[+d]});
+  return '<div class="rxitem" style="margin-bottom:6px;cursor:pointer" onclick="npvTplApply(\''+esc(String(x.id).replace(/'/g,''))+'\')">'
+   +'<div style="display:flex;align-items:center;gap:8px"><div class="tx"><div class="a">'+esc(x.name)+'</div>'
+   +'<div class="b">'+n+' أدوية'+(x.updated?' · آخر تحديث '+esc(String(x.updated).slice(0,10)):'')+'</div></div>'
+   +'<div style="font-size:18px;color:#0b6e5d;font-weight:700">＋</div></div></div>';
+ }).join('')+(TPL_SRC==='local'?'<div style="font-size:11px;color:#a16207;margin-top:6px">الروشتات دي محفوظة على الجهاز</div>':'');
+}
+function npvTplApply(id){
+ const t=tplById(id);if(!t)return;
+ const items=t.items||[];let added=0;
+ items.forEach(function(m){
+  if(!m||!m.n)return;
+  const s=(m.n+' '+(m.d||'')+((FREQS.indexOf(m.f)>=0)?'':' '+(m.f||''))).replace(/\s+/g,' ').trim();
+  if(npvRx.some(function(x){return nName(x.n)===nName(m.n)||nName(x.t)===nName(s)}))return;
+  const dg=DRUGS.find(function(d){return nName(d.n)===nName(m.n)});   /* نفس اللي بيحصل لما يختار الدوا بإيده */
+  npvRx.push({n:m.n,t:s,note:m.note||'',freq:m.freq||'',al:dg?dAllowed(dg):[],fixm:false,unv:dg?dUnv(dg):'',unc:dg?!dg.c:!m.g});
+  added++;
+ });
+ const p=document.getElementById('tplpanel');if(p)p.remove();
+ npvRxHTML();try{vAutoSoon()}catch(e){}try{npAutoSoon()}catch(e){}
+ toast(added?('اتضاف '+added+' دوا للروشتة'):'أدوية الروشتة دي موجودة بالفعل');
+ if(added){try{server('apiTemplateUsed',t.id)}catch(e){}}
 }
 
 /* ================= VIEWS ================= */
@@ -2550,9 +2593,10 @@ function renderAddPatient(code){
  <div id="npvinv-pick"></div>
  <label class="fl">Plan — الخطة</label><textarea class="fi" id="npvplan" placeholder="مثال: تعديل جرعة، دايت، متابعة بعد أسبوعين"></textarea>
  <label class="fl">Treatment — الروشتة (اختر من القايمة)</label>
- <div style="display:flex;gap:8px;align-items:flex-start">
-  <div class="dd style="flex:1" inline"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
+ <div style="display:flex;gap:8px;align-items:stretch">
+  <div class="dd" style="flex:1;min-width:0"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
   <div class="ddlist" id="npvrxl" style="display:none"></div></div>
+  <button type="button" class="btn s" id="npvtplbtn" title="روشتات جاهزة" aria-label="روشتات جاهزة" style="flex:0 0 auto;width:46px;min-width:46px;padding:0;font-size:18px;line-height:1" onclick="npvTplOpen()">📋</button>
  </div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="npsafe"></div>
@@ -5644,7 +5688,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v163';
+const BUILD_TAG='v164';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
