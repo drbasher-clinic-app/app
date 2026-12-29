@@ -282,12 +282,19 @@ const CHRONIC2INV={dm:'dm',htn:'htn',ihd:'ihd',hf:'hf',ckd:'ckd',asthma:'chest',
 let invState={};
 /* ---- التحاليل المطلوبة: البحث العام هو نفس خانة الفحص على الشاشة — تكتب، تختار، والاسم يفضل مكتوب فيها ---- */
 let INVMATCH={};
+let INVSEL={};                                  /* التحاليل المختارة لكل خانة — الخانة بقت بحث بس، والمختار بيتحفظ من هنا */
 function invInit(tid,clinic){
  invState[tid]={manual:false,clinic:clinic||null};
  const host=document.getElementById(tid+'-pick');if(!host)return;
- host.innerHTML=`<select class="fi" id="${tid}-invsel" style="margin-top:6px" onchange="invState['${tid}'].manual=true;invShow('${tid}',this.value)"></select>
+ host.innerHTML=`<div class="chiprow" id="${tid}-invchips" style="margin-top:6px;display:none"></div>
+ <select class="fi" id="${tid}-invsel" style="margin-top:6px" onchange="invState['${tid}'].manual=true;invShow('${tid}',this.value)"></select>
  <div class="chk-grid" id="${tid}-invpanel" style="margin-top:6px"></div>
  <div class="chk-grid" id="${tid}-usual" style="margin-top:6px"></div>`;
+ /* اللي جاي من زيارة قديمة بيتفك شرائح، والخانة تبقى بحث بس */
+ const inp0=document.getElementById(tid);
+ INVSEL[tid]=inp0?invSegs(inp0.value):[];
+ if(inp0)inp0.value='';
+ invChipsRender(tid);
  invFreqRender(tid);
  try{invRefresh(tid)}catch(e){}
 }
@@ -295,9 +302,7 @@ function invInit(tid,clinic){
 function invSegs(v){return String(v==null?'':v).split(/\s+-\s+|,|\u060C|\/|\+|؛|;/).map(x=>x.trim()).filter(Boolean)}
 function invQuery(tid){
  const inp=document.getElementById(tid);if(!inp)return '';
- const raw=String(inp.value||'');if(!raw.trim())return '';
- const segs=raw.split(/\s+-\s+|,|\u060C|\/|\+|؛|;/);
- return String(segs[segs.length-1]||'').trim();
+ return String(inp.value||'').trim();           /* الخانة بحث بس — المختار بيتحفظ من INVSEL */
 }
 /* بحث واحد في كل أقسام التحاليل، والنتايج مرتبة: المطابق بالحرف الأول */
 function invMatch(t,limit){
@@ -327,6 +332,36 @@ function invAll(){
  for(const g of INVEST_GROUPS){const tests=g[2]||[];for(const t of tests){if(seen.has(t))continue;seen.add(t);out.push({t:t,s:g[1]})}}
  return out;
 }
+/* ---- المختار بيتحفظ هنا، والخانة بقت بحث بس: تختار، الخانة تتفضى، والمؤشر يفضل جواها ---- */
+function invSel(tid){if(!INVSEL[tid])INVSEL[tid]=[];return INVSEL[tid]}
+function invSelHas(tid,test){const k=String(test||'').toLowerCase();return invSel(tid).some(function(x){return String(x).toLowerCase()===k})}
+function invSelAdd(tid,test){const t=String(test==null?'':test).trim();if(!t)return;if(!invSelHas(tid,t))invSel(tid).push(t)}
+function invSelDel(tid,test){const k=String(test||'').toLowerCase();INVSEL[tid]=invSel(tid).filter(function(x){return String(x).toLowerCase()!==k})}
+function invChipsRender(tid){
+ const el=document.getElementById(tid+'-invchips');if(!el)return;
+ const l=invSel(tid);
+ el.style.display=l.length?'flex':'none';
+ el.innerHTML=l.map(function(t,i){return `<span class="chipbtn on" style="display:inline-flex;align-items:center;gap:6px;max-width:100%"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t)}</span><span onclick="invChipDel('${tid}',${i})" style="cursor:pointer;font-weight:800;padding:0 2px">✕</span></span>`}).join('');
+}
+function invChipDel(tid,i){
+ const l=invSel(tid),t=l[i];if(t==null)return;
+ invSelDel(tid,t);invChipsRender(tid);invFreqRender(tid);
+ const sel=document.getElementById(tid+'-invsel');if(sel)invShow(tid,sel.value);
+}
+/* القيمة اللي بتتحفظ: نفس الشكل القديم «A - B - C» + أي نص حر لسه مكتوب في الخانة */
+function invValue(tid){
+ const inp=document.getElementById(tid);
+ const free=String(inp&&inp.value||'').trim();
+ const out=invSel(tid).slice();
+ if(free&&!out.some(function(x){return String(x).toLowerCase()===free.toLowerCase()}))out.push(free);
+ return out.join(' - ');
+}
+function invSetValue(tid,text){
+ INVSEL[tid]=invSegs(text);
+ const inp=document.getElementById(tid);if(inp)inp.value='';
+ invChipsRender(tid);invFreqRender(tid);
+ const sel=document.getElementById(tid+'-invsel');if(sel)invShow(tid,sel.value);
+}
 function invRowsHTML(tid,rows){
  return rows.length?rows.map((r,i)=>`<div class="it" onmousedown="event.preventDefault()" onclick="invPickInline('${tid}',${i})">${esc(r.t)}<small>${esc(r.s)}</small></div>`).join('')
   :`<div class="it" style="color:#7c2d12">مفيش تحليل بالاسم ده في القايمة — كمّل كتابته في الخانة وهو هيتحفظ زي ما هو</div>`;
@@ -352,12 +387,13 @@ function invHideLater(tid){setTimeout(()=>{const b=document.getElementById(tid+'
 function invPickInline(tid,i){
  const r=(INVMATCH[tid]||[])[i];if(!r)return;
  const inp=document.getElementById(tid);if(!inp)return;
- const segs=invSegs(inp.value);
- if(segs.length)segs.pop();                                    /* آخر جزء هو اللي كان بيتكتب */
- if(!segs.some(x=>x.toLowerCase()===String(r.t).toLowerCase()))segs.push(r.t);
- inp.value=segs.join(' - ')+' - ';
+ invSelAdd(tid,r.t);
+ inp.value='';                                                 /* الخانة تتفضى عشان يكتب اللي بعده على طول */
  const box=document.getElementById(tid+'-invlist');if(box){box.style.display='none';box.innerHTML=''}
+ invChipsRender(tid);
  invFreqRender(tid);
+ const sel=document.getElementById(tid+'-invsel');
+ if(sel)invShow(tid,sel.value);                                /* التحليل المختار بيتعلّم في قسمه */
  try{npSafetyRefresh()}catch(e){}
  try{inp.focus()}catch(e){}
 }
@@ -434,26 +470,19 @@ function invFreqRender(tid){
  el.innerHTML=invFreqHTML(tid);}
 function invFreqHTML(tid){
  const f=invFreq(invFreqClinic(tid));if(!f.length)return '';
- const inp=document.getElementById(tid);
- const have=inp?String(inp.value).split(/[,\u060C\/]| - |\+/).map(function(x){return nName(x);}):[];
+ const have=invSel(tid).map(function(x){return nName(x);});
  return f.map(function(x){return `<label class="chk"><input type="checkbox" ${have.indexOf(x.k)>=0?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${esc(x.label)}"> ${esc(x.label)}</label>`;}).join('');
 }
 function invShow(tid,gid){
  const sr=document.getElementById(tid+'-invsrch');if(sr)sr.value='';
  const g=INVEST_GROUPS.find(x=>x[0]===gid);if(!g)return;
- const inp=document.getElementById(tid);
- const cur=' '+inp.value.toLowerCase()+' ';
  invFreqRender(tid);
- document.getElementById(tid+'-invpanel').innerHTML=g[2].map(t=>`<label class="chk"><input type="checkbox" ${cur.includes(t.toLowerCase())?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${t}"> ${t}</label>`).join('');}
+ document.getElementById(tid+'-invpanel').innerHTML=g[2].map(t=>`<label class="chk"><input type="checkbox" ${invSelHas(tid,t)?'checked':''} onchange="invTick('${tid}',this.dataset.t,this.checked)" data-t="${t}"> ${t}</label>`).join('');}
 function invTick(tid,test,on){
- const inp=document.getElementById(tid);
- let parts=inp.value.split(' - ').map(s=>s.trim()).filter(Boolean);
- const i=parts.findIndex(p=>p.toLowerCase()===test.toLowerCase());
- if(on&&i<0)parts.push(test);
- if(!on&&i>=0)parts.splice(i,1);
- inp.value=parts.join(' - ');invFreqRender(tid);
+ if(on)invSelAdd(tid,test);else invSelDel(tid,test);
+ invChipsRender(tid);invFreqRender(tid);
  const sel=document.getElementById(tid+'-invsel');
- if(sel){const sr=document.getElementById(tid+'-invsrch');if(sr&&sr.value.trim())invSearch(tid,sr.value);else invShow(tid,sel.value);}}
+ if(sel)invShow(tid,sel.value);}
 let TOKSHORT=false;
 function menuRefresh(){
  const b=document.getElementById('bkline');
@@ -3732,9 +3761,9 @@ function renderEditVisit(arg){
    const r=g('evrx').split('\n').map(x=>x.trim()).filter(Boolean);
    const md=mergeMeds(g('evmeds'),EDRX.filter(x=>x.reg).map(x=>x.t));
    const _pg=evPregRead(v);
-   return {d:parseD(g('evd')),cc:g('evcc')||'—',vit:readVitFields(),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:g('evinv'),dx:g('evdx')||'—',rx:r.length?r:[],notes:(_pg?_pg+'\n':'')+medsNotes([pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n'),md)}},
+   return {d:parseD(g('evd')),cc:g('evcc')||'—',vit:readVitFields(),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:invValue('evinv'),dx:g('evdx')||'—',rx:r.length?r:[],notes:(_pg?_pg+'\n':'')+medsNotes([pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n'),md)}},
   write:f=>{const S=(id,val)=>{document.getElementById(id).value=val==null?'':val};
-   S('evd',fmtD(f.d));S('evcc',f.cc);writeVitFields(f.vit);S('evexam',f.exam);S('evimg',f.img);S('evlabs',f.labs);S('evinv',f.inv);S('evdx',f.dx);
+   S('evd',fmtD(f.d));S('evcc',f.cc);writeVitFields(f.vit);S('evexam',f.exam);S('evimg',f.img);S('evlabs',f.labs);invSetValue('evinv',f.inv);S('evdx',f.dx);
    S('evrx',(Array.isArray(f.rx)?f.rx:[f.rx||'']).join('\n'));
    const m2=String(f.notes||'').match(/^\s*Plan:\s*(.+)$/mi);S('evplan',m2?m2[1].trim():'');
    S('evmeds',medsOf(f)||String(p.meds||''));
@@ -5311,7 +5340,7 @@ function visitFormData(code){
  const p=findPatient(code);
  const v={d:parseD(g('vd'))||todayStr(),
   cc:(()=>{const r=(document.querySelector('input[name=vreason]:checked')||{}).value||'';const c=g('vcc');return c?(r?r+' — '+c:c):r})(),
-  vit:g('vvit'),exam:g('vexam'),img:g('vimg'),labs:g('vlabs'),inv:g('vinv'),dx:g('vdx')||'—',
+  vit:g('vvit'),exam:g('vexam'),img:g('vimg'),labs:g('vlabs'),inv:invValue('vinv'),dx:g('vdx')||'—',
   rx:(()=>{const a=dedupeRx(npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')}));return a.length?a:[]})(),
   notes:[g('vplan')?'Plan: '+g('vplan').replace(/\s*\n+\s*/g,' / '):'',''].filter(Boolean).join('\n')};
  const nf={preg:!!(document.getElementById('vpreg')||{}).checked,week:+((document.getElementById('vpregw')||{}).value||0)||0,
@@ -5442,7 +5471,7 @@ function npFormData(){
  const plan=g('npvplan').replace(/\s*\n+\s*/g,' / ');if(plan)noteLines.push('Plan: '+plan);
  if(String(medsParts.join(' + ')).trim())noteLines.push('Meds: '+medsParts.join(' + ').trim());
  const rxArr=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')+rxKindTxt(x)});
- const v={d:todayStr(),cc:g('npvcc')||'—',vit:vitParts.join(', '),exam:g('npvexam'),labs:g('npvlabs'),img:g('npvimg'),inv:g('npvinv'),dx:g('npvdx')||'—',rx:rxArr.length?rxArr:[],notes:noteLines.join('\n')};
+ const v={d:todayStr(),cc:g('npvcc')||'—',vit:vitParts.join(', '),exam:g('npvexam'),labs:g('npvlabs'),img:g('npvimg'),inv:invValue('npvinv'),dx:g('npvdx')||'—',rx:rxArr.length?rxArr:[],notes:noteLines.join('\n')};
  const hasVisit=!!(g('npvcc')||v.vit||v.exam||v.labs||v.img||v.inv||g('npvdx')||rxArr.length||noteLines.length);
  const ageN=(numOf(g('npage'))!=null?String(numOf(g('npage'))):g('npage'));
  return {clinic:clinic,name:g('npname'),code:g('npcode'),age:ageN,addr:g('npaddr'),hx:hxLines.join('\n'),meds:medsParts.join(' + '),chronic:chronic,v:v,hasVisit:hasVisit};
@@ -5729,8 +5758,7 @@ function init(){
   document.getElementById('npvlabs').value='HbA1c 8.9% (1/2026)';document.getElementById('npvimg').value='Abdominal US: fatty liver grade I';
   document.getElementById('npvpl').value='1. Uncontrolled T2DM  2. HTN uncontrolled  3. Fatty liver';
   document.getElementById('npvdx').value='T2DM uncontrolled + HTN stage 2';
-  document.getElementById('npvinv').value='CBC - lipid profile - urine albumin/creatinine';
-  invRefresh('npvinv');
+  invSetValue('npvinv','CBC - lipid profile - urine albumin/creatinine');
   invTick('npvinv','HbA1c',true);invTick('npvinv','Fundus examination',true);invTick('npvinv','Urine albumin/creatinine',true);
   invShow('npvinv','dm');
   document.getElementById('npvplan').value='زيادة جرعة علاج السكر، ضبط الضغط، دايت، متابعة بعد أسبوعين بالتحاليل';
@@ -5789,7 +5817,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v168';
+const BUILD_TAG='v169';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
