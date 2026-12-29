@@ -1926,10 +1926,34 @@ async function dupDelete(i){
 let TEMPLATES=[],TPL_SRC='server',TPL_LOADING=false;
 function tplLocal(){try{return JSON.parse(localStorage.getItem('clinic_tpls')||'[]')}catch(e){return []}}
 function tplLocalSave(a){try{localStorage.setItem('clinic_tpls',JSON.stringify(a))}catch(e){}}
+/* القالب اللي اتحفظ على الجهاز بسبب النت بيتسجل هنا، وبيترفع للسيرفر أول ما الشبكة ترجع */
+function tplPend(){try{return JSON.parse(localStorage.getItem('clinic_tpls_pending')||'[]')}catch(e){return []}}
+function tplPendSave(a){try{localStorage.setItem('clinic_tpls_pending',JSON.stringify(a))}catch(e){}}
+function tplPendAdd(t){
+ if(!t||!String(t.name||'').trim())return;
+ const a=tplPend();const i=a.findIndex(function(x){return dupNorm(x.name)===dupNorm(t.name)});
+ const row={name:t.name,items:t.items||[]};
+ if(i>=0)a[i]=row;else a.push(row);
+ tplPendSave(a);
+}
+let TPL_FLUSHING=false;
+async function tplFlush(){
+ if(TPL_FLUSHING)return;
+ const a=tplPend();if(!a.length)return;
+ TPL_FLUSHING=true;
+ const left=[];
+ for(const t of a){
+  try{await server('apiSaveTemplate',{id:'',name:t.name,items:t.items||[]})}
+  catch(e){left.push(t)}
+ }
+ tplPendSave(left);TPL_FLUSHING=false;
+ if(left.length<a.length){try{await tplLoad(true)}catch(e){}}
+}
 let TPL_LOADED=false;
 async function tplLoad(force){
  if(TPL_LOADED&&!force)return TEMPLATES;
- try{const r=await server('apiTemplates');TEMPLATES=Array.isArray(r)?r:tplLocal();TPL_SRC='server';TPL_LOADED=true}
+ try{const r=await server('apiTemplates');TEMPLATES=Array.isArray(r)?r:tplLocal();TPL_SRC='server';TPL_LOADED=true;
+  try{tplFlush()}catch(e){}}
  catch(e){TEMPLATES=tplLocal();TPL_SRC='local'}
  return TEMPLATES;
 }
@@ -2013,7 +2037,7 @@ async function tplSaveCommit(){
   toast('اتحفظت: '+nm);
  }catch(e){
   const loc=tplLocal();loc.push({id:'L'+Date.now(),name:nm,items:items,updated:cairoNow()});
-  tplLocalSave(loc);TEMPLATES=loc;TPL_SRC='local';
+  tplLocalSave(loc);TEMPLATES=loc;TPL_SRC='local';tplPendAdd({name:nm,items:items});
   toast('اتحفظت على الجهاز (السيرفر محتاج تحديث)');
  }
  const b=document.getElementById('tplsavebox');if(b){b.style.display='none';b.innerHTML=''}
@@ -2021,10 +2045,17 @@ async function tplSaveCommit(){
 }
 /* تعديل القالب في شاشة لوحده — مش بيلمس الروشتة اللي قدام الدكتور */
 let TPLE_ID='',TPLE_NAME='',TPLE_ITEMS=[],TPLE_HITS=[];
+/* ---- زرار «روشتة جاهزة جديدة» من القائمة: نفس شاشة التعديل بس فاضية ---- */
+let TPLE_NEW=false;
+function tplNew(){
+ TPLE_ID='';TPLE_NAME='';TPLE_ITEMS=[];TPLE_HITS=[];TPLE_NEW=true;
+ try{tplLoad()}catch(e){}
+ go('edittpl','NEW');
+}
 function tplEdit(id){
  const t=tplById(id);if(!t)return;
  const p=document.getElementById('tplpanel');if(p)p.remove();
- TPLE_ID=String(t.id);TPLE_NAME=String(t.name||'');
+ TPLE_ID=String(t.id);TPLE_NEW=false;TPLE_NAME=String(t.name||'');
  TPLE_ITEMS=(t.items||[]).map(function(m){return {n:m.n,d:m.d||'',f:m.f||'',freq:m.freq||'',note:m.note||'',g:m.g||''}});
  TPLE_HITS=[];
  go('edittpl',TPLE_ID);
@@ -2041,7 +2072,9 @@ function tpleSearch(q){
  l.innerHTML=TPLE_HITS.map(function(d,i){return '<div class="it" onclick="tpleAdd('+i+')">'+esc(d.n||'')+'</div>'}).join('');
  l.style.display='block';
 }
+function tpleSyncName(){const i=document.getElementById('tple-name');if(i)TPLE_NAME=String(i.value||'')}
 function tpleAdd(i){
+ tpleSyncName();                                  /* الاسم اللي مكتوب ما يضيعش لما الشاشة تعيد الرسم */
  const d=TPLE_HITS[i];if(!d)return;
  if(TPLE_ITEMS.some(function(x){return nName(x.n)===nName(d.n)})){toast('الدوا ده موجود في القالب');return}
  const g=(String(d.c||'').split('|')[0]||'').trim();
@@ -2050,23 +2083,33 @@ function tpleAdd(i){
  const l=document.getElementById('tple-list');if(l){l.style.display='none';l.innerHTML=''}
  renderEditTpl(TPLE_ID);
 }
-function tpleDel(i){TPLE_ITEMS.splice(i,1);renderEditTpl(TPLE_ID)}
-function tpleBack(){if(rxCode){go('rx',rxCode)}else{go('home')}}
+function tpleDel(i){tpleSyncName();TPLE_ITEMS.splice(i,1);renderEditTpl(TPLE_ID)}
+function tpleBack(){if(TPLE_NEW){TPLE_NEW=false;TPLE_ID='';TPLE_ITEMS=[];go('home');return}if(rxCode){go('rx',rxCode)}else{go('home')}}
 async function tpleSave(){
+ tpleSyncName();
  const nm=String(((document.getElementById('tple-name')||{}).value)||'').trim();
  if(!nm){toast('اكتب اسم للقالب');return}
  if(!TPLE_ITEMS.length){toast('القالب مفيهوش أدوية');return}
+ let id=String(TPLE_ID||'');
+ if(!id){
+  if(!TPL_LOADED){try{await tplLoad()}catch(e){}}
+  const same=(TEMPLATES||[]).filter(function(t){return dupNorm(t.name)===dupNorm(nm)})[0];   /* نفس الاسم: بيحدّث بدل ما يعمل نسخة */
+  if(same)id=String(same.id);
+ }
  try{
-  await server('apiSaveTemplate',{id:TPLE_ID,name:nm,items:TPLE_ITEMS});await tplLoad(true);TPL_SRC='server';toast('اتحدّث القالب');
-  TPLE_ID='';TPLE_ITEMS=[];tpleBack();
+  await server('apiSaveTemplate',{id:id,name:nm,items:TPLE_ITEMS});await tplLoad(true);TPL_SRC='server';
+  toast(id?'اتحدّث القالب':'اتحفظت — هتلاقيها في روشتات جاهزة جوه شاشة الروشتة');
+  TPLE_ID='';TPLE_ITEMS=[];TPLE_NEW=false;tpleBack();
  }catch(e){
-  const loc=tplLocal();const i2=loc.findIndex(function(x){return String(x.id)===String(TPLE_ID)});
-  if(i2>=0){loc[i2]={id:TPLE_ID,name:nm,items:TPLE_ITEMS,updated:cairoNow()};tplLocalSave(loc);TEMPLATES=loc;TPL_SRC='local';toast('اتحدّث على الجهاز (السيرفر محتاج تحديث)');TPLE_ID='';TPLE_ITEMS=[];tpleBack()}
+  const loc=tplLocal();const i2=loc.findIndex(function(x){return String(x.id)===String(id)});
+  if(i2>=0){loc[i2]={id:id,name:nm,items:TPLE_ITEMS,updated:cairoNow()};tplLocalSave(loc);TEMPLATES=loc;TPL_SRC='local';toast('اتحدّث على الجهاز (السيرفر محتاج تحديث)');TPLE_ID='';TPLE_ITEMS=[];TPLE_NEW=false;tpleBack()}
+  else if(!id){loc.push({id:'L'+Date.now(),name:nm,items:TPLE_ITEMS,updated:cairoNow()});tplLocalSave(loc);TEMPLATES=loc;TPL_SRC='local';tplPendAdd({name:nm,items:TPLE_ITEMS});toast('اتحفظت على الجهاز (السيرفر محتاج تحديث)');TPLE_ID='';TPLE_ITEMS=[];TPLE_NEW=false;tpleBack()}
   else toast('مش قادر يحفظ: '+(e&&e.message?e.message:e),'err');
  }
 }
 function renderEditTpl(id){
- setTop(`<button class="back" onclick="tpleBack()">→</button><div class="ptitle"><div class="nm">تعديل روشتة جاهزة</div><div class="meta">التعديل هنا لوحده — الروشتة اللي قدامك مش بتتلمس</div></div>`);
+ const _isNew=!TPLE_ID;
+ setTop(`<button class="back" onclick="tpleBack()">→</button><div class="ptitle"><div class="nm">${_isNew?'روشتة جاهزة جديدة':'تعديل روشتة جاهزة'}</div><div class="meta">${_isNew?'اسم الروشتة + الأدوية — وتظهر في «روشتات جاهزة» جوه شاشة الروشتة':'التعديل هنا لوحده — الروشتة اللي قدامك مش بتتلمس'}</div></div>`);
  app.innerHTML=`
  <label class="fl">اسم الروشتة الجاهزة</label>
  <input class="fi" id="tple-name" value="${esc(TPLE_NAME)}" style="margin-bottom:10px">
@@ -2077,8 +2120,8 @@ function renderEditTpl(id){
  <div id="tple-items">${TPLE_ITEMS.map(function(m,i){return `<div class="rxitem"><div class="tx" style="flex:1"><div class="a">${esc(m.n||'')}</div><div class="b">${esc(m.d||'')}${m.f?' · '+esc(m.f):''}${m.freq?' · '+esc(m.freq):''}</div></div>
    <button class="btn s" style="flex:0 0 auto;padding:6px 10px;font-size:12px" onclick="tpleDel(${i})">✕</button></div>`}).join('')||'<div class="empty" style="padding:10px">القالب فاضي — زوّد دواء من فوق</div>'}</div>
  <div style="height:10px"></div>
- <button class="btn p" style="width:100%;padding:12px;font-size:14px;font-weight:700" onclick="tpleSave()">حفظ التعديل</button>
- <button class="btn s" style="width:100%;margin-top:8px;padding:11px" onclick="tpleBack()">إلغاء والرجوع</button>`;
+ <button class="btn p" style="width:100%;padding:12px;font-size:14px;font-weight:700" onclick="tpleSave()">${_isNew?'حفظ الروشتة':'حفظ التعديل'}</button>
+ <button class="btn s" style="width:100%;margin-top:8px;padding:11px" onclick="tpleBack()">${_isNew?'إلغاء':'إلغاء والرجوع'}</button>`;
 }
 async function tplUpdate(id,nmIn,itemsIn){
  const i=document.getElementById('tplname');const nm=nmIn||(i?String(i.value||'').trim():'');
@@ -2511,6 +2554,7 @@ function renderHome(){
   <div style="font-weight:700;margin-bottom:10px">الملفات</div>
   <button class="btn ${oldOnly?'p':'s'}" style="width:100%;margin-bottom:8px;font-size:13px" onclick="toggleMenu(false);oldFilesMenu()">🧾 ملفات قديمة محتاجة مراجعة (${oldN})${oldOnly?' — عرض الكل':''}</button>
   <button class="btn s" style="width:100%;margin-bottom:8px;font-size:13px" onclick="toggleMenu(false);go('mydrugs')">💊 الأدوية الجديدة (${myDrugs().length})</button>
+  <button class="btn s" style="width:100%;margin-bottom:8px;font-size:13px" onclick="toggleMenu(false);tplNew()">＋ روشتة جاهزة جديدة</button>
   <button class="btn ${dupCount()?'p':'s'}" style="width:100%;margin-bottom:8px;font-size:13px" onclick="toggleMenu(false);go('dupq')">⚠️ تسجيلات محتاجة قرار (${dupCount()})</button>
   <button class="btn s" style="width:100%;margin-bottom:12px;font-size:12.5px" onclick="toggleMenu(false);copyAddedDrugs()">📋 انسخ كل اللي ضفته</button>
   <div style="font-weight:700;margin-bottom:12px">نسخ احتياطية</div>
@@ -5817,7 +5861,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v169';
+const BUILD_TAG='v170';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
