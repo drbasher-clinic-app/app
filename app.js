@@ -44,22 +44,72 @@ const INVEST_GROUPS=[
  ['img','أشعة وتصوير (Imaging)',['Chest X-ray','Abdominal ultrasound','Pelvic ultrasound','Thyroid ultrasound','Neck Doppler','Venous Doppler (lower limbs)','Arterial Doppler (lower limbs)','Renal ultrasound','Echo','CT brain','CT chest','CT abdomen + pelvis','CT with contrast','MRI brain','MRI spine','MRI abdomen','MRCP','Upper GI endoscopy','Colonoscopy','Bronchoscopy','PET-CT','Bone scan']]];
 const INVEST_KW={dm:['dm','diabetes','سكر'],htn:['htn','hypertens','ضغط'],ihd:['ihd','angina','ischem','شرايين'],hf:['heart failure','هبوط'],ckd:['ckd','renal','kidney','كلي'],liver:['liver','hepat','كبد'],thyroid:['thyroid','غدة'],anemia:['anemia','anaemia','أنيميا','انيميا'],chest:['asthma','copd','ربو','صدر'],fever:['fever','infect','سخون'],immuno:['lupus','sle','autoimmun','rheum','vasculitis','sjogren','scleroderma','مناعة','روماتيزم','ذئبة'],celiac:['celiac','coeliac','سيلياك','gluten'],gi:['gerd','dyspepsia','pylori','ibs','crohn','colitis','gastr','هضم','معدة','قولون'],haem:['anemia','thalass','leuk','lymphoma','pancytopenia','thrombocytop','دم'],coag:['dvt','pulmonary embol','thrombo','coagul','تجلط'],endo:['cushing','addison','pcos','prolactin','hyperthyroid','adrenal','pituitary','غدد'],cardiac:['chest pain','palpitation','afib','arrhythm','cardiomyop','قلب'],renal:['aki','nephr','proteinuria','hyperkal','hyponat','كلى'],liver2:['cirrhosis','hepatitis','hcv','hbv','nafld','fatty liver','jaundice','تليف'],inf:['tb','tuberc','typhoid','brucell','hiv','malaria','bilharz','pneumonia','uti','سل','تيفود'],neuro:['stroke','epilep','migraine','neuropath','parkinson','dementia','سكتة','صرع'],pulm:['ild','pulmonary fibrosis','pneumonia','bronchiect','osa','رئوي'],bone:['osteopor','gout','arthritis','هشاشة','نقرس'],tumor:['cancer','tumor','malignan','mass','ورم']};
 
-/* ---- الأمراض المزمنة: تسمية إنجليزي، المدة بالشهور، أكتر من دوا لنفس المرض، ومرض جديد يتضاف للقايمة ---- */
+/* ---- الأمراض المزمنة: تسمية إنجليزي، المدة بالسنة، أكتر من دوا لنفس المرض، ومرض جديد يتضاف للقايمة ---- */
 const CHCUSTOM_KEY='clinic_chronic_custom_v1';
 let NCHX=[];
-/* المدة بالشهور: رقم صغير = شهور، ورقم كبير (سنة كاملة) بيتساب زي ما هو */
+/* ---- مدة المرض بالسنة (طلب د. محمد ٢٩/١٢: «التاريخ المرضي بالسنة مش بالشهر») ----
+   الشيت فيه قيم قديمة كتير مكتوبة بالشهور («24 شهر» / «6 شهور» / «شهرين») أو سنة بداية («2019»).
+   القيمة المخزّنة مش بتتغير خالص — التحويل للعرض بس، والمدخلات الجديدة بتتكتب بالسنة. */
+function chDigits(s){return String(s==null?'':s).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-1632)).replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-1776)).trim()}
+/* الشهور من قيمة مخزّنة: رقم 1–999 = شهور (عُرف التطبيق القديم) · 1000+ = سنة بداية · نص حر → null */
+function chStoredMonths(v){
+ const t=chDigits(v);if(!t)return null;
+ let m=t.match(/^(\d+(?:[.,]\d+)?)$/);
+ if(m){const n=parseFloat(m[1].replace(',','.'));if(!(n>0)||n>=1000)return null;return Math.round(n)}
+ m=t.match(/^(\d+(?:[.,]\d+)?)\s*(\S+)$/);
+ if(m){
+  const n=parseFloat(m[1].replace(',','.')),u=m[2].toLowerCase();
+  if(!(n>0))return null;
+  if(/^(شهور|شهورا|شهر|شهرا|months?|mo|m)$/.test(u))return Math.round(n);
+  if(/^(سنوات|سنين|سنة|سنه|years?|yrs?|y)$/.test(u))return Math.round(n*12);
+  return null;
+ }
+ if(t==='شهر')return 1;
+ if(t==='شهرين'||t==='شهران')return 2;
+ if(t==='سنة'||t==='سنه')return 12;
+ if(t==='سنتين'||t==='سنتان')return 24;
+ return null;
+}
+/* الشهور من اللي بيتكتب في الخانة دلوقتي: رقم مجرّد = سنين («5» = ٥ سنين)، واللي فيه «شهر» يفضل شهور */
+function chInputMonths(v){
+ const t=chDigits(v);if(!t)return null;
+ const bare=t.match(/^(\d+(?:[.,]\d+)?)$/);
+ if(bare){
+  const n=parseFloat(bare[1].replace(',','.'));
+  if(!(n>0))return null;
+  if(n>=1900&&n<=2100)return null;          /* سنة بداية (2019) — بتتساب زي ما هي */
+  return Math.round(n*12);
+ }
+ return chStoredMonths(t);
+}
+/* الصياغة: أقل من سنة تفضل شهور · سنة واحدة · سنتين · ٣–١٠ سنوات · ١١+ سنة */
+function chYearsTxt(months){
+ const m=Math.max(0,Math.round(months));
+ if(m<12){if(m<=1)return 'شهر';if(m===2)return 'شهرين';return m<=10?(m+' شهور'):(m+' شهر')}
+ const y=Math.max(1,Math.round(m/12));
+ if(y===1)return 'سنة واحدة';
+ if(y===2)return 'سنتين';
+ return y<=10?(y+' سنوات'):(y+' سنة');
+}
+/* العرض في كارت الملف والتقرير — القيمة المخزّنة زي ما هي، والمجهول (سنة بداية/نص حر) بيتساب زي ما هو */
+function chDur(v){
+ const t=String(v==null?'':v).trim();
+ if(!t)return '';
+ const m=chStoredMonths(t);
+ return m==null?t:chYearsTxt(m);
+}
+/* وقت الحفظ: اللي بيتكتب بالسنة بيتحوّل لنص واضح بالسنة، ومفيش تغيير في مكان التخزين */
 function chSince(v){
  const t=String(v==null?'':v).trim();
  if(!t)return '';
- if(/^\d+$/.test(t)){
-  const n=parseInt(t,10);
-  if(n>=100)return t;
-  if(n<=0)return t;
-  if(n===1)return 'شهر';
-  if(n===2)return 'شهرين';
-  return n<=10?(n+' شهور'):(n+' شهر');
- }
- return t;
+ const m=chInputMonths(t);
+ return m==null?t:chYearsTxt(m);
+}
+/* الخانة بتورّي تفسيرها لما تسيبها: «3» تبقى «3 سنوات»، و«6 شهور» تفضل زي ما هي — مفيش لبس */
+function chSinceEcho(el){
+ if(!el)return;
+ const v=chSince(el.value);
+ if(v!==el.value)el.value=v;
 }
 function chRxSplit(t){const x=String(t==null?'':t).trim();if(!x)return [];return x.split(/\s*\+\s*/).map(y=>y.trim()).filter(Boolean)}
 /* القايمة المقترحة = الأمراض القياسية + اللي هو ضافه بنفسه بزرار «＋ ضيف».
@@ -141,7 +191,7 @@ function chBoxHTML(key,name){
   <div class="qt" dir="ltr" style="text-align:left">${esc(name)}</div>
   ${key==='other'?`<input class="fi" id="nchq-other-name" placeholder="اسم المرض — مثال: القولون العصبي" oninput="npSafetyRefresh()">`:''}
   ${key==='ckd'?ckdCardHTML('ckd','np',null):''}
-  <input class="fi" id="nchq-${key}-since" inputmode="numeric" placeholder="من كام شهر؟ مثال: 24">
+  <input class="fi" id="nchq-${key}-since" placeholder="من كام سنة؟ مثال: 5 — أو 6 شهور" onblur="chSinceEcho(this)" onchange="chSinceEcho(this)">
   <div class="dd"><input class="fi" id="nchq-${key}-rxq" placeholder="العلاج — اكتب أو اختار من القايمة (تقدر تضيف أكتر من دوا)" oninput="npChronicDrugSearch('${key}',this.value)" autocomplete="off">
    <div class="ddlist" id="nchq-${key}-rxl" style="display:none"></div></div>
   <div class="chiprow" id="nchq-${key}-rxlist" style="margin:0"></div>
@@ -2555,6 +2605,24 @@ window.addEventListener('popstate',e=>{const st=e.state;view=(st&&st.v)||{name:'
 try{history.replaceState({v:{name:'home'},d:0},'')}catch(e){}
 /* ================= ADD PATIENT ================= */
 let NPC=null;
+/* ---- «باقي التاريخ» بلوك واحد مطوي، والشريط كله بيفتح ويقفل (طلب د. محمد ٢٩/١٢) ---- */
+let NPXOPEN=false;
+function npMoreToggle(){
+ NPXOPEN=!NPXOPEN;
+ const b=document.getElementById('npxmore');if(b)b.style.display=NPXOPEN?'':'none';
+ const a=document.getElementById('npxarrow');if(a)a.textContent=NPXOPEN?'▴':'▾';
+}
+/* لو فيه حاجة متسجلة جوه البلوك، بيفتح لوحده — مفيش بيانات مريض تفضل مخفية */
+function npMoreSync(){
+ const b=document.getElementById('npxmore');if(!b)return;
+ let has=false;
+ b.querySelectorAll('input,textarea,select').forEach(function(e){
+  if(e.type==='checkbox'){if(e.checked)has=true;return}
+  if(String(e.value||'').trim())has=true;});
+ NPXOPEN=has;
+ b.style.display=has?'':'none';
+ const a=document.getElementById('npxarrow');if(a)a.textContent=has?'▴':'▾';
+}
 function renderAddPatient(code){
  npAutoReset();
  setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm">مريض جديد</div><div class="meta">الكود بتكتبه بنفسك — مفيش ترقيم تلقائي</div></div>`);
@@ -2576,7 +2644,11 @@ function renderAddPatient(code){
   <input class="fi" id="npchnew" style="flex:1;margin:0" placeholder="مرض تاني مش في القايمة؟ اكتبه وضيفه" onkeydown="if(event.key==='Enter'){event.preventDefault();npChAdd()}">
   <button type="button" class="btn s" style="width:auto;flex:0 0 auto;margin:0;padding:0 14px" onclick="npChAdd()">＋ ضيف</button>
  </div>
- <div style="font-size:12.5px;font-weight:700;color:var(--mut);margin:10px 0 2px">باقي التاريخ (عمليات / تاريخ عائلي / حساسية)</div>
+ <div id="npxbar" onclick="npMoreToggle()" style="display:flex;align-items:center;gap:10px;background:#eaf3f4;border:1px solid #cfe0e3;border-radius:12px;padding:11px 13px;margin:12px 0 6px;cursor:pointer">
+  <div style="flex:1;font-size:13px;font-weight:800;color:#0b4a5a">باقي التاريخ (عمليات / تاريخ عائلي / حساسية)</div>
+  <div id="npxarrow" style="width:27px;height:27px;border-radius:50%;background:#0e7c7b;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;line-height:1">▾</div>
+ </div>
+ <div id="npxmore" style="display:none">
  <label class="fl">ملاحظات (مرض أو حاجة مش موجودة في الاختيارات فوق)</label><textarea class="fi" id="npnotes" placeholder="مثال: صدفية من 2015، أو أي مرض تاني"></textarea>
  <label class="fl">حساسية من أدوية أو حاجة معينة؟</label><input class="fi" id="npallergy" placeholder="مثال: حساسية بنسلين — أو اكتب لا يوجد" oninput="npSafetyRefresh()">
  <label class="fl">حمل / رضاعة (للمريضات)</label>
@@ -2596,6 +2668,7 @@ function renderAddPatient(code){
  <div id="npmedslist" style="margin-top:6px"></div>
  <input class="fi" id="npmedsfree" placeholder="أدوية تانية مش في القايمة (اختياري)" oninput="npSafetyRefresh()">
  <label class="fl">حاجات تانية في التاريخ المرضي؟</label><textarea class="fi" id="npother" placeholder="اختياري"></textarea>
+ </div>
  <div class="sec" style="margin:16px 0 2px">الزيارة الأولى (اختياري — لو اتملت أي حاجة هتتحفظ كزيارة رقم 1 في ملفه)</div>
  <label class="fl">Chief complaint — الشكوى</label><textarea class="fi" id="npvcc" placeholder="مثال: صداع ودوخة من ٣ أيام"></textarea>
  <label class="fl">Vital data (املا اللي موجود بس)</label>
@@ -2629,7 +2702,7 @@ function renderAddPatient(code){
  <div id="npddi"></div>
  <div style="height:12px"></div>`;
  npChRender();
- npItems=[];npMedsHTML();npvRx=[];npvRxHTML();invInit('npvinv');npChTxLines();
+ npItems=[];npMedsHTML();npvRx=[];npvRxHTML();invInit('npvinv');npChTxLines();npMoreSync();
  npDupCodeAck=false;NPC=null;const ep=code?findPatient(code):null;if(ep)npCompleteSetup(ep);
  drRestore('addpatient:'+(NPC||'new'));}
 let npvRx=[];
@@ -2942,7 +3015,7 @@ function npChronicPrefill(p){
   const b=document.getElementById('nchk-'+id);if(!b)continue;
   b.checked=true;npChkToggle(id);
   if(id==='other'){const nm=document.getElementById('nchq-other-name');if(nm)nm.value=l.name||''}
-  const si=document.getElementById('nchq-'+id+'-since');if(si)si.value=l.since||'';
+  const si=document.getElementById('nchq-'+id+'-since');if(si)si.value=chDur(l.since);
   chRxSet(id,l.treatment||'');
   const ct=document.getElementById('nchq-'+id+'-ctrl');if(ct)ct.value=l.control||'';
   seen.add(chKey(id==='other'?String(l.name||''):en));
@@ -2963,7 +3036,7 @@ function npChronicPrefill(p){
   const l=cur.filter(c=>chKey(c.name)===k).pop();if(!l)return;
   const b=document.getElementById('nchk-c'+i);if(!b)return;
   b.checked=true;npChkToggle('c'+i);
-  const si=document.getElementById('nchq-c'+i+'-since');if(si)si.value=l.since||'';
+  const si=document.getElementById('nchq-c'+i+'-since');if(si)si.value=chDur(l.since);
   chRxSet('c'+i,l.treatment||'');
   const ct=document.getElementById('nchq-c'+i+'-ctrl');if(ct)ct.value=l.control||'';
   seen.add(k);
@@ -3318,7 +3391,7 @@ function chCardHTML(p){
  if(!gs.length)return '<div id="chronicbox" style="display:none"></div>';
  return `<div id="chronicbox"><div style="font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px">الأمراض المزمنة</div>`+
   gs.map((g,gi)=>`<div class="chg" id="chg-${gi}" data-name="${esc(g.name)}" style="padding:6px 0;border-bottom:1px dashed rgba(0,0,0,.08)">
-   <div dir="ltr" style="text-align:left;font-size:14px;font-weight:700;color:#111;line-height:1.35"><bdi>${esc(g.name)}</bdi>${chAbbr(g.name)?` <span style="font-size:14px;font-weight:700;color:#111">(${esc(chAbbr(g.name))})</span>`:''}${(g.cur[0]&&g.cur[0].since)?` <span style="font-size:12.5px;font-weight:400;color:#888;white-space:nowrap">من ${esc(g.cur[0].since)}</span>`:''}</div>
+   <div dir="ltr" style="text-align:left;font-size:14px;font-weight:700;color:#111;line-height:1.35"><bdi>${esc(g.name)}</bdi>${chAbbr(g.name)?` <span style="font-size:14px;font-weight:700;color:#111">(${esc(chAbbr(g.name))})</span>`:''}${(g.cur[0]&&g.cur[0].since)?` <span style="font-size:12.5px;font-weight:400;color:#888;white-space:nowrap">من ${esc(chDur(g.cur[0].since))}</span>`:''}</div>
    ${g.cur.map(c=>`${c.treatment?`<div dir="ltr" style="text-align:left;color:#222">${esc(c.treatment)}</div>`:''}${c.control?`<div dir="ltr" style="text-align:left;color:#666;font-size:12.5px">Control: ${esc(ctrlLabel(c.control))}</div>`:''}`).join('')}
    <div class="row" style="padding:4px 0"><a onclick="chTxMenu('${esc(p.code)}',${gi})" style="color:#0b6e5d;font-weight:700;font-size:12.5px;cursor:pointer">تعديل العلاج</a></div>
    ${g.old.length?`<details style="margin-top:2px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#555">العلاج السابق (${g.old.length})</summary>${g.old.map(c=>`<div dir="ltr" style="text-align:left;color:#555;font-size:12.5px;margin-top:4px">${esc(c.treatment||'')}${c.stop?` <span style="color:#4b5563">— توقف ${esc(c.stop)}</span>`:''}</div>`).join('')}</details>`:''}
@@ -3510,7 +3583,7 @@ function renderChronicChecklist(p){
   <div class="qt" dir="ltr" style="text-align:left">${en}</div>
   ${id==='other'?`<input class="fi" id="chq-other-name" placeholder="اسم المرض — مثال: القولون العصبي" value="${free?esc(free.name):''}">`:''}
   ${id==='ckd'?ckdCardHTML('ckd','chq',ex||null):''}
-  <input class="fi" id="chq-${id}-since" inputmode="numeric" placeholder="من كام شهر؟ مثال: 24" value="${ex?esc(ex.since||''):''}">
+  <input class="fi" id="chq-${id}-since" placeholder="من كام سنة؟ مثال: 5 — أو 6 شهور" value="${ex?esc(chDur(ex.since)):''}" onblur="chSinceEcho(this)" onchange="chSinceEcho(this)">
   <input class="fi" id="chq-${id}-rx" placeholder="العلاج اللي بياخده ليه" value="${ex?esc(ex.treatment||''):''}">
   <select class="fi" id="chq-${id}-ctrl">${ctrlOptionsHTML(ex?ex.control:'')}</select>
  </div>`}).join('');}
@@ -5548,7 +5621,7 @@ function buildReport(p){
  const sec=[];const addS=(t,b)=>{if(b&&String(b).trim())sec.push(['',t,String(b).trim()])};
  const hist=[];
  if(p.chronic&&p.chronic.length)for(const g of chGroups(p.chronic)){
-  const cur=(g.cur[0]||{});let ln='- '+g.name+(cur.since?' (since '+cur.since+')':'');
+  const cur=(g.cur[0]||{});let ln='- '+g.name+(cur.since?' (since '+chDur(cur.since)+')':'');
   const tx=g.cur.map(c=>String(c.treatment||'').trim()).filter(chTxOk);
   if(tx.length)ln+='\n  Treatment: '+tx.join(' + ');
   if(cur.control)ln+='\n  '+ctrlLabel(cur.control);
@@ -5716,7 +5789,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v166';
+const BUILD_TAG='v168';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
