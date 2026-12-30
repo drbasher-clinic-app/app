@@ -5726,7 +5726,7 @@ let REFCODE='', REFINV='', REFDX='';
    أي خانة ليها بيانات في الملف بتتطبع، واللي ملهاش بيانات بتفضل منقّطة للكتابة بالإيد. */
 let REFVIDX=null;
 let REFVALS={greet:'Dear Colleague,',history:'',exam:'',inv:'',dx:'',meds:'',reason:''};
-const REFX0=74, REFW=371, REFTOP=292, REFBOT=660;      /* ٢٫١٧→١٣٫٠٦ سم عرضًا، ٨٫٤→١٩٫٦ سم طولًا */
+const REFX0=74, REFW=371, REFTOP=272, REFBOT=660;      /* ٢٫١٧→١٣٫٠٦ سم عرضًا، ٨٫١→١٩٫٦ سم طولًا */
 const REFMAXFS=15.0, REFMINFS=6.5;
 const REFINTRO='I would appreciate your kind assessment of the above-mentioned patient for further evaluation and appropriate management.';
 const REFTHANKS='Thank you for your kind cooperation.';
@@ -5780,8 +5780,7 @@ function refFill(){
 /* قياس الطول: كل سطر = fs*1.36، والخانة الفاضية بتاخد أقل عدد سطور زي ما هي */
 function refMeasure(fs){
  const LH=fs*1.32, W=REFW*0.95;
- let h=LH*3;                                  /* Date · Full Name · Age */
- h+=LH*0.55+LH;                               /* فراغ + التحية */
+ let h=LH;                                    /* التحية (التاريخ والاسم والسن بقوا في هيدر الباد) */
  h+=Math.max(1,refLines(REFINTRO,fs,W))*LH;
  REFSEC.forEach(function(s){
   h+=LH*0.30;
@@ -5822,12 +5821,8 @@ function refBodyHTML(mode){
    +`<span style="flex:1;min-width:0;${val?'':'border-bottom:0.3mm dotted #000;'}height:${U(LH*0.8)};white-space:nowrap;overflow:hidden">${esc(val||'')}</span></div>`;
  const gap=h=>`<div style="height:${U(h)}"></div>`;
  let h=`<div class="f refbody" dir="ltr" style="top:${VL(REFTOP)};left:${U(REFX0)};width:${U(REFW)};height:${VL(REFBOT-REFTOP)};overflow:hidden;text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif;font-size:${U(F.fs)};line-height:1.32">`;
- /* التاريخ + الاسم + السن */
- h+=line('Date: '+d.d+' / '+d.m+' / '+d.y);
- h+=rowFill('Full Name:',nm);
- h+=rowFill('Age:',age);
- h+=gap(LH*0.55);
- /* التحية */
+ /* التحية — التاريخ والاسم والسن مطبوعين في هيدر الباد فوق */
+
  if(mode==='pt')h+=line(REFVALS.greet||'Dear Colleague,');
  else h+=`<div class="refp" style="height:${U(LH)};white-space:nowrap;outline:none;cursor:text" contenteditable="true" spellcheck="false" dir="ltr" data-k="greet" oninput="refKey(this,event)" onkeydown="refKey(this,event)" onpaste="refPaste(event)">${esc(REFVALS.greet||'Dear Colleague,')}</div>`;
  /* المقدمة */
