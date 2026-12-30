@@ -1914,10 +1914,13 @@ function padFieldsHTML(p,items,x,mode,inv){
  let h='';
  /* بيانات المريض على سطر الباد المطبوع نفسه: الاسم / السن / الكود (فوق كل خط منقّط بتاعه) */
  const pn=String((p&&p.name)||''),pa=String((p&&p.age)||''),pc=String((p&&p.code)||'');
- const pv=10.6;
- h+=`<div class="f" style="top:${Y(194)};right:${X(169.30)};width:${X(131)};text-align:right;font-size:${FS(fitU(pn,131,pv))};line-height:1.05;white-space:nowrap;font-weight:400">${esc(pn)}</div>`;
- h+=`<div class="f" dir="ltr" style="top:${Y(194)};right:${X(387.20)};width:${X(24)};text-align:right;font-size:${FS(fitU(pa,24,pv))};line-height:1.05;white-space:nowrap;font-weight:400">${esc(pa)}</div>`;
- h+=`<div class="f" dir="ltr" style="top:${Y(194)};right:${X(484.30)};width:${X(34)};text-align:right;font-size:${FS(fitU(pc,34,pv))};line-height:1.05;white-space:nowrap;font-weight:400">${esc(pc)}</div>`;
+ const pv=12.4;                              /* v182: سطر المريض أكبر وخط عريض، وكل قيمة متوسّطة فوق نقطها */
+ /* خانات الورقة المنقوطة بالسنتيمتر: الكود ٢٫٣١–٣٫٢٦، السن ٥٫١٥–٦٫١٠، الاسم ٨٫٦٥–١٢٫٥٠ */
+ const CMU=34.0530;                          /* وحدة لكل سنتيمتر */
+ const bX=(l,w)=>`left:${X(l*CMU)};width:${X(w*CMU)}`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(193)};${bX(2.31,0.95)};text-align:center;font-size:${FS(fitU(pc,0.95*CMU*1.08,pv,'700'))};line-height:1.05;white-space:nowrap;font-weight:700">${esc(pc)}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(193)};${bX(5.15,0.95)};text-align:center;font-size:${FS(fitU(pa,0.95*CMU*1.08,pv,'700'))};line-height:1.05;white-space:nowrap;font-weight:700">${esc(pa)}</div>`;
+ h+=`<div class="f" style="top:${Y(193)};${bX(8.65,3.85)};text-align:center;font-size:${FS(fitU(pn,3.85*CMU,pv,'700'))};line-height:1.05;white-space:nowrap;font-weight:700">${esc(pn)}</div>`;
  h+=`<div class="f" dir="ltr" style="top:${Y(682)};left:${X(63)};width:${X(34)};text-align:center;font-size:${FS(9.5)}">${dd}</div>`;
  h+=`<div class="f" dir="ltr" style="top:${Y(682)};left:${X(103)};width:${X(18)};text-align:center;font-size:${FS(9.5)}">${mm}</div>`;
  h+=`<div class="f" dir="ltr" style="top:${Y(682)};left:${X(145)};width:${X(24)};text-align:left;font-size:${FS(9.5)}">${yy}</div>`;
@@ -1929,49 +1932,90 @@ function padFieldsHTML(p,items,x,mode,inv){
  if(x.so2)h+=`<div class="f" dir="ltr" style="top:${Y(358.5)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.so2)}</div>`;
  /* ===== الأدوية: كل دوا سطر واحد — الاسم شمال والتعليمات عربي يمين على نفس السطر =====
     الأماكن متظبطة على مسطرة الباد: أول سطر ١٠٫٦ سم من فوق، وكل سطر ٢٫٠٥ سم، والاسم يبدأ ٢٫٢ سم من الشمال ===== */
- const BASE0=357, SPMAX=69, LAST=657;          /* ٣٥٧ وحدة = ١٠٫٦ سم، ٦٩ وحدة = ٢٫٠٥ سم، ٦٥٧ = ١٩٫٥ سم */
+ const BASE0=357, SPMAX=69, LAST=676;          /* أول سطر ١٠٫٦ سم، آخر سطر مسموح ١٩٫٩ سم */
  const n=items.length;
- const DLEFT=74, DW=371;                       /* ٢٫٢ سم من الشمال، لحد ١٣٫٢ سم (قبل عمود التحاليل) */
+ const DLEFT=74, DW=371;                       /* ٢٫٢ سم من الشمال لحد ١٣٫٢ سم */
+ const AV=LAST-BASE0;
  const pref=n<=4?19:(n<=5?17.5:(n<=6?16.2:(n<=7?15:(n<=8?14:12.6))));
- const sp=n>1?Math.min(SPMAX,(LAST-BASE0)/(n-1)):SPMAX;
- let dfs=Math.min(pref,sp/1.42); if(dfs<7)dfs=7;
+ /* v182: الاسم بيفضل وزن عادي. لو التعليمات العربي مش لاقية مكان على نفس السطر بتاع الاسم
+    بتنزل في سطر تحته على اليمين — بدل ما تتضغط وتتصغّر. والمسافات بتتوازن لوحدها
+    عشان الأدوية كلها تفضل جوه المساحة المسموحة (٨ أدوية اتجربت). */
+ let dfs=pref, gapU=Math.max(12,SPMAX-1.32*pref), plan=[], total=0, guard=0;
+ const build=()=>{
+  plan=[]; total=0;
+  items.forEach((m)=>{
+   const num=(plan.length+1)+'. ';
+   const ar=fnote(m);
+   const nameMax=ar?DW*0.62:DW;
+   const nsz=fitU(num+m.n,nameMax,dfs,'400');
+   const nw=mUnits(num+m.n,'400')/100*nsz;    /* عرض الاسم بالوحدات */
+   let asz=0, wrap=false;
+   if(ar){
+    const natural=dfs*0.92;
+    const room=DW-nw-10;                       /* اللي فاضي على نفس السطر */
+    if(mUnits(ar,'400')/100*natural<=room)asz=natural;
+    else{ asz=fitU(ar,DW,dfs*0.92,'400'); wrap=true; }
+   }
+   const h=1.32*(nsz+(wrap?asz:0));
+   plan.push({num,nm:m.n,ar,nsz,asz,wrap,h}); total+=h;
+  });
+  total+=gapU*(n-1);
+ };
+ build();
+ while(total>AV&&guard++<160){
+  if(gapU>14)gapU=Math.max(14,gapU-2);
+  else if(dfs>7.2)dfs=Math.round((dfs-0.3)*10)/10;
+  else break;
+  build();
+ }
  const top0=BASE0-1.04*dfs;
- const sep=n>=8;
- let drugs=`<div class="f" style="top:${Y(top0)};left:${X(DLEFT)};width:${X(DW)};height:${FS((n-1)*sp+dfs*1.8)}">`;
- items.forEach((m,i)=>{
-  const num=(i+1)+'. ';
-  const ar=fnote(m);
-  const nameMax=ar?DW*0.58:DW;
-  const arMax=DW*0.40;
-  const nsz=fitU(num+m.n,nameMax,dfs);
-  const asz=ar?fitU(ar,arMax,dfs*0.92):0;
-  drugs+=`<div style="position:absolute;top:${FS(i*sp)};left:0;right:0;display:flex;align-items:baseline;justify-content:space-between;gap:${FS(10)}">`;
-  drugs+=`<span dir="ltr" style="font-size:${FS(nsz)};font-weight:400;line-height:1.32;white-space:nowrap">${esc(num+m.n)}</span>`;
-  if(ar)drugs+=`<span dir="rtl" style="font-size:${FS(asz)};font-weight:400;color:#2b333b;line-height:1.32;white-space:nowrap;text-align:right">${esc(ar)}</span>`;
+ let drugs=`<div class="f" style="top:${Y(top0)};left:${X(DLEFT)};width:${X(DW)};height:${FS(AV+dfs*2)}">`;
+ let cy=BASE0, seps=[];
+ plan.forEach((r)=>{
+  const top=cy-top0;
+  drugs+=`<div style="position:absolute;top:${FS(top)};left:0;right:0;display:flex;align-items:baseline;justify-content:space-between;gap:${FS(10)}">`;
+  drugs+=`<span dir="ltr" style="font-size:${FS(r.nsz)};font-weight:400;line-height:1.32;white-space:nowrap">${esc(r.num+r.nm)}</span>`;
+  if(r.ar&&!r.wrap)drugs+=`<span dir="rtl" style="font-size:${FS(r.asz)};font-weight:400;color:#2b333b;line-height:1.32;white-space:nowrap;text-align:right">${esc(r.ar)}</span>`;
   drugs+='</div>';
+  if(r.ar&&r.wrap)drugs+=`<div style="position:absolute;top:${FS(top+1.32*r.nsz)};left:0;right:0;text-align:right"><span dir="rtl" style="font-size:${FS(r.asz)};font-weight:400;color:#2b333b;line-height:1.32;white-space:nowrap">${esc(r.ar)}</span></div>`;
+  seps.push(cy+r.h+gapU*0.5);
+  cy+=r.h+gapU;
  });
- if(sep)items.forEach((m,i)=>{
-  if(i<items.length-1)drugs+=`<div style="position:absolute;top:${FS((i+0.92)*sp)};left:0;right:0;height:0.25mm;background-image:repeating-linear-gradient(to right,#000 0 0.42mm,transparent 0.42mm 0.93mm)"></div>`;
+ if(n>=8)seps.slice(0,-1).forEach(sy=>{
+  drugs+=`<div style="position:absolute;top:${FS(sy-top0)};left:0;right:0;height:0.25mm;background-image:repeating-linear-gradient(to right,#000 0 0.42mm,transparent 0.42mm 0.93mm)"></div>`;
  });
  drugs+='</div>';
+
  /* ===== التحاليل المطلوبة: عمود اليمين، كل تحليل في سطر واحد، مفيش خروج عن حد الباد ===== */
  let labsHTML='';
  const LABS=labLines(inv).map(labPrint).filter(Boolean);
  if(LABS.length){
-  const LTOP=454.6, LBOT=665, LH=LBOT-LTOP, LW=70, LL=503;   /* العمود اتزحزح ٠٫٥ سم يمين */
-  let lf=9.6, k=Math.max(1.40,Math.min(2.30,2.30-0.075*(LABS.length-4)));
-  let guard=0;
-  while(lf>7.1 && LABS.length*lf*k>LH && guard++<200){
-   if(k>1.42)k=Math.max(1.40,Math.round((k-0.05)*100)/100);
-   else lf=Math.round((lf-0.2)*10)/10;
-  }
-  const rowH=lf*k;
-  labsHTML=`<div class="f" dir="ltr" style="top:${Y(LTOP)};left:${X(LL)};width:${X(LW)};text-align:left">`+
+  const LTOP=454.6, LBOT=665, LH=LBOT-LTOP, LW=76, LL=503;   /* عمود التحاليل: ١٤٫٧٧ سم، عرضه ٢٫٢٣ سم */
+  /* v182: الاسم الطويل مسموح ينزل سطر تاني — بس الكلمة أو الاختصار مبيتقطعش،
+     والنزول عند مسافة بس، والرقم بيفضل ملزوق بتحليله. كل سطر بياخد أكبر حجم
+     يقدر عليه من غير ما يقطع كلمة (القياس التقديري × ١٫١٨ هامش أمان). */
+  const NUMW=19, TXW=LW-NUMW-2;
+  const words=s=>String(s).split(/\s+/).filter(Boolean);
+  const widestOf=s=>Math.max(...words(s).map(t=>mUnits(t,'700')))/100*1.18;   /* وحدة عرض لكل وحدة خط */
+  const szOf=(s,lf)=>{const w=widestOf(s);return Math.max(8.0,Math.min(lf,w>0?TXW*0.92/w:lf))};
+  const linesOf=(s,sz)=>{
+    const ws=words(s); let lines=1,cur=mUnits(ws[0],'700')/100*sz;
+    for(let i=1;i<ws.length;i++){
+      const ww=mUnits(ws[i],'700')/100*sz, sp=mUnits(' ','700')/100*sz;
+      if(cur+sp+ww<=TXW){cur+=sp+ww}else{lines++;cur=ww}
+    }
+    return lines;
+  };
+  let lf=11.6, guard=0;
+  const est=()=>LABS.reduce((a,s)=>{const z=szOf(s,lf);return a+linesOf(s,z)*z*1.35},0);
+  while(est()>LH&&lf>8.4&&guard++<200)lf=Math.round((lf-0.2)*10)/10;
+  labsHTML=`<div class="f" dir="ltr" style="top:${Y(LTOP)};left:${X(LL)};width:${X(LW)}">`+
    LABS.map((s,i)=>{
-    const t=(i+1)+'. '+s;
-    const sz=fitU(t,LW,lf);
-    return `<div style="font-size:${FS(sz)};line-height:${FS(rowH)};height:${FS(rowH)};white-space:nowrap;font-weight:400">${esc(t)}</div>`;
-   }).join('')+'</div>';
+    const z=szOf(s,lf);
+    return `<div style="display:flex;align-items:flex-start;gap:${FS(2)};font-size:${FS(z)};line-height:1.35;font-weight:700">`+
+     `<span dir="ltr" style="flex:none;width:${FS(NUMW)}">${i+1}.</span>`+
+     `<span dir="ltr" style="flex:1;min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:normal;text-align:left">${esc(String(s).replace(/-/g,'\u2011'))}</span>`+
+     `</div>`}).join('')+'</div>';
  }
  return h+drugs+labsHTML;
 }
@@ -6186,7 +6230,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v181';
+const BUILD_TAG='v182';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
