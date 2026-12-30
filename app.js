@@ -1925,7 +1925,7 @@ function padFieldsHTML(p,items,x,mode,inv){
  const DFT='font-family:\'Times New Roman\',Georgia,serif;font-weight:700;font-size:'+FS(11.8)+';line-height:1';
  h+=`<div class="f" dir="ltr" style="top:${Y(685.5)};left:${X(59.4)};width:${X(40.9)};text-align:center;${DFT}">${dd}</div>`;
  h+=`<div class="f" dir="ltr" style="top:${Y(685.5)};left:${X(104.2)};width:${X(18.7)};text-align:center;${DFT}">${mm}</div>`;
- h+=`<div class="f" dir="ltr" style="top:${Y(685.5)};left:${X(142.7)};width:${X(26)};text-align:left;${DFT}">${yy}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(685.5)};left:${X(147.8)};width:${X(26)};text-align:left;${DFT}">${yy}</div>`;
  if(x.hx)h+=`<div class="f" dir="ltr" style="top:${Y(267)};left:${X(483)};width:${X(100)};font-size:${FS(8)}">${esc(x.hx)}</div>`;
  if(x.co)h+=`<div class="f" dir="ltr" style="top:${Y(306)};left:${X(483)};width:${X(100)};font-size:${FS(8)}">${esc(x.co)}</div>`;
  if(x.rbs)h+=`<div class="f" dir="ltr" style="top:${Y(315.5)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.rbs)}</div>`;
@@ -6232,7 +6232,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v183';
+const BUILD_TAG='v184';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
