@@ -3622,6 +3622,9 @@ function renderPatient(code,clinic){
   <div id="hxadd"></div>
  </div>`;
  const summary=fileSummaryHTML(p);
+ /* زرار خطاب التحويل في ملف العيان نفسه (مش جوه الزيارة) */
+ const refBtn=`<button type="button" class="btn p" id="prefbtn" style="width:100%;margin:10px 0 2px;padding:14px;font-size:15px;font-weight:800" onclick="refOpen('${p.code}')">📄 خطاب تحويل — Referral Letter</button>
+ <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin:0 0 6px">خطاب بالإنجليزي على ورقة الباد — بيانات المريض والتاريخ والتحاليل والتشخيص بيتكتبوا أوتوماتيك</div>`;
  const _pc=pregCurrent(p);
  const _pcl=_pc?null:pregClosed(p);
  const pregBlock=_pc?`<div class="sec">حمل ورضاعة</div><div class="visit"><div class="row"><b>الوضع الحالي:</b> ${esc(pregCurrentAr(_pc))}</div>${_pc.from?`<div class="row" style="font-size:12px;color:#666">محسوب من زيارة ${fD(_pc.from.d)}${_pc.w0?' (كان أسبوع '+_pc.w0+' وقتها)':''}</div>`:''}<div class="row" style="padding-top:2px"><a onclick="pregClose('${p.code}')" style="color:#0b6e5d;font-size:12.5px;font-weight:700;cursor:pointer">🔒 اقفل الحالة</a></div></div>`
@@ -3633,7 +3636,7 @@ function renderPatient(code,clinic){
   <div style="font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px">باقي التاريخ (عمليات / تاريخ عائلي / حساسية)</div>
   ${hxBlock}`:''}</div>`:'';
  const chHost=hasCh?'':'<div id="chronicbox" style="display:none"></div>';
- app.innerHTML=summary+firstCard+pregBlock+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
+ app.innerHTML=summary+refBtn+firstCard+pregBlock+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
  (visits.map((v,i)=>`<div class="visit" id="vcard-${p.visits.indexOf(v)}">
    <div class="vd" onclick="go('editvisit','${p.code}|${p.visits.indexOf(v)}')" style="cursor:pointer">زيارة ${visits.length-i} — ${v.d?fD(v.d):'<span style="color:#b00020;font-weight:700">بدون تاريخ</span>'} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
    ${hasV(v.cc)?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
@@ -3702,8 +3705,6 @@ function renderVisitForm(code){
  </div>
  <button type="button" class="btn p" id="vrxbtn" style="width:100%;margin-top:8px;padding:14px;font-size:15px;font-weight:800" onclick="vOpenRx()">🖨 طباعة الروشتة</button>
  <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">يفتح الروشتة بالأدوية اللي في الزيارة ويطبعها على الباد</div>
- <button type="button" class="btn s" id="vrefbtn" style="width:100%;margin-top:8px;padding:14px;font-size:15px;font-weight:800" onclick="refOpen()">📄 خطاب تحويل — Referral Letter</button>
- <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">خطاب بالإنجليزي على ورقة الباد — التاريخ وبيانات المريض والتحاليل والتشخيص بيتكتبوا أوتوماتيك</div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="vsafe"></div>
  <div id="vddi"></div>
@@ -5721,6 +5722,7 @@ let REFCODE='', REFINV='', REFDX='';
 /* الأقسام اللي بتتكتب: العناوين ثابتة (مش بتتمسح)، والنص بيتكتب جنبها على طول في الورقة نفسها */
 const REFDEF=[
  {k:'to',head:'To:',max:120},
+ {k:'hx',head:'Medical History:',max:240},
  {k:'reason',head:'Reason for Referral:',max:300},
  {k:'summary',head:'Case Summary:',max:520},
  {k:'dx',head:'Diagnosis:',max:160,bold:true},
@@ -5762,6 +5764,7 @@ function refWrapSegs(segs,fs,width){
 function refBlocks(r){
  return [
   {k:'to',txt:String(r.to||'').trim()},
+  {k:'hx',head:'Medical History',txt:r.hx},
   {head:'Reason for Referral',txt:r.reason},
   {head:'Case Summary',txt:r.summary},
   {head:'Diagnosis',txt:r.dx,bold:true},
@@ -5843,7 +5846,11 @@ function refApply(){
  const H=REFBOT-REFTOP;
  REFDEF.forEach(function(d,i){
   const el=box.querySelector('[data-k="'+d.k+'"]');
-  if(el&&L.A[i])el.style.top=((L.A[i].y-REFTOP)/H*100).toFixed(3)+'%';
+  if(!el)return;
+  if(L.A[i])el.style.top=((L.A[i].y-REFTOP)/H*100).toFixed(3)+'%';
+  /* القسم الفاضي بيبان عليه خط منقّط عشان تعرف تدوس فين */
+  const v=String(REFVALS[d.k]||'').trim();
+  el.style.borderBottom=v?'':'1px dashed #9aa8b2';
  });
  const wn=document.getElementById('refwarn');
  if(wn)wn.style.display=L.overflow?'block':'none';
@@ -5885,30 +5892,76 @@ function refPaste(ev){
  }
  refApply();
 }
-/* شاشة خطاب التحويل — بتتفتح من الزيارة، والزيارة محفوظة زي ما هي */
-function refOpen(){
- const code=String((view&&view.code)||'').toUpperCase();if(!code)return;
+/* التاريخ المرضي في الخطاب: الأمراض المزمنة السارية + العلاج المنتظم من ملف العيان */
+function refHxText(p){
+ if(!p)return '';
+ const ch=(p.chronic||[]).filter(function(c){return c&&!c.stop&&String(c.name||'').trim()});
+ const names=[];const seen={};
+ ch.forEach(function(c){const t=String(c.name||'').trim();const k=t.toLowerCase();if(seen[k])return;seen[k]=1;names.push(t)});
+ const meds=String(p.meds||'').trim()||curMedsFromHx(p);
+ let out='';
+ if(names.length)out=names.join(', ');
+ if(meds)out+=(out?'. Regular treatment: ':((p.chronic||[]).length?'Regular treatment: ':''))+meds;
+ return out.replace(/\.$/,'')+'.';
+}
+/* الزيارات اللي ينفع الخطاب ياخد منها التحاليل والتشخيص (الأحدث الأول) */
+let REFVIDX=null;
+function refVisitList(){
+ const p=findPatient(REFCODE)||{};
+ return visitsNewestFirst(p).filter(function(x){return x.v&&((x.v.inv&&String(x.v.inv).trim())||(x.v.dx&&String(x.v.dx).trim()))});
+}
+/* بيحمّل التحاليل والتشخيص من زيارة: من غير رقم = الأحدث، ولو مفيش زيارات يبقى فاضي */
+function refLoadVisit(idx){
+ const list=refVisitList();
+ let pick=null;
+ if(idx==null||idx==='')pick=list[0]||null;
+ else pick=list.filter(function(x){return String(x.i)===String(idx)})[0]||list[0]||null;
+ REFVIDX=pick?pick.i:null;
+ REFINV=pick&&pick.v?String(pick.v.inv||''):'';
+ REFDX=pick&&pick.v?String(pick.v.dx||''):'';
+ return pick;
+}
+/* تغيير الزيارة من غير ما يضيع اللي اتكتب */
+function refPickVisit(idx){
+ refLoadVisit(idx);
+ REFVALS.dx=REFDX;
+ renderRefScreen(REFCODE);
+}
+/* شاشة خطاب التحويل — بتتفتح من ملف العيان */
+function refOpen(code){
+ code=String(code||CURCODE||'').toUpperCase();
  const p=findPatient(code);if(!p)return;
  REFCODE=code;
- VRXBACK={code:code,snap:vSnapForm(),at:Date.now()};     /* نفس حفظ الزيارة اللي الروشتة بتستخدمه */
- try{REFINV=invValue('vinv')||invValue('npvinv')||''}catch(e){REFINV=''}
- try{const e=document.getElementById('vdx');REFDX=e?String(e.value||''):''}catch(e){REFDX=''}
- REFVALS={to:'',reason:'',summary:'',dx:REFDX,request:'Assessment of the case and completion of the required investigations, with the result and recommendations sent back to us.'};
+ refLoadVisit(null);                                    /* الأحدث افتراضيًا */
+ REFVALS={to:'',hx:refHxText(p),reason:'',summary:'',dx:REFDX,request:'Assessment of the case and completion of the required investigations, with the result and recommendations sent back to us.'};
  ensurePadbg(function(){if(view&&view.name==='ref')try{refApply()}catch(e){}});   /* خلفية الباد في المعاينة */
  go('ref',code);
+}
+/* اختيار الزيارة: بيظهر بس لو العيان عنده أكتر من زيارة فيها بيانات */
+function refVisitSelectHTML(){
+ const list=refVisitList();
+ if(list.length<2)return list.length===1?`<div style="font-size:11.5px;color:#5b6b7c;margin:2px 0 6px">التحاليل والتشخيص من زيارة ${fD(list[0].v.d)}</div>`:'';
+ const opts=list.map(function(x){
+  const t=x.v.d?fmtD(x.v.d):'بدون تاريخ';
+  const dx=String(x.v.dx||'').trim();
+  return `<option value="${x.i}" ${String(x.i)===String(REFVIDX)?'selected':''}>${esc(t)}${dx?' — '+esc(dx.slice(0,28)):''}</option>`;
+ }).join('');
+ return `<label class="fl" style="margin-top:0">التحاليل والتشخيص من زيارة</label>
+ <select class="fi" id="refvisit" onchange="refPickVisit(this.value)">${opts}</select>`;
 }
 function renderRefScreen(code){
  const p=findPatient(code)||{};
  setTop(`<button class="back" onclick="refBack()">→</button><div class="ptitle"><div class="nm">خطاب تحويل — Referral Letter</div><div class="meta">${esc(p.name||'')} — ${esc(p.code||'')}</div></div>`);
  app.innerHTML=`
- <div class="empty" style="padding:2px 0 8px;font-size:12px;color:#556">الخطاب بيتطبع على وش الباد نفسه. <b>دوس على أي سطر في الورقة واكتب فيه على طول</b> — مفيش شاشة تانية. الاسم والسن والكود والتاريخ والتحاليل والتشخيص بيتكتبوا أوتوماتيك (التشخيص تقدر تعدّله هنا).</div>
+ <div class="empty" style="padding:2px 0 8px;font-size:12px;color:#556">الخطاب بيتطبع على وش الباد نفسه. <b>دوس على أي سطر في الورقة واكتب فيه على طول</b> — مفيش شاشة تانية. الاسم والسن والكود والتاريخ والتاريخ المرضي بيتكتبوا أوتوماتيك من الملف، والتحاليل والتشخيص من الزيارة (التشخيص تقدر تعدّله هنا).</div>
+ ${refVisitSelectHTML()}
  <div id="refwarn" style="display:none;font-size:12px;color:#7c2d12;font-weight:700;margin:4px 0">⚠ النص طويل — قلّل الملخص عشان كله يدخل فوق سطر التوقيع.</div>
  <div class="pad-outer"><div class="pad-canvas" id="refCanvas">${window.PADBG?`<img class="padbg" src="${PADBG}" alt="">`:''}${padFieldsHTML(p,[],{hx:'',co:'',rbs:'',bp:'',hr:'',so2:''},'pct',REFINV)}${refCanvasHTML()}</div></div>
  <div style="font-size:11.5px;color:#5b6b7c;margin:6px 0 2px">التحاليل اللي هتتطبع في عمود التحاليل: ${REFINV?esc(labLines(REFINV).map(labPrint).filter(Boolean).join(' · ')):'<b>مفيش — اكتبها في الزيارة الأول</b>'}</div>
  <button class="btn p" style="width:100%;padding:14px;font-size:15px;font-weight:800" onclick="refPrint()">🖨 طباعة الخطاب على الباد</button>
  <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">نفس إعدادات طباعة الروشتة: ١٧٥×٢٥٠ مم، هوامش None، ١٠٠٪</div>
  <div style="height:8px"></div>
- <button class="btn s" style="width:100%" onclick="refBack()">← رجوع للزيارة</button>`;
+ <button class="btn s" style="width:100%" onclick="refBack()">← رجوع لملف العيان</button>`;
  refApply();
 }
 function refPrint(){
@@ -5919,7 +5972,7 @@ function refPrint(){
  doPrint();
 }
 function refBack(){
- go('visit',REFCODE);
+ go('patient',REFCODE);
 }
 
 /* ================= PREVIEW + PRINT ON THE PAD ================= */
@@ -6445,7 +6498,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v187';
+const BUILD_TAG='v189';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
