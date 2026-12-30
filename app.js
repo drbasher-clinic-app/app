@@ -5860,7 +5860,8 @@ function refBodyHTML(mode){
 function refFieldsHTML(mode){
  const p=findPatient(REFCODE)||{};
  /* سطر المريض والتاريخ وعمود التحاليل: نفس كود الروشتة بالظبط */
- return padFieldsHTML(p,[],{hx:'',co:'',rbs:'',bp:'',hr:'',so2:''},mode||'pt',REFINV)+refBodyHTML(mode||'pt');
+ /* في خطاب التحويل مفيش عمود تحاليل على الباد — التحاليل مكانها خانة Investigations & Results */
+ return padFieldsHTML(p,[],{hx:'',co:'',rbs:'',bp:'',hr:'',so2:''},mode||'pt','')+refBodyHTML(mode||'pt');
 }
 function refRead(){
  [].slice.call(document.querySelectorAll('#refCanvas [data-k]')).forEach(function(el){
@@ -5956,7 +5957,7 @@ function renderRefScreen(code){
  <div class="empty" style="padding:2px 0 8px;font-size:12px;color:#556">الخطاب بيتطبع على وش الباد. الخانات اللي ليها بيانات في الملف بتتطبع مليانة، واللي ملهاش بيانات بتفضل <b>منقّطة</b> — ودوس على أي خانة تكتب فيها لو حبيت.</div>
  ${refVisitSelectHTML()}
  <div id="refwarn" style="display:none;font-size:12px;color:#7c2d12;font-weight:700;margin:4px 0">⚠ النص طويل — قلّل الكلام عشان كله يدخل فوق سطر التوقيع.</div>
- <div class="pad-outer"><div class="pad-canvas" id="refCanvas">${window.PADBG?`<img class="padbg" src="${PADBG}" alt="">`:''}${padFieldsHTML(p,[],{hx:'',co:'',rbs:'',bp:'',hr:'',so2:''},'pct',REFINV)}${refBodyHTML('pct')}</div></div>
+ <div class="pad-outer"><div class="pad-canvas" id="refCanvas">${window.PADBG?`<img class="padbg" src="${PADBG}" alt="">`:''}${padFieldsHTML(p,[],{hx:'',co:'',rbs:'',bp:'',hr:'',so2:''},'pct','')}${refBodyHTML('pct')}</div></div>
  <button class="btn p" style="width:100%;padding:14px;font-size:15px;font-weight:800" onclick="refPrint()">🖨 طباعة الخطاب على الباد</button>
  <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">نفس إعدادات طباعة الروشتة: ١٧٥×٢٥٠ مم، هوامش None، ١٠٠٪</div>
  <div style="height:8px"></div>
