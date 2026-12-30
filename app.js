@@ -3622,9 +3622,7 @@ function renderPatient(code,clinic){
   <div id="hxadd"></div>
  </div>`;
  const summary=fileSummaryHTML(p);
- /* زرار خطاب التحويل في ملف العيان نفسه (مش جوه الزيارة) */
- const refBtn=`<button type="button" class="btn p" id="prefbtn" style="width:100%;margin:10px 0 2px;padding:14px;font-size:15px;font-weight:800" onclick="refOpen('${p.code}')">📄 خطاب تحويل — Referral Letter</button>
- <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin:0 0 6px">خطاب بالإنجليزي على ورقة الباد — بيانات المريض والتاريخ والتحاليل والتشخيص بيتكتبوا أوتوماتيك</div>`;
+
  const _pc=pregCurrent(p);
  const _pcl=_pc?null:pregClosed(p);
  const pregBlock=_pc?`<div class="sec">حمل ورضاعة</div><div class="visit"><div class="row"><b>الوضع الحالي:</b> ${esc(pregCurrentAr(_pc))}</div>${_pc.from?`<div class="row" style="font-size:12px;color:#666">محسوب من زيارة ${fD(_pc.from.d)}${_pc.w0?' (كان أسبوع '+_pc.w0+' وقتها)':''}</div>`:''}<div class="row" style="padding-top:2px"><a onclick="pregClose('${p.code}')" style="color:#0b6e5d;font-size:12.5px;font-weight:700;cursor:pointer">🔒 اقفل الحالة</a></div></div>`
@@ -3636,7 +3634,7 @@ function renderPatient(code,clinic){
   <div style="font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px">باقي التاريخ (عمليات / تاريخ عائلي / حساسية)</div>
   ${hxBlock}`:''}</div>`:'';
  const chHost=hasCh?'':'<div id="chronicbox" style="display:none"></div>';
- app.innerHTML=summary+refBtn+firstCard+pregBlock+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
+ app.innerHTML=summary+firstCard+pregBlock+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
  (visits.map((v,i)=>`<div class="visit" id="vcard-${p.visits.indexOf(v)}">
    <div class="vd" onclick="go('editvisit','${p.code}|${p.visits.indexOf(v)}')" style="cursor:pointer">زيارة ${visits.length-i} — ${v.d?fD(v.d):'<span style="color:#b00020;font-weight:700">بدون تاريخ</span>'} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
    ${hasV(v.cc)?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
@@ -3654,9 +3652,12 @@ function renderPatient(code,clinic){
   </div>`).join(''))+`<div style="text-align:center;margin:26px 0 100px"><button class="btn s" style="font-size:12px;color:#888;padding:4px 12px" onclick="fileMenu('${p.code}')">⚙ خيارات الملف</button></div>`;
  try{attMountAll(p)}catch(e){}
  fab.style.display='flex';
- fab.innerHTML=`<button class="btn p" onclick="startRx('${p.code}')">🖨 روشتة جديدة</button>
- <button class="btn p" onclick="go('report','${p.code}')">📄 التقرير</button>
- <button class="btn s" onclick="go('visit','${p.code}')">+ زيارة</button>
+ fab.style.flexWrap='wrap';
+ const FB='flex:1 1 45%;font-size:14px;white-space:nowrap;padding:13px 4px';
+ fab.innerHTML=`<button class="btn p" style="${FB}" onclick="startRx('${p.code}')">🖨 روشتة جديدة</button>
+ <button class="btn p" style="${FB}" id="prefbtn" onclick="refOpen('${p.code}')">📄 خطاب تحويل</button>
+ <button class="btn p" style="${FB}" onclick="go('report','${p.code}')">📄 التقرير</button>
+ <button class="btn s" style="${FB}" onclick="go('visit','${p.code}')">+ زيارة</button>
 `;}
 /* ================= VISIT FORM ================= */
 function renderVisitForm(code){
@@ -5951,7 +5952,7 @@ function refVisitSelectHTML(){
 }
 function renderRefScreen(code){
  const p=findPatient(code)||{};
- setTop(`<button class="back" onclick="refBack()">→</button><div class="ptitle"><div class="nm">خطاب تحويل — Referral Letter</div><div class="meta">${esc(p.name||'')} — ${esc(p.code||'')}</div></div>`);
+ setTop(`<button class="back" onclick="refBack()">→</button><div class="ptitle"><div class="nm">خطاب تحويل</div><div class="meta">${esc(p.name||'')} — ${esc(p.code||'')}</div></div>`);
  app.innerHTML=`
  <div class="empty" style="padding:2px 0 8px;font-size:12px;color:#556">الخطاب بيتطبع على وش الباد نفسه. <b>دوس على أي سطر في الورقة واكتب فيه على طول</b> — مفيش شاشة تانية. الاسم والسن والكود والتاريخ والتاريخ المرضي بيتكتبوا أوتوماتيك من الملف، والتحاليل والتشخيص من الزيارة (التشخيص تقدر تعدّله هنا).</div>
  ${refVisitSelectHTML()}
@@ -6498,7 +6499,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v189';
+const BUILD_TAG='v191';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
