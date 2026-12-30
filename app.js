@@ -1726,7 +1726,6 @@ async function boot(){
   BOOTED_AT=Date.now();
   setTimeout(()=>{try{drugIdx()}catch(e){}},500);applyPendingAll();applyEditsAll();
   setTimeout(()=>{try{rxFreqBuild()}catch(e){}},600);
-  try{intakeSyncServer()}catch(e){}
   setTimeout(function(){try{attBoot()}catch(e){}},0)
  }catch(e){toast('مشكلة في تحميل البيانات: '+e.message);if(!DB||!DB.patients)DB={patients:[],drugs:[],testMode:false};}
  init();renderSync();syncQueue();}
@@ -2366,36 +2365,56 @@ async function addMyDrug(){
  }catch(e){errToast(e)}
 }
 /* ---- تسجيلات واردة من تليجرام (تاب Intake) ---- */
-function intakeSeenAt(){return +(localStorage.getItem('intake_seen')||0)}
 const INTAKE_ATTN={dup_same:1,dup_name:1,code_taken:1,error:1,dup_ask:1};   /* dup_ask = كود جديد واسم قريب: مفيش مريض اتعمل، محتاج قرار */   /* البانر للحالات اللي محتاجة قرار بس — التسجيل النضيف مش محتاج قرار */
-/* اللي اتشاف بالظبط بيتسجل بمفتاحه، مش بالوقت: كده الإخفاء بيثبت حتى لو ساعة الموبايل مش مظبوطة */
+const INTAKE_DECISION={dup_name:1,code_taken:1,dup_ask:1,error:1};   /* اللي محتاج قرار فعلًا — dup_same للعلم بس ومش بيتحسب */
+/* v171: كل كارت بيتقفل لوحده. مفيش «إخفاء الكل» تاني، ومفيش قفل بالوقت —
+   الصف بيفضل ظاهر لحد ما يتقفل بكارتـه، أو يتسجل مريض بنفس الاسم بعده. */
 function intakeKey(r){return [cairoStamp(r.t)||String(r.t||''),r.clinic||'',String(r.code||''),String(r.ref||''),String(r.result||'')].join('|')}
 function intakeLocalKeys(){try{const a=JSON.parse(localStorage.getItem('intake_seen_keys')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
-let INTAKE_SRV=[];
-function apiIntakeShared(){const n=parseInt(String(API_CODE||'').replace(/[^0-9]/g,''),10);return n>=17}
-function intakeDoneKeys(){return (INTAKE_SRV||[]).concat(intakeLocalKeys())}
-function intakePushServer(keys){
- if(!apiIntakeShared()||!keys||!keys.length)return;
- const have={};(INTAKE_SRV||[]).forEach(k=>have[k]=1);
- const miss=keys.filter(k=>k&&!have[k]);
- if(!miss.length)return;
- INTAKE_SRV=(INTAKE_SRV||[]).concat(miss);
- server('apiIntakeDone',miss).catch(()=>{});          /* فشل الرفع مش بيضيّع القرار: محفوظ على الموبايل وهيتعاد */
+function intakeStamp(r){const c=cairoStamp(r.t);const t=c?Date.parse(c+'+02:00'):NaN;return isNaN(t)?0:t}
+/* ترحيل v171 (مرة واحدة على كل جهاز): الإخفاء القديم كان بالوقت وبزرار «إخفاء الكل»،
+   والاتنين كانوا بيخفوا تسجيلات لسه محتاجة قرار. بنشيل علامة الوقت، وبنفكّ قفل كل صف
+   لسه محتاج قرار واتقفل في آخر ٧ أيام. الأقدم من كده بيفضل مقفول (موجود في تاب Intake). */
+function intakeMigrate(){
+ try{
+  if(localStorage.getItem('intake_v171')==='1')return;
+  if(!(DB.intake||[]).length)return;                       /* البيانات لسه مجتش — منعلّمش حاجة */
+  localStorage.setItem('intake_v171','1');
+  localStorage.removeItem('intake_seen');
+  const cut=Date.now()-7*86400000;
+  const back={};
+  (DB.intake||[]).forEach(r=>{
+   if(!INTAKE_DECISION[String(r.result||'')])return;
+   const nm=String(r.name||'').trim();
+   if(!nm||nm.charAt(0)==='/')return;                      /* أوامر بوت تليجرام مش تسجيلات */
+   if(intakeStamp(r)<cut)return;
+   back[intakeKey(r)]=1;
+  });
+  const keep=intakeLocalKeys().filter(k=>!back[k]);
+  localStorage.setItem('intake_seen_keys',JSON.stringify(keep));
+ }catch(e){}
 }
-function intakeSyncServer(){
- if(!apiIntakeShared())return;
- (async()=>{
-  try{const r=await api('apiIntakeSeen',[],15000);if(Array.isArray(r))INTAKE_SRV=r}catch(e){return}
-  intakePushServer(intakeLocalKeys());
-  if(view&&view.name==='home'&&document.getElementById('app')&&document.getElementById('app').children.length)renderHome();
- })();
+function intakeCreatedTimes(){                             /* آخر مرة اتسجل فيها ملف فعلي لكل اسم */
+ const m={};
+ (DB.intake||[]).forEach(r=>{
+  if(String(r.result||'')!=='created')return;
+  const k=String(r.clinic||'')+'|'+nName(r.name||'');
+  const t=intakeStamp(r);
+  if(!(k in m)||t>m[k])m[k]=t;
+ });
+ return m;
 }
 function intakeRows(){
- const seen=intakeSeenAt(),done=new Set(intakeDoneKeys());
+ intakeMigrate();
+ const done=new Set(intakeLocalKeys()),created=intakeCreatedTimes();
  return (DB.intake||[]).filter(r=>{
-  if(!INTAKE_ATTN[String(r.result||'')]) return false;
-  if(done.has(intakeKey(r))) return false;
-  const c=cairoStamp(r.t);const t=c?Date.parse(c+'+02:00'):NaN;return isNaN(t)?true:t>seen});
+  const res=String(r.result||'');
+  if(!INTAKE_ATTN[res])return false;
+  if(done.has(intakeKey(r)))return false;
+  const k=String(r.clinic||'')+'|'+nName(r.name||'');
+  if(res!=='dup_same'&&created[k]&&created[k]>intakeStamp(r))return false;   /* اتسجل بعده بملف — خلص */
+  return true;
+ }).sort((a,b)=>intakeStamp(b)-intakeStamp(a));           /* الأحدث فوق */
 }
 function intakeLabel(r){
  const code=r.ref||r.code||'';
@@ -2406,7 +2425,7 @@ function intakeLabel(r){
  return '⚠ '+(r.note||'تسجيل فيه مشكلة');
 }
 function jsq(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/</g,'&lt;').replace(/"/g,'&quot;')}
-function intakeHide(enc){try{const k=intakeLocalKeys();if(k.indexOf(enc)<0){k.push(enc);localStorage.setItem('intake_seen_keys',JSON.stringify(k.slice(-400)))}intakePushServer([enc])}catch(e){}}
+function intakeHide(enc){try{const k=intakeLocalKeys();if(k.indexOf(enc)<0){k.push(enc);localStorage.setItem('intake_seen_keys',JSON.stringify(k.slice(-400)))}}catch(e){}}
 function intakeFreeCode(clinic,want){                    /* الكود اللي جاي: اللي في الرسالة لو لسه فاضي، وإلا أول كود فاضي */
  const nm=c=>String(c||'').toUpperCase().replace(/^S/,'');
  const used=new Set((DB.patients||[]).filter(p=>p.clinic===clinic).map(p=>nm(p.code)));
@@ -2454,6 +2473,7 @@ async function intakeCreate(clinic,name,code,enc){
  }catch(e){toast('مش قادر أسجلها: '+(e&&e.message?e.message:''));}
 }
 function intakeFinish(enc){delete INTAKE_UI[enc];try{intakeHide(enc)}catch(e){};renderHome()}
+let INTAKE_SHOWALL=false;
 function intakeSection(){
  const rows=intakeRows();if(!rows.length)return '';
  const one=r=>{
@@ -2498,6 +2518,7 @@ function intakeSection(){
       <button class="btn p" style="flex:0 0 auto;font-size:12px;padding:7px 10px;border-radius:9px" onclick="event.stopPropagation();intakeUi('${jsq(enc)}',{name:(document.getElementById('ik-name')||{}).value||'',nameEdit:false})">حفظ</button></div>`
      :act('عدّل الاسم (الاسم مش كامل)',`intakeUi('${jsq(enc)}',{nameEdit:true})`)}
     ${act('افتح الملف القديم وأنا أراجع',`go('patient','${esc(codeP?codeP.code:'')}')`)}
+    ${act('تم — إخفاء',`intakeFinish('${jsq(enc)}')`)}
     <div style="font-size:11px;color:#7c5a12;margin-top:6px;line-height:1.6">مفيش حاجة بتتمسح: الملف القديم وزياراته زي ما هو، والجديدة بتتسجل بملف لوحدها.</div></div>`;
   }
   if(res==='dup_name'){
@@ -2508,6 +2529,7 @@ function intakeSection(){
      <button class="btn p" style="flex:0 0 auto;font-size:12px;padding:7px 10px;border-radius:9px" onclick="event.stopPropagation();intakeUi('${jsq(enc)}',{name:(document.getElementById('ik-name2')||{}).value||''})">زوّد الاسم</button></div>
     ${act('ده شخص مختلف — سجّلها بكود '+esc(r.code||''),`intakeCreate('${jsq(r.clinic)}','${jsq(nm)}','${jsq(r.code||'')}','${jsq(enc)}')`,'p')}
     ${act('افتح الملف القديم وأنا أراجع',`go('patient','${esc(refP?refP.code:'')}')`)}
+    ${act('تم — إخفاء',`intakeFinish('${jsq(enc)}')`)}
     <div style="font-size:11px;color:#7c5a12;margin-top:6px;line-height:1.6">الكود <b dir="ltr">${esc(r.code||'')}</b> ${codeP?'مستخدم برضه':'مش مستخدم'} — التحذير ده للمراجعة.</div></div>`;
   }
   if(res==='dup_same'){
@@ -2520,21 +2542,18 @@ function intakeSection(){
   return `<div class="it" ${p?`onclick="go('patient','${esc(p.code)}')" style="cursor:pointer"`:''}>
    <div style="font-weight:700">${esc(r.name||'')}${p?'':' <span style="font-weight:400;color:#b00020">(الملف مش موجود)</span>'}</div>
    <div style="font-size:12.5px;color:#556">${cl}${r.code?' · الكود اللي جاي '+esc(r.code):''} · ${esc(intakeLabel(r))}${when?' · '+when:''}</div>
-   <button class="btn p" style="width:100%;margin-top:6px;font-size:12.5px" onclick="event.stopPropagation();intakeOpenNew('${jsq(r.clinic)}','${jsq(r.name)}','${jsq(enc)}')">سجلها كمريضة جديدة (اكتب الكود بنفسك)</button></div>`;};
+   <button class="btn p" style="width:100%;margin-top:6px;font-size:12.5px" onclick="event.stopPropagation();intakeOpenNew('${jsq(r.clinic)}','${jsq(r.name)}','${jsq(enc)}')">سجلها كمريضة جديدة (اكتب الكود بنفسك)</button>
+   <button class="btn s" style="width:100%;margin-top:6px;font-size:12.5px" onclick="event.stopPropagation();intakeFinish('${jsq(enc)}')">تم — إخفاء</button></div>`;};
+ const need=rows.filter(r=>r.result!=='dup_same').length;
+ const shown=INTAKE_SHOWALL?rows:rows.slice(0,8);
+ const rest=rows.length-shown.length;
  return `<div class="box" style="margin:0 0 10px;border:1px solid #c9a227;background:#fffdf5">
-  <div class="sec" style="margin-top:0">تسجيلات محتاجة قرار (${rows.length})</div>
-  ${rows.slice(0,8).map(one).join('')}
-  <button class="btn s" style="width:100%;margin-top:6px;font-size:12.5px" onclick="intakeDone()">تم — إخفاء الكل</button></div>`;
+  <div class="sec" style="margin-top:0">${need?'تسجيلات محتاجة قرار ('+need+')':'تسجيلات واردة ('+rows.length+')'}</div>
+  ${shown.map(one).join('')}
+  ${rest>0?`<button class="btn s" style="width:100%;margin-top:6px;font-size:12.5px" onclick="intakeShowAll(true)">شوف الباقي (${rest})</button>`:''}
+  ${INTAKE_SHOWALL&&rows.length>8?`<button class="btn s" style="width:100%;margin-top:6px;font-size:12.5px" onclick="intakeShowAll(false)">اقفل الزيادة</button>`:''}</div>`;
 }
-function intakeDone(){
- const rows=intakeRows();
- const fresh=rows.map(intakeKey);
- let keys=intakeLocalKeys().concat(fresh);
- if(keys.length>400)keys=keys.slice(-400);
- try{localStorage.setItem('intake_seen_keys',JSON.stringify(keys))}catch(e){}
- try{localStorage.setItem('intake_seen',String(Date.now()))}catch(e){}
- intakePushServer(fresh);                              /* عشان ميرجعوش تاني على جهاز تاني */
- if(view&&view.name==='home')renderHome();}
+function intakeShowAll(v){INTAKE_SHOWALL=!!v;if(view&&view.name==='home')renderHome();}
 function renderHome(){
  if(typeof startProbe==='function')startProbe();
  setTop(`<h1>عيادات د. محمد عماد</h1><div class="sub">ملفات المرضى والروشتات — أبوكبير وسنتريس · البيانات محفوظة على Google Sheets</div>${DB.testMode?'<span class="demo">وضع تجريبي (TEST MODE)</span>':''}`);
@@ -5861,7 +5880,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v170';
+const BUILD_TAG='v171';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
