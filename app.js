@@ -1784,7 +1784,8 @@ function oldFilesMenu(){toggleOldOnly();try{window.scrollTo(0,0)}catch(e){}}
 function parseD(x){x=String(x||'').trim().replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));const m=x.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);if(!m)return '';const d=+m[1],mo=+m[2],y=+m[3];const t=new Date(y,mo-1,d);if(t.getFullYear()!==y||t.getMonth()!==mo-1||t.getDate()!==d)return '';return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 let view={name:'home'},clinicFilter='all',rxItems=[];
-let padX={hx:'',co:'',rbs:'',bp:'',hr:'',so2:'',labs:''};
+let padX={hx:'',co:'',rbs:'',bp:'',hr:'',so2:''};
+let RXINV='';   /* التحاليل المطلوبة للزيارة اللي فتحنا منها الروشتة */
 const app=document.getElementById('app'),topbar=document.getElementById('topbar'),fab=document.getElementById('fab'),padPrint=document.getElementById('padPrint'),reportPrint=document.getElementById('reportPrint');
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
@@ -1815,7 +1816,7 @@ function errToast(e){
  toast('حصل خطأ: '+((e&&e.message)||e))}
 /* ================= PAD RENDER (A4, positions measured from his pad PDF) ================= */
 const PADW=595.92,PADH=841.92;
-function padFieldsHTML(p,items,x,mode){
+function padFieldsHTML(p,items,x,mode,inv){
  const X=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'%';
  const Y=v=>mode==='pt'?(v*0.84172).toFixed(2)+'pt':(v/PADH*100).toFixed(3)+'%';
  const FS=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'cqw';
@@ -1833,12 +1834,43 @@ function padFieldsHTML(p,items,x,mode){
  if(x.bp)h+=`<div class="f" dir="ltr" style="top:${Y(331.5)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.bp)}</div>`;
  if(x.hr)h+=`<div class="f" dir="ltr" style="top:${Y(345)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.hr)}</div>`;
  if(x.so2)h+=`<div class="f" dir="ltr" style="top:${Y(358.5)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.so2)}</div>`;
- if(x.labs)h+=`<div class="f" dir="ltr" style="top:${Y(430)};left:${X(483)};width:${X(100)};font-size:${FS(8.5)};line-height:1.65">${esc(x.labs).replace(/\n/g,'<br>')}</div>`;
- let drugs=`<div class="f" style="top:${Y(242)};left:${X(52)};width:${X(415)}">`;
+ /* ===== الأدوية: تحت شوية، خط أكبر، وكل دوا سطرين (الاسم إنجليزي شمال / التعليمات عربي يمين)
+    والحجم بيصغر بالتدريج مع العدد عشان الكل يدخل من غير قص. الخط المنقّط بيظهر لما يعدّوا ٨ ===== */
+ const DRUG_TOP=258.7, DRUG_BOTTOM=670.3, AVAIL=DRUG_BOTTOM-DRUG_TOP;
+ const n=items.length;
+ const pref=n<=4?20.2:(n<=5?18.9:(n<=6?17.8:(n<=7?17.1:(n<=8?16.45:14.2))));
+ const gapF=n<=4?1.28:(n<=6?1.10:0.93);
+ const fit=n?Math.floor((AVAIL/(n*(2.33+gapF)))*10)/10:pref;
+ let dfs=Math.min(pref,fit); if(dfs<6)dfs=6;
+ const sep=n>=8;
+ let drugs=`<div class="f" style="top:${Y(DRUG_TOP)};left:${X(59)};width:${X(386)}">`;
  items.forEach((m,i)=>{
-  drugs+=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:${FS(8)};margin-bottom:${FS(13)};line-height:1.4" dir="ltr"><div style="font-size:${FS(12.5)};font-weight:800;flex:0 1 auto">${i+1}. ${esc(m.n)}</div>${fnote(m)?`<div dir="rtl" style="text-align:right;font-size:${FS(11.5)};font-weight:800;color:#000;flex:1 1 0;min-width:0">${esc(fnote(m))}</div>`:''}</div>`;});
+  drugs+=`<div style="margin-bottom:${FS(dfs*gapF)}">`;
+  drugs+=`<div dir="ltr" style="text-align:left;font-size:${FS(dfs)};font-weight:800;line-height:1.25">${i+1}. ${esc(m.n)}</div>`;
+  if(fnote(m))drugs+=`<div dir="rtl" style="text-align:right;font-size:${FS(dfs*0.80)};color:#3a424c;line-height:1.35;padding-right:${FS(6)}">${esc(fnote(m))}</div>`;
+  if(sep&&i<items.length-1)drugs+=`<div style="height:0.25mm;margin-top:${FS(dfs*gapF*0.42)};background-image:repeating-linear-gradient(to right,#000 0 0.42mm,transparent 0.42mm 0.93mm)"></div>`;
+  drugs+='</div>';
+ });
  drugs+='</div>';
- return h+drugs;
+ /* ===== التحاليل المطلوبة: عمود اليمين تحت العنوان المطبوع، مرقّمة، ومسافاتها مرنة ===== */
+ let labsHTML='';
+ const LABS=labLines(inv);
+ if(LABS.length){
+  const LTOP=454.6, LBOT=704.8, LH=LBOT-LTOP, LW=90.8;
+  let lf=9.8, k=Math.max(1.40,Math.min(2.30,2.30-0.075*(LABS.length-4)));
+  let guard=0;
+  while(lf>7.1 && LABS.length*lf*k>LH && guard++<200){
+   if(k>1.42)k=Math.max(1.40,Math.round((k-0.05)*100)/100);
+   else lf=Math.round((lf-0.2)*10)/10;
+  }
+  labsHTML=`<div class="f" dir="ltr" style="top:${Y(LTOP)};left:${X(487.6)};width:${X(LW)};font-size:${FS(lf)};line-height:${k.toFixed(2)};text-align:left">`+
+   LABS.map((s,i)=>`<div style="padding-left:1.55em;text-indent:-1.55em">${i+1}. ${esc(s)}</div>`).join('')+'</div>';
+ }
+ return h+drugs+labsHTML;
+}
+/* فصل نص «فحوصات مطلوبة» لسطور: التطبيق بيخزنها بـ« - » بينهم */
+function labLines(inv){
+ return String(inv==null?'':inv).split(/\s+-\s+|\n|،|;/).map(function(s){return String(s).trim()}).filter(Boolean);
 }
 /* ================= تسجيلات محتاجة قرار (تنبيه بس — مفيش منع) ================= */
 function dupNorm(s){return nName(s||'')}
@@ -3573,6 +3605,7 @@ function vOpenRx(){
  VRXBACK={code:code,snap:vSnapForm(),at:Date.now()};
  const items=(npvRx||[]).map(function(m){return {n:m.n,t:m.t||'',freq:m.freq||'',note:m.note||'',al:(m.al||[]).slice(),fixm:!!m.fixm,unv:m.unv||'',unc:!!m.unc}});
  pendRx={code:code,items:items};
+ RXINV=(function(){try{return invValue('vinv')||invValue('npvinv')||''}catch(e){return ''}})();
  startRx(p.code);
 }
 function rxBack(code){
@@ -5321,7 +5354,7 @@ function ddiLabelsV(){
 /* ================= PRESCRIPTION BUILDER ================= */
 const _renderRx0=null;
 let pendRx=null;
-function startRx(code){rxItems=(pendRx&&pendRx.code===String(code).toUpperCase())?pendRx.items:[];if(pendRx&&pendRx.code===String(code).toUpperCase())pendRx=null;rxAck=false;rxCtx=null;padX={hx:'',co:'',rbs:'',bp:'',hr:'',so2:'',labs:''};go('rx',code)}
+function startRx(code){rxItems=(pendRx&&pendRx.code===String(code).toUpperCase())?pendRx.items:[];if(pendRx&&pendRx.code===String(code).toUpperCase())pendRx=null;rxAck=false;rxCtx=null;padX={hx:'',co:'',rbs:'',bp:'',hr:'',so2:''};go('rx',code)}
 function renderRx(code){
  IN_PAD=false;
  const p=findPatient(code);
@@ -5352,7 +5385,6 @@ function renderRx(code){
   <div><label class="fl">HR</label><input class="fi" id="xhr" dir="ltr" value="${esc(padX.hr)}" placeholder="bpm" oninput="padX.hr=this.value"></div>
   <div><label class="fl">SO2</label><input class="fi" id="xso2" dir="ltr" value="${esc(padX.so2)}" placeholder="%" oninput="padX.so2=this.value"></div>
  </div>
- <label class="fl">التحاليل المطلوبة (كل تحليل في سطر)</label><textarea class="fi" id="xlabs" dir="ltr" placeholder="CBC&#10;HbA1c&#10;Lipid profile" oninput="padX.labs=this.value">${esc(padX.labs)}</textarea>
  <div style="height:14px"></div>
  <button class="btn p" style="width:100%" ${rxItems.length?'':'disabled'} onclick="previewPad('${p.code}')">👁 معاينة الروشتة على الباد وطباعتها</button>`;rxSafetyRefresh();}
 function ddInlineCSS(){
@@ -5512,14 +5544,20 @@ function ensurePadbg(cb){
  s.onload=function(){cb()};s.onerror=function(){cb()};
  document.head.appendChild(s);
 }
+/* التحاليل اللي هتتطبع: اللي مكتوبة في الزيارة دلوقتي، ولو مفيش يبقى اللي اتاخد وقت فتح الروشتة */
+function rxInvNow(){
+ try{const a=invValue('vinv');if(a)return a}catch(e){}
+ try{const b=invValue('npvinv');if(b)return b}catch(e){}
+ return RXINV||'';
+}
 function previewPad(code){
  if(!window.PADBG){ensurePadbg(function(){previewPad(code)});return}
  IN_PAD=true;
  const p=findPatient(code);rxCode=code;
  setTop(`<button class="back" onclick="renderRx('${p.code}')">→</button><div class="ptitle"><div class="nm">معاينة الروشتة</div><div class="meta">${esc(p.name)} — ${CLINICS[p.clinic].name}</div></div>`);
- padPrint.innerHTML=padFieldsHTML(p,rxItems,padX,'pt');
+ padPrint.innerHTML=padFieldsHTML(p,rxItems,padX,'pt',rxInvNow());
  app.innerHTML=`
- <div class="pad-outer"><div class="pad-canvas"><img class="padbg" src="${PADBG}" alt="">${padFieldsHTML(p,rxItems,padX,'pct')}</div></div>
+ <div class="pad-outer"><div class="pad-canvas"><img class="padbg" src="${PADBG}" alt="">${padFieldsHTML(p,rxItems,padX,'pct',rxInvNow())}</div></div>
  <div style="height:10px"></div>
  <button class="btn p" style="width:100%" onclick="doPrint()">🖨 طباعة على الباد / حفظ PDF</button>
  <div style="height:8px"></div>
@@ -5923,7 +5961,7 @@ function doExportJSON(){
 /* مسارات الاختبار بتشتغل على السيرفر المحلي أو لما تتفعّل بـclinic_testroutes=1 — مش على اللينك اللايف */
 function TESTROUTES(){try{if(localStorage.getItem('clinic_testroutes')==='1')return true;return !/^drbasher-clinic-app\.github\.io$/i.test(location.hostname)}catch(e){return false}}
 const DEMO_ITEMS=[{n:'Mellitofix Met 12.5/1000 tab',d:'1 tab',f:'twice daily with meals',t:'1 month',note:'بعد الأكل، الصبح وبالليل'},{n:'GLimet Forte 4/1000 tab',d:'1 tab',f:'once daily with breakfast',t:'1 month',note:'مع الإفطار'},{n:'Erastapex Co 20/5 mg tab',d:'1 tab',f:'once daily',t:'1 month',note:'الصبح على معدة فاضية'}];
-function demoPad(){rxItems=DEMO_ITEMS.slice();padX={hx:'DM, HTN',co:'Follow up',rbs:'148',bp:'150/95',hr:'82',so2:'98',labs:'HbA1c\nFasting lipid profile\nCMP'};}
+function demoPad(){rxItems=DEMO_ITEMS.slice();padX={hx:'DM, HTN',co:'Follow up',rbs:'148',bp:'150/95',hr:'82',so2:'98'};RXINV='HbA1c - Fasting lipid profile - CMP';}
 function init(){
  const h=location.hash;
  const mC=h.match(/c=(abu|san)/i),DC=mC?mC[1]:null;
@@ -6019,7 +6057,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v176';
+const BUILD_TAG='v178';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
