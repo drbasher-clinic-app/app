@@ -3544,8 +3544,9 @@ function renderVisitForm(code){
   <div class="ddlist" id="npvrxl" style="display:none"></div></div>
  <div class="tplrow2">
  <button type="button" class="tplrow" id="vtplbtn" onclick="npvTplOpen()"><span class="ti">📋</span><span class="tt">روشتات جاهزة</span><span class="tn" id="vtplcount"></span><span class="tch">‹</span></button>
- <button type="button" class="tplrow" id="vrxbtn" onclick="vOpenRx()" title="افتح روشتة الزيارة دي واطبعها"><span class="ti">🖨</span><span class="tt">الروشتة</span><span class="tch">‹</span></button>
  </div>
+ <button type="button" class="btn p" id="vrxbtn" style="width:100%;margin-top:8px;padding:14px;font-size:15px;font-weight:800" onclick="vOpenRx()">🖨 طباعة الروشتة</button>
+ <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">يفتح الروشتة بالأدوية اللي في الزيارة ويطبعها على الباد</div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="vsafe"></div>
  <div id="vddi"></div>
@@ -6057,7 +6058,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v178';
+const BUILD_TAG='v179';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
