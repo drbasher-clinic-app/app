@@ -5776,7 +5776,7 @@ function refFieldsHTML(mode,r){
  const F_=cm=>mode==='pt'?(cm*28.3465).toFixed(2)+'pt':(cm/17.5*100).toFixed(3)+'cqw';
  const LM=1.30, W=14.93;
  const L=refLayout(r);
- const base='position:absolute;overflow:visible;direction:ltr;text-align:left;color:#000;font-family:"Times New Roman",Georgia,serif';
+ const base="position:absolute;overflow:visible;direction:ltr;text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif";
  const f=(top,left,wid,size,weight,lh,extra)=>`<div class="f" style="${base};top:${Y_(top)};left:${X_(left)};width:${X_(wid)};font-size:${F_(size)};font-weight:${weight};line-height:${lh}${extra?';'+extra:''}">`;
  let h='';
  /* العنوان والخط تحته */
@@ -5823,15 +5823,15 @@ function renderRefScreen(code){
  app.innerHTML=`
  <div class="empty" style="padding:2px 0 8px;font-size:12px;color:#556">التاريخ وبيانات المريض والتحاليل والتشخيص بيتكتبوا أوتوماتيك — الباقي تكتبه هنا. الورقة ١٧٫٥×٢٥ سم زي الباد.</div>
  <label class="fl">To — المرسل إليه</label>
- <input class="fi" id="refto" dir="ltr" placeholder="اسم الدكتور / المستشفى / الجهة" oninput="refSync()">
+ <input class="fi" id="refto" dir="ltr" maxlength="120" placeholder="اسم الدكتور / المستشفى / الجهة" oninput="refSync()">
  <label class="fl">Reason for Referral — سبب التحويل</label>
- <textarea class="fi" id="refreason" dir="ltr" rows="2" placeholder="Persistent lower abdominal pain for 3 weeks…" oninput="refSync()"></textarea>
+ <textarea class="fi" id="refreason" dir="ltr" rows="2" maxlength="300" placeholder="Persistent lower abdominal pain for 3 weeks…" oninput="refSync()"></textarea>
  <label class="fl">Case Summary — ملخص الحالة</label>
- <textarea class="fi" id="refsum" dir="ltr" rows="4" placeholder="46-year-old male, hypertensive and diabetic…" oninput="refSync()"></textarea>
+ <textarea class="fi" id="refsum" dir="ltr" rows="4" maxlength="520" placeholder="46-year-old male, hypertensive and diabetic…" oninput="refSync()"></textarea>
  <label class="fl">Diagnosis — التشخيص (اتكتب أوتوماتيك من الزيارة — تعدّل هنا لو عايز)</label>
- <input class="fi" id="refdx" dir="ltr" value="${esc(dx||'')}" oninput="refSync()">
+ <input class="fi" id="refdx" dir="ltr" maxlength="160" value="${esc(dx||'')}" oninput="refSync()">
  <label class="fl">Requested from Your Side — المطلوب من الطرف التاني</label>
- <textarea class="fi" id="refreq" dir="ltr" rows="2" placeholder="Assessment of the case and completion of the required investigations…" oninput="refSync()">Assessment of the case and completion of the required investigations, with the result and recommendations sent back to us.</textarea>
+ <textarea class="fi" id="refreq" dir="ltr" rows="2" maxlength="300" placeholder="Assessment of the case and completion of the required investigations…" oninput="refSync()">Assessment of the case and completion of the required investigations, with the result and recommendations sent back to us.</textarea>
  <div style="font-size:11.5px;color:#5b6b7c;margin:6px 0 4px">التحاليل اللي هتتطبع (من «فحوصات مطلوبة» في الزيارة): ${REFINV?esc(labLines(REFINV).map(labPrint).filter(Boolean).join(' · ')):'<b>مفيش — اكتبها في الزيارة الأول</b>'}</div>
  <div class="pad-outer" style="background:#fff"><div class="pad-canvas" id="refCanvas">${refFieldsHTML('pct',{to:'',reason:'',summary:'',dx:dx,request:document.getElementById('refreq')?document.getElementById('refreq').value:''})}</div></div>
  <button class="btn p" style="width:100%;padding:14px;font-size:15px;font-weight:800" onclick="refPrint()">🖨 طباعة خطاب التحويل</button>
