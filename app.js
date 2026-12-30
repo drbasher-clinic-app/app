@@ -1816,15 +1816,108 @@ function errToast(e){
  toast('حصل خطأ: '+((e&&e.message)||e))}
 /* ================= PAD RENDER (A4, positions measured from his pad PDF) ================= */
 const PADW=595.92,PADH=841.92;
+/* قياس عرض النص عشان الحجم يظبط على المساحة المتاحة في الطباعة */
+let _mctx=null;
+function mUnits(text,weight){
+ const s=String(text==null?'':text);
+ try{
+  if(!_mctx)_mctx=document.createElement('canvas').getContext('2d');
+  if(_mctx&&_mctx.measureText){
+   _mctx.font=(weight||'400')+' 100px "IBM Plex Sans Arabic","Noto Sans Arabic",sans-serif';
+   const w=_mctx.measureText(s).width;
+   if(w>0)return w;
+  }
+ }catch(e){}
+ let w=0;for(const ch of s)w+=/[\u0600-\u06FF]/.test(ch)?50:53;
+ return w;
+}
+function fitU(text,maxU,prefU,weight){
+ const w=mUnits(text,weight);
+ if(!w||!isFinite(w))return prefU;
+ return Math.max(4.2,Math.min(prefU,maxU*0.96*100/w));   /* 4% أمان عشان مفيش نص يلمس الحد */
+}
+/* أسماء التحاليل الطويلة بتتقصر للطباعة عشان كل تحليل يفضل في سطر واحد */
+const LAB_SHORT={
+ 'kidney function (urea, creatinine)':'KFT (urea/creat)',
+ 'liver enzymes (alt, ast)':'LFT (ALT/AST)',
+ 'creatinine + egfr':'Creat. + eGFR',
+ 'electrolytes (na, k)':'Na, K',
+ 'electrolytes (na, k, ca, po4)':'Na,K,Ca,PO4',
+ 'urine albumin/creatinine':'Urine alb/creat',
+ 'anti-glutamic acid decarboxylase antibody (anti-gad65)':'Anti-GAD65',
+ 'anti-islet antigen 2 antibody (ia2)':'Anti-IA2',
+ 'anti-zinc transporter 8 antibody (znt8)':'Anti-ZnT8',
+ 'anti-insulin antibody (iaa)':'Anti-IAA',
+ 'anti-thyroglobulin antibody (anti-tg)':'Anti-TG',
+ 'anti-neutrophil cytoplasmic antibody, proteinase 3 (anca-pr3)':'ANCA-PR3',
+ 'anti-neutrophil cytoplasmic antibody, myeloperoxidase (anca-mpo)':'ANCA-MPO',
+ 'extractable nuclear antigen panel (ena panel)':'ENA panel',
+ 'anti-phospholipid (acl, anti-\u03b22gp1, lupus anticoagulant)':'APL (aCL/\u03b22GP1)',
+ 'anti-smooth muscle ab (asma)':'ASMA',
+ 'anti-mitochondrial ab (ama)':'AMA',
+ 'anti-centromere / scl-70':'ACA / Scl-70',
+ 'anti-ro (ssa) + anti-la (ssb)':'Anti-Ro/La',
+ 'immunoglobulins (igg, iga, igm)':'IgG/IgA/IgM',
+ 'upper gi endoscopy + duodenal biopsy':'OGD + biopsy',
+ 'ferritin + s. iron + tibc':'Ferritin/Iron/TIBC',
+ 'ferritin + s. iron':'Ferritin + Iron',
+ 'b12 + folate':'B12 + Folate',
+ 'cbc + reticulocytes':'CBC + retic',
+ 'cbc with differential':'CBC + diff',
+ 'cbc (eosinophils)':'CBC (eos)',
+ 'cbc (platelets)':'CBC (PLT)',
+ 'hb electrophoresis (\u0644\u0648 \u0645\u062d\u062a\u0627\u062c)':'Hb electrophoresis',
+ 'stool occult blood':'Occult blood',
+ 'urine analysis + culture':'Urine + culture',
+ 'blood culture (\u0644\u0648 \u0645\u062d\u062a\u0627\u062c)':'Blood culture',
+ 'widal + brucella (\u0644\u0648 \u0645\u062d\u062a\u0627\u062c)':'Widal + Brucella',
+ 'abdominal ultrasound':'Abd. ultrasound',
+ 'renal ultrasound':'Renal US',
+ 'upper gi endoscopy':'Upper GI endosc.',
+ 'fecal calprotectin':'Calprotectin',
+ 'fundus examination':'Fundus exam',
+ 'foot examination':'Foot exam',
+ 'stress ecg / ct coronary':'Stress ECG / CT',
+ 'bilirubin (total, direct)':'Bilirubin (T/D)',
+ 'anti-endomysial ab (ema)':'Anti-EMA',
+ 'anti-tpo (\u0644\u0648 \u0645\u062d\u062a\u0627\u062c)':'Anti-TPO',
+ 'troponin (\u0644\u0648 \u0641\u064a \u0623\u0644\u0645 \u0635\u062f\u0631)':'Troponin',
+ 'bnp / nt-probnp':'BNP/NT-proBNP',
+ 'spirometry (pft)':'Spirometry',
+ 'lipase + amylase':'Lipase/Amylase',
+ 'anti-dsdna':'Anti-dsDNA',
+ 'h. pylori stool ag':'H. pylori stool',
+ 'h. pylori breath test':'H. pylori breath',
+ 'total ige':'Total IgE'
+};
+function labPrint(name){
+ let t=String(name==null?'':name).trim();
+ const key=t.toLowerCase();
+ if(LAB_SHORT[key])return LAB_SHORT[key];
+ t=t.replace(/\s*\((?:\u0644\u0648[^)]*)\)\s*$/,'').trim();           /* (لو محتاج) مش بتتطبع */
+ const base=t.replace(/\s*\([^)]*\)\s*$/,'').trim();
+ if(base.length>16){                                                       /* اسم طويل: نشيل القوس لو القوس لاتيني قصير */
+  const par=(t.match(/\(([^)]*)\)\s*$/)||[])[1]||'';
+  if(par&&par.length<=12&&/[A-Za-z]/.test(par)&&!/[\u0600-\u06FF]/.test(par))return par;
+ }
+ if(t.length>16){
+  const first=t.split(',')[0].trim();
+  if(first.length>=4&&first.length<t.length)t=first;
+ }
+ return t;
+}
 function padFieldsHTML(p,items,x,mode,inv){
  const X=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'%';
  const Y=v=>mode==='pt'?(v*0.84172).toFixed(2)+'pt':(v/PADH*100).toFixed(3)+'%';
  const FS=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'cqw';
  const t=new Date(),dd=String(t.getDate()).padStart(2,'0'),mm=String(t.getMonth()+1).padStart(2,'0'),yy=String(t.getFullYear()).slice(2);
  let h='';
- h+=`<div class="f" style="top:${Y(186)};right:${X(168.92)};width:${X(140)};text-align:right;font-size:${FS(11)};font-weight:700">${esc(p.name)}</div>`;
- h+=`<div class="f" dir="ltr" style="top:${Y(188)};left:${X(173)};width:${X(38)};text-align:center;font-size:${FS(10.5)};font-weight:700">${p.age}</div>`;
- h+=`<div class="f" dir="ltr" style="top:${Y(188)};left:${X(76)};width:${X(38)};text-align:center;font-size:${FS(10.5)};font-weight:700">${esc(p.code)}</div>`;
+ /* بيانات المريض على سطر الباد المطبوع نفسه: الاسم / السن / الكود (فوق كل خط منقّط بتاعه) */
+ const pn=String((p&&p.name)||''),pa=String((p&&p.age)||''),pc=String((p&&p.code)||'');
+ const pv=10.6;
+ h+=`<div class="f" style="top:${Y(194)};right:${X(169.30)};width:${X(131)};text-align:right;font-size:${FS(fitU(pn,131,pv))};line-height:1.05;white-space:nowrap;font-weight:400">${esc(pn)}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(194)};right:${X(387.20)};width:${X(24)};text-align:right;font-size:${FS(fitU(pa,24,pv))};line-height:1.05;white-space:nowrap;font-weight:400">${esc(pa)}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(194)};right:${X(484.30)};width:${X(34)};text-align:right;font-size:${FS(fitU(pc,34,pv))};line-height:1.05;white-space:nowrap;font-weight:400">${esc(pc)}</div>`;
  h+=`<div class="f" dir="ltr" style="top:${Y(682)};left:${X(63)};width:${X(34)};text-align:center;font-size:${FS(9.5)}">${dd}</div>`;
  h+=`<div class="f" dir="ltr" style="top:${Y(682)};left:${X(103)};width:${X(18)};text-align:center;font-size:${FS(9.5)}">${mm}</div>`;
  h+=`<div class="f" dir="ltr" style="top:${Y(682)};left:${X(145)};width:${X(24)};text-align:left;font-size:${FS(9.5)}">${yy}</div>`;
@@ -1834,37 +1927,51 @@ function padFieldsHTML(p,items,x,mode,inv){
  if(x.bp)h+=`<div class="f" dir="ltr" style="top:${Y(331.5)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.bp)}</div>`;
  if(x.hr)h+=`<div class="f" dir="ltr" style="top:${Y(345)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.hr)}</div>`;
  if(x.so2)h+=`<div class="f" dir="ltr" style="top:${Y(358.5)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.so2)}</div>`;
- /* ===== الأدوية: تحت شوية، خط أكبر، وكل دوا سطرين (الاسم إنجليزي شمال / التعليمات عربي يمين)
-    والحجم بيصغر بالتدريج مع العدد عشان الكل يدخل من غير قص. الخط المنقّط بيظهر لما يعدّوا ٨ ===== */
- const DRUG_TOP=258.7, DRUG_BOTTOM=670.3, AVAIL=DRUG_BOTTOM-DRUG_TOP;
+ /* ===== الأدوية: كل دوا سطر واحد — الاسم شمال والتعليمات عربي يمين على نفس السطر =====
+    الأماكن متظبطة على مسطرة الباد: أول سطر ١٠٫٦ سم من فوق، وكل سطر ٢٫٠٥ سم، والاسم يبدأ ٢٫٢ سم من الشمال ===== */
+ const BASE0=357, SPMAX=69, LAST=657;          /* ٣٥٧ وحدة = ١٠٫٦ سم، ٦٩ وحدة = ٢٫٠٥ سم، ٦٥٧ = ١٩٫٥ سم */
  const n=items.length;
- const pref=n<=4?20.2:(n<=5?18.9:(n<=6?17.8:(n<=7?17.1:(n<=8?16.45:14.2))));
- const gapF=n<=4?1.28:(n<=6?1.10:0.93);
- const fit=n?Math.floor((AVAIL/(n*(2.33+gapF)))*10)/10:pref;
- let dfs=Math.min(pref,fit); if(dfs<6)dfs=6;
+ const DLEFT=74, DW=371;                       /* ٢٫٢ سم من الشمال، لحد ١٣٫٢ سم (قبل عمود التحاليل) */
+ const pref=n<=4?19:(n<=5?17.5:(n<=6?16.2:(n<=7?15:(n<=8?14:12.6))));
+ const sp=n>1?Math.min(SPMAX,(LAST-BASE0)/(n-1)):SPMAX;
+ let dfs=Math.min(pref,sp/1.42); if(dfs<7)dfs=7;
+ const top0=BASE0-1.04*dfs;
  const sep=n>=8;
- let drugs=`<div class="f" style="top:${Y(DRUG_TOP)};left:${X(59)};width:${X(386)}">`;
+ let drugs=`<div class="f" style="top:${Y(top0)};left:${X(DLEFT)};width:${X(DW)};height:${FS((n-1)*sp+dfs*1.8)}">`;
  items.forEach((m,i)=>{
-  drugs+=`<div style="margin-bottom:${FS(dfs*gapF)}">`;
-  drugs+=`<div dir="ltr" style="text-align:left;font-size:${FS(dfs)};font-weight:800;line-height:1.25">${i+1}. ${esc(m.n)}</div>`;
-  if(fnote(m))drugs+=`<div dir="rtl" style="text-align:right;font-size:${FS(dfs*0.80)};color:#3a424c;line-height:1.35;padding-right:${FS(6)}">${esc(fnote(m))}</div>`;
-  if(sep&&i<items.length-1)drugs+=`<div style="height:0.25mm;margin-top:${FS(dfs*gapF*0.42)};background-image:repeating-linear-gradient(to right,#000 0 0.42mm,transparent 0.42mm 0.93mm)"></div>`;
+  const num=(i+1)+'. ';
+  const ar=fnote(m);
+  const nameMax=ar?DW*0.58:DW;
+  const arMax=DW*0.40;
+  const nsz=fitU(num+m.n,nameMax,dfs);
+  const asz=ar?fitU(ar,arMax,dfs*0.92):0;
+  drugs+=`<div style="position:absolute;top:${FS(i*sp)};left:0;right:0;display:flex;align-items:baseline;justify-content:space-between;gap:${FS(10)}">`;
+  drugs+=`<span dir="ltr" style="font-size:${FS(nsz)};font-weight:400;line-height:1.32;white-space:nowrap">${esc(num+m.n)}</span>`;
+  if(ar)drugs+=`<span dir="rtl" style="font-size:${FS(asz)};font-weight:400;color:#2b333b;line-height:1.32;white-space:nowrap;text-align:right">${esc(ar)}</span>`;
   drugs+='</div>';
  });
+ if(sep)items.forEach((m,i)=>{
+  if(i<items.length-1)drugs+=`<div style="position:absolute;top:${FS((i+0.92)*sp)};left:0;right:0;height:0.25mm;background-image:repeating-linear-gradient(to right,#000 0 0.42mm,transparent 0.42mm 0.93mm)"></div>`;
+ });
  drugs+='</div>';
- /* ===== التحاليل المطلوبة: عمود اليمين تحت العنوان المطبوع، مرقّمة، ومسافاتها مرنة ===== */
+ /* ===== التحاليل المطلوبة: عمود اليمين، كل تحليل في سطر واحد، مفيش خروج عن حد الباد ===== */
  let labsHTML='';
- const LABS=labLines(inv);
+ const LABS=labLines(inv).map(labPrint).filter(Boolean);
  if(LABS.length){
-  const LTOP=454.6, LBOT=704.8, LH=LBOT-LTOP, LW=90.8;
-  let lf=9.8, k=Math.max(1.40,Math.min(2.30,2.30-0.075*(LABS.length-4)));
+  const LTOP=454.6, LBOT=665, LH=LBOT-LTOP, LW=70, LL=503;   /* العمود اتزحزح ٠٫٥ سم يمين */
+  let lf=9.6, k=Math.max(1.40,Math.min(2.30,2.30-0.075*(LABS.length-4)));
   let guard=0;
   while(lf>7.1 && LABS.length*lf*k>LH && guard++<200){
    if(k>1.42)k=Math.max(1.40,Math.round((k-0.05)*100)/100);
    else lf=Math.round((lf-0.2)*10)/10;
   }
-  labsHTML=`<div class="f" dir="ltr" style="top:${Y(LTOP)};left:${X(487.6)};width:${X(LW)};font-size:${FS(lf)};line-height:${k.toFixed(2)};text-align:left">`+
-   LABS.map((s,i)=>`<div style="padding-left:1.55em;text-indent:-1.55em">${i+1}. ${esc(s)}</div>`).join('')+'</div>';
+  const rowH=lf*k;
+  labsHTML=`<div class="f" dir="ltr" style="top:${Y(LTOP)};left:${X(LL)};width:${X(LW)};text-align:left">`+
+   LABS.map((s,i)=>{
+    const t=(i+1)+'. '+s;
+    const sz=fitU(t,LW,lf);
+    return `<div style="font-size:${FS(sz)};line-height:${FS(rowH)};height:${FS(rowH)};white-space:nowrap;font-weight:400">${esc(t)}</div>`;
+   }).join('')+'</div>';
  }
  return h+drugs+labsHTML;
 }
@@ -6079,7 +6186,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v180';
+const BUILD_TAG='v181';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
