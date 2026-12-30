@@ -5779,11 +5779,11 @@ function refFill(){
 }
 /* قياس الطول: كل سطر = fs*1.36، والخانة الفاضية بتاخد أقل عدد سطور زي ما هي */
 function refMeasure(fs){
- const LH=fs*1.32, W=REFW*0.95;
- let h=LH;                                    /* التحية (التاريخ والاسم والسن بقوا في هيدر الباد) */
+ const LH=fs*1.32, W=REFW;                    /* العرض الكامل — نفس عرض جسم الخطاب بالظبط */
+ let h=LH;                                    /* التحية (التاريخ والاسم والسن في هيدر الباد فوق) */
  h+=Math.max(1,refLines(REFINTRO,fs,W))*LH;
  REFSEC.forEach(function(s){
-  h+=LH*0.30;
+  h+=LH*0.45;
   h+=LH;                                      /* العنوان */
   const n=refLines(REFVALS[s.k],fs,W);
   h+=Math.max(s.min,n)*LH;
@@ -5791,39 +5791,94 @@ function refMeasure(fs){
  h+=LH*0.6;
  h+=LH;                                       /* Thank you */
  h+=LH*0.6;
- h+=LH*2;                                     /* Sincerely + التوقيع */
- return h*1.02+LH*0.5;                        /* هامش أمان عشان مفيش حاجة تتقطع تحت */
+ h+=LH;                                       /* Sincerely */
+ h+=LH*0.35;
+ h+=LH;                                       /* التوقيع */
+ return h*1.02;                               /* هامش أمان ٢٪ بس */
 }
-function refFit(){
+function refFitAnalytic(){
  const avail=REFBOT-REFTOP;
  let fs=REFMAXFS;
  while(fs>REFMINFS&&refMeasure(fs)>avail)fs=Math.round((fs-0.2)*10)/10;
  return {fs:fs,over:refMeasure(fs)>avail};
+}
+/* قياس حقيقي على المتصفح: جسم الخطاب بيتحط في صندوق مخفي بنفس العرض والطول ويتقاس طوله الفعلي */
+function refProbe(fs){
+ try{
+  if(typeof document==='undefined'||!document.body)return 0;
+  let box=document.getElementById('refprobe');
+  if(!box){
+   box=document.createElement('div');
+   box.id='refprobe';
+   box.style.cssText='position:absolute;left:-100000px;top:0;width:'+(REFW*1.10989).toFixed(2)+'px;visibility:hidden;pointer-events:none';
+   document.body.appendChild(box);
+  }
+  box.innerHTML=refBodyHTML('px',fs);
+  const el=box.firstChild;
+  if(!el)return 0;
+  const top=el.getBoundingClientRect().top;
+  let maxb=top;
+  [].slice.call(el.children).forEach(function(c){
+   const r=c.getBoundingClientRect();
+   if(r.bottom>maxb)maxb=r.bottom;
+  });
+  return maxb-top;
+ }catch(e){return 0}
+}
+/* أكبر خط بيخلي كل الكلام في مساحة الخطاب — بالقياس الفعلي، والتقدير الحسابي بديل لو مفيش لاي أوت */
+function refFit(){
+ const avail=(REFBOT-REFTOP)*1.12229*0.99;
+ const a=refFitAnalytic();
+ if(!(refProbe(a.fs)>0))return a;
+ let fs=Math.min(REFMAXFS,a.fs),best=0,over=false;
+ try{
+  for(let i=0;i<4;i++){
+   const h=refProbe(fs);
+   if(!(h>0))break;
+   if(h<=avail){
+    best=fs;
+    if(fs>=REFMAXFS)break;
+    const up=Math.min(REFMAXFS,Math.round(fs*(avail/h)*0.995*10)/10);
+    if(up<=fs+0.05)break;
+    fs=up;
+   }else{
+    const dn=Math.max(REFMINFS,Math.round(fs*(avail/h)*0.98*10)/10);
+    if(dn>=fs-0.05){fs=dn;break}
+    fs=dn;
+   }
+  }
+  if(!best){best=Math.max(REFMINFS,Math.min(REFMAXFS,fs));over=true}
+  else{const hb=refProbe(best);over=!(hb>0)||hb>avail}
+ }finally{
+  const b=document.getElementById('refprobe');
+  if(b&&b.parentNode)b.parentNode.removeChild(b);
+ }
+ return {fs:best,over:over};
 }
 function refDateParts(){
  const t=new Date();
  return {d:String(t.getDate()).padStart(2,'0'),m:String(t.getMonth()+1).padStart(2,'0'),y:String(t.getFullYear())};
 }
 /* بناء جسم الخطاب: نفس التخطيط للشاشة والطباعة، والفرق بس إن خانات الشاشة بتتكتب */
-function refBodyHTML(mode){
+function refBodyHTML(mode,fsOpt){
  const p=findPatient(REFCODE)||{};
- const F=refFit();
+ const F=(typeof fsOpt==='number')?{fs:fsOpt,over:false}:refFit();
  const nm=String((p&&p.name)||'').trim();
  const age=String((p&&p.age)||'').trim();
  const d=refDateParts();
  const LH=F.fs*1.32;
- const U=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'cqw';   /* مقاسات بالعرض */
- const VL=v=>mode==='pt'?(v*0.84172).toFixed(2)+'pt':(v/PADH*100).toFixed(3)+'%';      /* الرأسي */
+ const U=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':mode==='px'?(v*1.10989).toFixed(3)+'px':(v/PADW*100).toFixed(3)+'cqw';   /* مقاسات بالعرض */
+ const VL=v=>mode==='pt'?(v*0.84172).toFixed(2)+'pt':mode==='px'?(v*1.12229).toFixed(3)+'px':(v/PADH*100).toFixed(3)+'%';      /* الرأسي */
  const dot='box-sizing:border-box;border-bottom:0.3mm dotted #000;height:'+U(LH);
  const line=(txt)=>`<div style="height:${U(LH)};white-space:nowrap;overflow:hidden">${esc(txt)}</div>`;
  const rowFill=(lab,val)=>`<div style="display:flex;align-items:baseline;gap:${U(F.fs*0.35)};height:${U(LH)}">`
    +`<span style="white-space:nowrap">${esc(lab)}</span>`
    +`<span style="flex:1;min-width:0;${val?'':'border-bottom:0.3mm dotted #000;'}height:${U(LH*0.8)};white-space:nowrap;overflow:hidden">${esc(val||'')}</span></div>`;
  const gap=h=>`<div style="height:${U(h)}"></div>`;
- let h=`<div class="f refbody" dir="ltr" style="top:${VL(REFTOP)};left:${U(REFX0)};width:${U(REFW)};height:${VL(REFBOT-REFTOP)};overflow:hidden;text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif;font-size:${U(F.fs)};line-height:1.32">`;
+ let h=`<div class="f refbody" dir="ltr" style="top:${mode==='px'?'0':VL(REFTOP)};left:${mode==='px'?'0':U(REFX0)};width:${U(REFW)};height:${VL(REFBOT-REFTOP)};overflow:hidden;text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif;font-size:${U(F.fs)};line-height:1.32">`;
  /* التحية — التاريخ والاسم والسن مطبوعين في هيدر الباد فوق */
 
- if(mode==='pt')h+=line(REFVALS.greet||'Dear Colleague,');
+ if(mode==='pt'||mode==='px')h+=line(REFVALS.greet||'Dear Colleague,');
  else h+=`<div class="refp" style="height:${U(LH)};white-space:nowrap;outline:none;cursor:text" contenteditable="true" spellcheck="false" dir="ltr" data-k="greet" oninput="refKey(this,event)" onkeydown="refKey(this,event)" onpaste="refPaste(event)">${esc(REFVALS.greet||'Dear Colleague,')}</div>`;
  /* المقدمة */
  h+=`<div style="white-space:normal">${esc(REFINTRO)}</div>`;
@@ -5832,7 +5887,7 @@ function refBodyHTML(mode){
   h+=gap(LH*0.45);
   h+=line(s.head);
   const txt=String(REFVALS[s.k]||'').trim();
-  if(mode==='pt'){
+  if(mode==='pt'||mode==='px'){
    if(txt)h+=`<div style="white-space:normal">${esc(txt)}</div>`;
    else{for(let i=0;i<s.min;i++)h+=`<div style="${dot}"></div>`}
   }else{
