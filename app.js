@@ -351,7 +351,8 @@ function invChipDel(tid,i){
 /* القيمة اللي بتتحفظ: نفس الشكل القديم «A - B - C» + أي نص حر لسه مكتوب في الخانة */
 function invValue(tid){
  const inp=document.getElementById(tid);
- const free=String(inp&&inp.value||'').trim();
+ const raw=String(inp&&inp.value||'').trim();
+ const free=raw?invCanon(raw)||raw:'';      /* نص مطابق لتحليل في الكتالوج بيتحفظ باسم الكتالوج */
  const out=invSel(tid).slice();
  if(free&&!out.some(function(x){return String(x).toLowerCase()===free.toLowerCase()}))out.push(free);
  return out.join(' - ');
@@ -363,7 +364,9 @@ function invSetValue(tid,text){
  const sel=document.getElementById(tid+'-invsel');if(sel)invShow(tid,sel.value);
 }
 function invRowsHTML(tid,rows){
- return rows.length?rows.map((r,i)=>`<div class="it" onmousedown="event.preventDefault()" onclick="invPickInline('${tid}',${i})">${esc(r.t)}<small>${esc(r.s)}</small></div>`).join('')
+ /* اللمس على الموبايل: بنختار من touchstart نفسه — أحيانًا الـclick مابيوصلش خالص على التليفون،
+    وكانت النتيجة إن نص البحث هو اللي بيتحفظ بدل اسم التحليل. preventDefault بيمنع الـclick المكرر. */
+ return rows.length?rows.map((r,i)=>`<div class="it" ontouchstart="event.preventDefault();invPickInline('${tid}',${i})" onmousedown="event.preventDefault()" onclick="invPickInline('${tid}',${i})">${esc(r.t)}<small>${esc(r.s)}</small></div>`).join('')
   :`<div class="it" style="color:#7c2d12">مفيش تحليل بالاسم ده في القايمة — كمّل كتابته في الخانة وهو هيتحفظ زي ما هو</div>`;
 }
 function invType(tid,showAll){
@@ -383,10 +386,29 @@ function invType(tid,showAll){
  box.innerHTML=invRowsHTML(tid,rows);
  box.style.display='block';box.scrollTop=0;
 }
-function invHideLater(tid){setTimeout(()=>{const b=document.getElementById(tid+'-invlist');if(b)b.style.display='none'},200)}
+let INVHIDE={};
+function invHideLater(tid){clearTimeout(INVHIDE[tid]);INVHIDE[tid]=setTimeout(()=>{
+ const b=document.getElementById(tid+'-invlist');if(b)b.style.display='none';
+ invFreeCommit(tid);                                  /* نص سايبه في الخانة ومطابق لتحليل في الكتالوج؟ يتحول لاسمه الصح */
+},250)}
+/* لو الخانة فيها نص مطابق بالظبط لاسم تحليل في الكتالوج، بنحوّله لشرائح باسم الكتالوج نفسه */
+function invCanon(s){
+ const k=nName(s);if(!k)return '';
+ for(const g of INVEST_GROUPS){for(const t of (g[2]||[])){if(nName(t)===k)return t}}
+ return '';
+}
+function invFreeCommit(tid){
+ const inp=document.getElementById(tid);if(!inp)return;
+ const raw=String(inp.value||'').trim();if(!raw)return;
+ const c=invCanon(raw);if(!c)return;
+ invSelAdd(tid,c);inp.value='';
+ invChipsRender(tid);invFreqRender(tid);
+ const sel=document.getElementById(tid+'-invsel');if(sel)invShow(tid,sel.value);
+}
 function invPickInline(tid,i){
  const r=(INVMATCH[tid]||[])[i];if(!r)return;
  const inp=document.getElementById(tid);if(!inp)return;
+ clearTimeout(INVHIDE[tid]);
  invSelAdd(tid,r.t);
  inp.value='';                                                 /* الخانة تتفضى عشان يكتب اللي بعده على طول */
  const box=document.getElementById(tid+'-invlist');if(box){box.style.display='none';box.innerHTML=''}
@@ -1949,11 +1971,25 @@ async function tplFlush(){
  if(left.length<a.length){try{await tplLoad(true)}catch(e){}}
 }
 let TPL_LOADED=false;
+let TPL_SEQ=0;   /* كل تحميل بياخد رقم — رد قديم بيوصل متأخر مايلغيش الأحدث */
+/* كاش الروشتات على الجهاز: القايمة تفتح فورًا من غير ما تستنى السيرفر، والتحديث يجري في الخلفية */
+function tplCacheGet(){try{const a=JSON.parse(localStorage.getItem('clinic_tpls_cache')||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
+function tplCacheSet(a){try{localStorage.setItem('clinic_tpls_cache',JSON.stringify(a||[]))}catch(e){}}
+function tplGone(){try{const a=JSON.parse(localStorage.getItem('clinic_tpls_gone')||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
+function tplGoneSet(a){try{localStorage.setItem('clinic_tpls_gone',JSON.stringify(a||[]))}catch(e){}}
+function tplGoneAdd(id){const g=tplGone();if(g.indexOf(String(id))<0){g.push(String(id));tplGoneSet(g)}}
+/* بعد ما السيرفر يرد: نشيل من قايمة المحذوف اللي بقى مش موجود على السيرفر (يعني المسح وصل) */
+function tplGonePrune(list){try{const ids=(list||[]).map(function(x){return String(x.id)});const g=tplGone().filter(function(id){return ids.indexOf(id)>=0});tplGoneSet(g)}catch(e){}}
 async function tplLoad(force){
  if(TPL_LOADED&&!force)return TEMPLATES;
- try{const r=await server('apiTemplates');TEMPLATES=Array.isArray(r)?r:tplLocal();TPL_SRC='server';TPL_LOADED=true;
+ const seq=++TPL_SEQ;
+ try{const r=await server('apiTemplates');
+  if(seq!==TPL_SEQ)return TEMPLATES;
+  TEMPLATES=Array.isArray(r)?r:tplLocal();TPL_SRC='server';TPL_LOADED=true;
+  tplCacheSet(TEMPLATES);tplGonePrune(TEMPLATES);
   try{tplFlush()}catch(e){}}
- catch(e){TEMPLATES=tplLocal();TPL_SRC='local'}
+ catch(e){if(seq!==TPL_SEQ)return TEMPLATES;
+  if(!(TEMPLATES&&TEMPLATES.length)){TEMPLATES=tplLocal();TPL_SRC='local'}}
  return TEMPLATES;
 }
 function tplStripHTML(){
@@ -2137,10 +2173,11 @@ async function tplUpdate(id,nmIn,itemsIn){
 }
 async function tplDel(id){
  const t=tplById(id);if(!t)return;
+ tplGoneAdd(id);npvTplList(true);
  try{await server('apiDeleteTemplate',id);await tplLoad(true);toast('اتمسح القالب')}
  catch(e){const loc=tplLocal().filter(function(x){return String(x.id)!==String(id)});tplLocalSave(loc);TEMPLATES=loc;toast('اتمسح من الجهاز')}
  TPLASK=null;const p=document.getElementById('tplpanel');if(p)p.remove();
- renderRx(rxCode);
+ try{renderRx(rxCode)}catch(e){}
 }
 /* ---- الروشتات الجاهزة جوه شاشة استكمال الملف ----
    الزرار جنب خانة Treatment بيفتح قايمة الروشتات، والاختيار بينزّل أدويتها على روشتة الزيارة
@@ -2154,21 +2191,44 @@ function npvTplOpen(tgt){
  ov.innerHTML='<div style="background:var(--t-card,#fff);color:var(--t-ink,#16222e);width:100%;max-height:82vh;border-radius:16px 16px 0 0;padding:14px 14px 18px;overflow:auto;direction:rtl">'
   +'<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="flex:1;font-size:14.5px">روشتات جاهزة</b>'
   +'<button class="btn s" style="flex:0 0 auto;font-size:12px;padding:5px 9px" onclick="document.getElementById(\'tplpanel\').remove()">إغلاق</button></div>'
+  +'<input class="fi" id="tplq" placeholder="ابحث في الروشتات…" oninput="npvTplList()" style="margin-bottom:8px;font-size:13.5px">'
   +'<div id="tplplist" style="font-size:12.5px;color:#789;padding:6px 2px">⏳ بيحمّل الروشتات…</div></div>';
  ov.addEventListener('click',function(e){if(e.target===ov)ov.remove()});
  document.body.appendChild(ov);
- tplLoad().then(function(){npvTplList()}).catch(function(){npvTplList()});
+ const cached=tplCacheGet();
+ if(!(TEMPLATES&&TEMPLATES.length)&&cached.length){TEMPLATES=cached;TPL_SRC='server'}
+ if(TEMPLATES&&TEMPLATES.length){npvTplList()}
+ else{const b=document.getElementById('tplplist');if(b)b.innerHTML='<div class="tplsk"><i></i><i></i><i></i></div><div style="font-size:11.5px;color:#789;padding:2px">بنجيب الروشتات…</div>'}
+ tplCountSync();
+ tplLoad(true).then(function(){npvTplList(true);tplCountSync()}).catch(function(){npvTplList(true);tplCountSync()});
 }
-function npvTplList(){
+function tplCountSync(){const el=document.getElementById('vtplcount');if(!el)return;
+ const n=(TEMPLATES||[]).length;el.textContent=n?String(n).replace(/[0-9]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'[+d]}):'';}
+function tplItems(t){return ((t&&t.items)||[]).filter(function(m){return m&&m.n}).map(function(m){return {n:m.n,d:m.d||'',f:m.f||'',freq:m.freq||'',note:m.note||'',g:m.g||''}})}
+function npvTplList(keepScroll){
  const box=document.getElementById('tplplist');if(!box)return;
- const t=TEMPLATES||[];
+ const sc=(keepScroll&&box.parentNode)?box.parentNode.scrollTop:0;
+ npvTplRender();
+ if(keepScroll&&box.parentNode)box.parentNode.scrollTop=sc;
+}
+function npvTplRender(){
+ const box=document.getElementById('tplplist');if(!box)return;
+ const gone=tplGone();
+ const t=(TEMPLATES||[]).filter(function(x){return gone.indexOf(String(x.id))<0});
  if(!t.length){box.innerHTML='<div style="padding:10px 2px;line-height:1.9;color:#556">مفيش روشتات جاهزة لسه.<br>افتح روشتة فيها الأدوية اللي بتتكرر واضغط «احفظ الروشتة دي كروشتة جاهزة».</div>';return}
- box.innerHTML=t.map(function(x){
+ const q=(document.getElementById('tplq')||{}).value||'';
+ const qq=nName(q);
+ const list=qq?t.filter(function(x){return nName(x.name).indexOf(qq)>=0}):t;
+ if(!list.length){box.innerHTML='<div style="padding:10px 2px;color:#556">مفيش روشتة بالاسم ده</div>';return}
+ box.innerHTML=list.map(function(x){
   const n=String((x.items||[]).length).replace(/[0-9]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'[+d]});
-  return '<div class="rxitem" style="margin-bottom:6px;cursor:pointer" onclick="npvTplApply(\''+esc(String(x.id).replace(/'/g,''))+'\')">'
+  const id=esc(String(x.id).replace(/'/g,''));
+  return '<div class="rxitem" style="display:block;margin-bottom:6px">'
    +'<div style="display:flex;align-items:center;gap:8px"><div class="tx"><div class="a">'+esc(x.name)+'</div>'
-   +'<div class="b">'+n+' أدوية'+(x.updated?' · آخر تحديث '+esc(String(x.updated).slice(0,10)):'')+'</div></div>'
-   +'<div style="font-size:18px;color:#0b6e5d;font-weight:700">＋</div></div></div>';
+   +'<div class="b">'+n+' أدوية'+(x.updated?' · آخر تحديث '+esc(String(x.updated).slice(0,10)):'')+'</div></div></div>'
+   +'<div style="display:flex;gap:6px;margin-top:7px">'
+   +'<button type="button" class="btn p" style="flex:1;padding:10px 0;font-size:12.5px" onclick="npvTplApply(\''+id+'\')">نزّلها على الزيارة</button>'
+   +'</div></div>';
  }).join('')+(TPL_SRC==='local'?'<div style="font-size:11px;color:#a16207;margin-top:6px">الروشتات دي محفوظة على الجهاز</div>':'');
 }
 /* شاشة تعديل الزيارة: الروشتة سطر لكل دوا — بنضيف نفس السطر اللي التطبيق بيكتبه وقت الحفظ */
@@ -2365,8 +2425,8 @@ async function addMyDrug(){
  }catch(e){errToast(e)}
 }
 /* ---- تسجيلات واردة من تليجرام (تاب Intake) ---- */
-const INTAKE_ATTN={dup_same:1,dup_name:1,code_taken:1,error:1,dup_ask:1};   /* dup_ask = كود جديد واسم قريب: مفيش مريض اتعمل، محتاج قرار */   /* البانر للحالات اللي محتاجة قرار بس — التسجيل النضيف مش محتاج قرار */
-const INTAKE_DECISION={dup_name:1,code_taken:1,dup_ask:1,error:1};   /* اللي محتاج قرار فعلًا — dup_same للعلم بس ومش بيتحسب */
+const INTAKE_ATTN={dup_same:1,dup_name:1,code_taken:1,error:1,dup_ask:1,name_dup_registered:1};   /* dup_ask = كود جديد واسم قريب: مفيش مريض اتعمل، محتاج قرار */   /* البانر للحالات اللي محتاجة قرار بس — التسجيل النضيف مش محتاج قرار */
+const INTAKE_DECISION={dup_name:1,code_taken:1,dup_ask:1,error:1,name_dup_registered:1};   /* اللي محتاج قرار فعلًا — dup_same للعلم بس ومش بيتحسب */
 /* v171: كل كارت بيتقفل لوحده. مفيش «إخفاء الكل» تاني، ومفيش قفل بالوقت —
    الصف بيفضل ظاهر لحد ما يتقفل بكارتـه، أو يتسجل مريض بنفس الاسم بعده. */
 function intakeKey(r){return [cairoStamp(r.t)||String(r.t||''),r.clinic||'',String(r.code||''),String(r.ref||''),String(r.result||'')].join('|')}
@@ -2422,6 +2482,7 @@ function intakeLabel(r){
  if(r.result==='dup_same')return 'مسجل قبل كده — كود '+code;
  if(r.result==='dup_name')return 'الاسم متسجل قبل كده — كود '+code;
  if(r.result==='code_taken')return 'الكود '+(r.code||'')+' كان مستخدم — اتحفظ بكود '+code;
+ if(r.result==='name_dup_registered')return 'اتسجل بكود '+code+' — الاسم كان متسجل قبل كده';
  return '⚠ '+(r.note||'تسجيل فيه مشكلة');
 }
 function jsq(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/</g,'&lt;').replace(/"/g,'&quot;')}
@@ -2473,6 +2534,18 @@ async function intakeCreate(clinic,name,code,enc){
  }catch(e){toast('مش قادر أسجلها: '+(e&&e.message?e.message:''));}
 }
 function intakeFinish(enc){delete INTAKE_UI[enc];try{intakeHide(enc)}catch(e){};renderHome()}
+async function intakeDeleteNew(enc,clinic,code){       /* مسح الملف الجديد لو طلع نفس العيان — الملف القديم زي ما هو */
+ try{
+  await refreshData(true);
+  const same=(DB.patients||[]).filter(p=>p.clinic===clinic&&String(p.code||'').toUpperCase()===String(code||'').toUpperCase());
+  const tgt=same[same.length-1];
+  if(!tgt||!tgt.rid){toast('اعمل تحديث وافتح الشاشة تاني','err');return}
+  await server('apiDeletePatient',clinic,tgt.code,tgt.code,tgt.rid,tgt.name||'');
+  toast('اتمسح الملف الجديد');
+  intakeFinish(enc);
+  await refreshData(true);
+ }catch(e){toast('مش قادر يمسح: '+(e&&e.message?e.message:e),'err')}
+}
 let INTAKE_SHOWALL=false;
 function intakeSection(){
  const rows=intakeRows();if(!rows.length)return '';
@@ -2537,6 +2610,20 @@ function intakeSection(){
     ${divider('مفيش حاجة هتتعمل — الملف موجود')}
     <div style="display:flex;gap:6px"><button class="btn s" style="flex:1;font-size:12px;padding:8px 0" onclick="event.stopPropagation();go('patient','${esc(refP?refP.code:'')}')">افتح الملف</button>
      <button class="btn s" style="flex:1;font-size:12px;padding:8px 0" onclick="event.stopPropagation();intakeFinish('${jsq(enc)}')">تم — إخفاء</button></div></div>`;
+  }
+  if(res==='name_dup_registered'){                        /* اتسجل رغم إن الاسم موجود — للمراجعة */
+   const np=findPatient(r.code)||null,op=(r.ref&&findPatient(r.ref))||null;
+   return `<div class="it" style="border-color:#86efac;background:#f0fdf4">${head}
+    <div style="font-size:12.5px;color:#166534;margin-top:6px;line-height:1.7"><b>اتسجل — كود <span dir="ltr">${esc(r.code||'')}</span></b>${op?' · الاسم متسجل قبل كده بكود <span dir="ltr">'+esc(op.code)+'</span>':''}</div>
+    <div style="display:flex;gap:6px;margin-top:7px">
+     ${np?`<button class="btn s" style="flex:1;font-size:12px;padding:8px 0" onclick="event.stopPropagation();go('patient','${esc(np.code)}')">افتح الملف الجديد</button>`:''}
+     ${op?`<button class="btn s" style="flex:1;font-size:12px;padding:8px 0" onclick="event.stopPropagation();go('patient','${esc(op.code)}')">افتح الملف القديم</button>`:''}
+    </div>
+    ${ui.delAsk?`<div style="display:flex;gap:6px;margin-top:6px">
+      <button class="btn p" style="flex:1;font-size:12px;padding:8px 0;background:#b00020" onclick="event.stopPropagation();intakeDeleteNew('${jsq(enc)}','${jsq(r.clinic)}','${jsq(r.code||'')}')">متأكد — امسح الملف الجديد</button>
+      <button class="btn s" style="flex:1;font-size:12px;padding:8px 0" onclick="event.stopPropagation();intakeUi('${jsq(enc)}',{delAsk:false})">إلغاء</button></div>`
+     :`<button class="btn s" style="width:100%;margin-top:6px;font-size:12px;padding:8px 0;color:#b00020;border-color:#f3c4c4" onclick="event.stopPropagation();intakeUi('${jsq(enc)}',{delAsk:true})">نفس العيان — امسح الملف الجديد</button>`}
+    <button class="btn s" style="width:100%;margin-top:6px;font-size:12px;padding:8px 0" onclick="event.stopPropagation();intakeFinish('${jsq(enc)}')">تم — إخفاء</button></div>`;
   }
   const p=(r.ref&&findPatient(r.ref))||null;
   return `<div class="it" ${p?`onclick="go('patient','${esc(p.code)}')" style="cursor:pointer"`:''}>
@@ -3420,11 +3507,9 @@ function renderVisitForm(code){
   <div class="tw" id="vbf-warn" style="display:none"></div></div>
  <label class="fl">التشخيص (Diagnosis)</label><input class="fi" id="vdx" placeholder="مثال: GERD">
  <label class="fl">العلاج المكتوب في الزيارة (اختر من القايمة)</label>
- <div style="display:flex;gap:8px;align-items:stretch">
-  <div class="dd" style="flex:1;min-width:0"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
+ <div class="dd"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
   <div class="ddlist" id="npvrxl" style="display:none"></div></div>
-  <button type="button" class="btn s" id="vtplbtn" title="روشتات جاهزة" aria-label="روشتات جاهزة" style="flex:0 0 auto;width:46px;min-width:46px;padding:0;font-size:18px;line-height:1" onclick="npvTplOpen()">📋</button>
- </div>
+ <button type="button" class="tplrow" id="vtplbtn" onclick="npvTplOpen()"><span class="ti">📋</span><span class="tt">روشتات جاهزة</span><span class="tn" id="vtplcount"></span><span class="tch">‹</span></button>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="vsafe"></div>
  <div id="vddi"></div>
@@ -5880,7 +5965,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v171';
+const BUILD_TAG='v175';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
@@ -5904,6 +5989,9 @@ body{background:var(--t-bg)!important;color:var(--t-ink)!important}
 .visit .row b{color:var(--t-mut)!important}
 .btn.p{background:var(--t-btn)!important;color:var(--t-btnInk)!important}
 .btn.s{background:var(--t-card)!important;color:var(--t-accD)!important;border-color:var(--t-acc)!important}
+.tplrow{background:var(--t-card)!important;border-color:var(--t-acc)!important;color:var(--t-accD)!important}
+.tplrow .tn{background:var(--t-chip)!important;color:var(--t-chipInk)!important}
+.tplrow .tch{color:var(--t-mut)!important}
 .chipbtn{background:var(--t-card)!important;color:var(--t-accD)!important;border-color:var(--t-acc)!important}
 .chipbtn.on{background:var(--t-btn)!important;color:var(--t-btnInk)!important;border-color:var(--t-btn)!important}
 .ddlist{border-color:var(--t-acc)!important}
