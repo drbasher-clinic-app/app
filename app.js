@@ -1918,12 +1918,14 @@ function padFieldsHTML(p,items,x,mode,inv){
  /* خانات الورقة المنقوطة بالسنتيمتر: الكود ٢٫٣١–٣٫٢٦، السن ٥٫١٥–٦٫١٠، الاسم ٨٫٦٥–١٢٫٥٠ */
  const CMU=34.0530;                          /* وحدة لكل سنتيمتر */
  const bX=(l,w)=>`left:${X(l*CMU)};width:${X(w*CMU)}`;
- h+=`<div class="f" dir="ltr" style="top:${Y(193)};${bX(2.31,0.95)};text-align:center;font-size:${FS(fitU(pc,0.95*CMU*1.08,pv,'700'))};line-height:1.05;white-space:nowrap;font-weight:700">${esc(pc)}</div>`;
- h+=`<div class="f" dir="ltr" style="top:${Y(193)};${bX(5.15,0.95)};text-align:center;font-size:${FS(fitU(pa,0.95*CMU*1.08,pv,'700'))};line-height:1.05;white-space:nowrap;font-weight:700">${esc(pa)}</div>`;
- h+=`<div class="f" style="top:${Y(193)};${bX(8.65,3.85)};text-align:center;font-size:${FS(fitU(pn,3.85*CMU,pv,'700'))};line-height:1.05;white-space:nowrap;font-weight:700">${esc(pn)}</div>`;
- h+=`<div class="f" dir="ltr" style="top:${Y(682)};left:${X(63)};width:${X(34)};text-align:center;font-size:${FS(9.5)}">${dd}</div>`;
- h+=`<div class="f" dir="ltr" style="top:${Y(682)};left:${X(103)};width:${X(18)};text-align:center;font-size:${FS(9.5)}">${mm}</div>`;
- h+=`<div class="f" dir="ltr" style="top:${Y(682)};left:${X(145)};width:${X(24)};text-align:left;font-size:${FS(9.5)}">${yy}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(185)};${bX(2.31,0.95)};text-align:center;font-size:${FS(fitU(pc,0.95*CMU*1.08,pv,'700'))};line-height:1.05;white-space:nowrap;font-weight:700">${esc(pc)}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(185)};${bX(5.15,0.95)};text-align:center;font-size:${FS(fitU(pa,0.95*CMU*1.08,pv,'700'))};line-height:1.05;white-space:nowrap;font-weight:700">${esc(pa)}</div>`;
+ h+=`<div class="f" style="top:${Y(185)};${bX(8.65,3.85)};text-align:center;font-size:${FS(fitU(pn,3.85*CMU,pv,'700'))};line-height:1.05;white-space:nowrap;font-weight:700">${esc(pn)}</div>`;
+ /* v183: التاريخ بنفس شكل «20» المطبوع على الباد: سيريف عريض، ارتفاع الرقم ٢٫٤٢ مم، ونفس السطر */
+ const DFT='font-family:\'Times New Roman\',Georgia,serif;font-weight:700;font-size:'+FS(11.8)+';line-height:1';
+ h+=`<div class="f" dir="ltr" style="top:${Y(685.5)};left:${X(59.4)};width:${X(40.9)};text-align:center;${DFT}">${dd}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(685.5)};left:${X(104.2)};width:${X(18.7)};text-align:center;${DFT}">${mm}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(685.5)};left:${X(142.7)};width:${X(26)};text-align:left;${DFT}">${yy}</div>`;
  if(x.hx)h+=`<div class="f" dir="ltr" style="top:${Y(267)};left:${X(483)};width:${X(100)};font-size:${FS(8)}">${esc(x.hx)}</div>`;
  if(x.co)h+=`<div class="f" dir="ltr" style="top:${Y(306)};left:${X(483)};width:${X(100)};font-size:${FS(8)}">${esc(x.co)}</div>`;
  if(x.rbs)h+=`<div class="f" dir="ltr" style="top:${Y(315.5)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.rbs)}</div>`;
@@ -1932,7 +1934,7 @@ function padFieldsHTML(p,items,x,mode,inv){
  if(x.so2)h+=`<div class="f" dir="ltr" style="top:${Y(358.5)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.so2)}</div>`;
  /* ===== الأدوية: كل دوا سطر واحد — الاسم شمال والتعليمات عربي يمين على نفس السطر =====
     الأماكن متظبطة على مسطرة الباد: أول سطر ١٠٫٦ سم من فوق، وكل سطر ٢٫٠٥ سم، والاسم يبدأ ٢٫٢ سم من الشمال ===== */
- const BASE0=357, SPMAX=69, LAST=676;          /* أول سطر ١٠٫٦ سم، آخر سطر مسموح ١٩٫٩ سم */
+ const BASE0=289, SPMAX=69, LAST=608;          /* أول سطر ١٠٫٦ سم، آخر سطر مسموح ١٩٫٩ سم */
  const n=items.length;
  const DLEFT=74, DW=371;                       /* ٢٫٢ سم من الشمال لحد ١٣٫٢ سم */
  const AV=LAST-BASE0;
@@ -6230,7 +6232,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v182';
+const BUILD_TAG='v183';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
