@@ -2765,6 +2765,7 @@ function go(name,code,clinic){
  const d=histD();
  const pv=view?view.name:'';
  const pvView=view;                         /* الشاشة اللي بنسيبها — الحفظ بيحصل عليها قبل ما view يتغيّر */
+ if(name!=='rx'&&name!=='visit')VRXBACK=null;      /* نسخة الزيارة المؤقتة تروح لو مشينا لمكان تاني */
  if(pv==='visit'&&name!=='visit'){clearTimeout(VAUTO.timer);try{vLeaveCommit(pvView)}catch(e){}}
  if(pv==='addpatient'&&name!=='addpatient'){clearTimeout(NAUTO.timer);try{npAutoCommit(pvView)}catch(e){}}
  if(name==='home'){
@@ -3509,7 +3510,10 @@ function renderVisitForm(code){
  <label class="fl">العلاج المكتوب في الزيارة (اختر من القايمة)</label>
  <div class="dd"><input class="fi" id="npvrxq" placeholder="اكتب أول حروف الدواء واختاره…" oninput="npvDrugSearch(this.value)" onfocus="npvDrugFocus()" onblur="npvDrugBlur()" autocomplete="off">
   <div class="ddlist" id="npvrxl" style="display:none"></div></div>
+ <div class="tplrow2">
  <button type="button" class="tplrow" id="vtplbtn" onclick="npvTplOpen()"><span class="ti">📋</span><span class="tt">روشتات جاهزة</span><span class="tn" id="vtplcount"></span><span class="tch">‹</span></button>
+ <button type="button" class="tplrow" id="vrxbtn" onclick="vOpenRx()" title="افتح روشتة الزيارة دي واطبعها"><span class="ti">🖨</span><span class="tt">الروشتة</span><span class="tch">‹</span></button>
+ </div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="vsafe"></div>
  <div id="vddi"></div>
@@ -3524,8 +3528,57 @@ function renderVisitForm(code){
  <div id="attbox-new"></div>
  <div style="height:12px"></div>`;
  npvRx=[];vCodeCur=p.code;npvRxHTML();invInit('vinv',p.clinic);vSafetyRefresh(p.code);vPregWarn(p.code);msReset('v');msChips('v');
- try{attMountNew(p)}catch(e){}}
+ try{attMountNew(p)}catch(e){}
+ try{vRestoreForm(p.code)}catch(e){}}
 let vCodeCur='';
+/* ---- «الروشتة» من جوه الزيارة ----
+   بيفتح شاشة الروشتة العادية لنفس المريض، ومعاها أدوية الزيارة اللي في الخانة دلوقتي.
+   شاشة الزيارة بتتصور قبل الخروج وترجع زي ما هي بالظبط لما نرجع من الروشتة. */
+let VRXBACK=null;
+function vSnapForm(){
+ const o={vals:{},inv:'',rx:[]};
+ try{o.inv=invValue('vinv')}catch(e){}
+ o.rx=(npvRx||[]).map(function(m){return {n:m.n,d:m.d||'',f:m.f||'',t:m.t||'',freq:m.freq||'',note:m.note||'',g:m.g||''}});
+ document.querySelectorAll('#app input,#app textarea,#app select').forEach(function(e){
+  if(!e.id)return;
+  o.vals[e.id]={v:e.value,c:!!e.checked};
+ });
+ return o;
+}
+function vRestoreForm(code){
+ if(!VRXBACK||VRXBACK.code!==String(code).toUpperCase())return;
+ const snap=VRXBACK.snap;VRXBACK=null;
+ Object.keys(snap.vals||{}).forEach(function(id){
+  const e=document.getElementById(id);if(!e)return;
+  const v=snap.vals[id];
+  if(e.type==='checkbox'||e.type==='radio'){e.checked=!!v.c}
+  else{e.value=v.v}
+ });
+ const vi=document.getElementById('vinv');if(vi)vi.value=snap.inv||'';
+ try{npvRx=(snap.rx||[]).slice();npvRxHTML()}catch(e){}
+ try{invInit('vinv',(findPatient(code)||{}).clinic)}catch(e){}
+ try{                                            /* قسم الفحوصات المفتوح كان بترتيب المستخدم — يفضل زي ما هو */
+  const ss=document.getElementById('vinv-invsel'),sv=snap.vals&&snap.vals['vinv-invsel'];
+  if(ss&&sv&&ss.value!==sv.v){ss.value=sv.v;if(invState['vinv'])invState['vinv'].manual=true;invShow('vinv',ss.value)}
+ }catch(e){}
+ try{vitCompose()}catch(e){}
+ try{const pg=document.getElementById('vpreg'),pw=document.getElementById('vpreg-w');if(pg&&pw)pw.style.display=pg.checked?'block':'none';
+     const bf=document.getElementById('vbf'),fw=document.getElementById('vbf-w');if(bf&&fw)fw.style.display=bf.checked?'block':'none';}catch(e){}
+ try{msChips('v')}catch(e){}
+ try{vPregWarn(code)}catch(e){}
+}
+function vOpenRx(){
+ const code=String((view&&view.code)||'').toUpperCase();if(!code)return;
+ const p=findPatient(code);if(!p)return;
+ VRXBACK={code:code,snap:vSnapForm(),at:Date.now()};
+ const items=(npvRx||[]).map(function(m){return {n:m.n,t:m.t||'',freq:m.freq||'',note:m.note||'',al:(m.al||[]).slice(),fixm:!!m.fixm,unv:m.unv||'',unc:!!m.unc}});
+ pendRx={code:code,items:items};
+ startRx(p.code);
+}
+function rxBack(code){
+ if(VRXBACK&&VRXBACK.code===String(code).toUpperCase()){go('visit',code);return}
+ go('patient',code);
+}
 function vPregLine(p){const f=hxFlags(p.hx);const a=[];if(f.preg)a.push('🤰 حمل'+(f.tri?' (ثلث '+f.tri+')':''));if(f.bf)a.push('🍼 رضاعة');return a.length?'مسجّل: '+a.join(' · '):''}
 function vReasonChg(){const n=document.getElementById('vr-new').checked;document.getElementById('vcc-l').textContent=n?'الشكوى الجديدة':'الشكوى الجديدة (لو في)';}
 
@@ -5274,7 +5327,7 @@ function renderRx(code){
  const p=findPatient(code);
  rxCode=code;if(!rxCtx||rxCtx.code!==code){const c=ctxFor(p);rxCtx={code:code,preg:c.preg,tri:c.tri,bf:c.bf,allergy:c.allergy,age:c.age,wt:c.wt};}rxCtx.allergy=allergyOf(p.hx);
  if(!TPL_LOADED&&!TPL_LOADING){TPL_LOADING=true;tplLoad().then(function(){TPL_LOADING=false;var _s=document.getElementById('tplstrip');if(_s)_s.innerHTML=tplStripHTML()}).catch(function(){TPL_LOADING=false})}
- setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">روشتة جديدة</div><div class="meta">${esc(p.name)} — ${p.age} سنة — ${CLINICS[p.clinic].name}</div></div>`);
+ setTop(`<button class="back" onclick="rxBack('${p.code}')">→</button><div class="ptitle"><div class="nm">روشتة جديدة</div><div class="meta">${esc(p.name)} — ${p.age} سنة — ${CLINICS[p.clinic].name}</div></div>`);
  app.innerHTML=`
  ${rxFlagsHTML()}
  <div id="tplstrip">${tplStripHTML()}</div>
@@ -5532,6 +5585,7 @@ function vHoldSave(){const s=VHOLD;VHOLD=null;vHoldHide();
 /* الحفظ عند الخروج من شاشة الزيارة: بوابة واحدة لو فيه تحذير شديد، وإلا بيحفظ على طول */
 function vLeaveCommit(vw){
  vw=vw||view;if(!vw||vw.name!=='visit')return true;
+ if(VRXBACK&&VRXBACK.code===String(vw.code||'').toUpperCase())return true;   /* رايح للروشتة — الزيارة راجعة زي ما هي */
  const p=findPatient(vw.code);if(!p)return true;
  const d=visitFormData(vw.code);if(!d.has)return true;
  const sig=JSON.stringify(d.v);
@@ -5965,7 +6019,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v175';
+const BUILD_TAG='v176';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`

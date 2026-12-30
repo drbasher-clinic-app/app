@@ -170,3 +170,12 @@ html[data-font="cairo"] body,html[data-font="cairo"] body *{font-family:'Cairo',
 /* سكلتون قايمة الروشتات: أول تشغيل على جهاز جديد — هيكل ثابت ومؤشر واضح بدل شاشة فاضية */
 .tplsk i{display:block;height:52px;border-radius:10px;margin-bottom:6px;background:linear-gradient(90deg,#eef2f6 25%,#e3e9f0 37%,#eef2f6 63%);background-size:400% 100%;animation:tplsk 1.1s ease-in-out infinite}
 @keyframes tplsk{0%{background-position:100% 0}100%{background-position:0 0}}
+/* سطرين جنب بعض في الزيارة: «روشتات جاهزة» + «الروشتة» */
+.tplrow2{display:flex;gap:8px;align-items:stretch;margin-top:8px}
+.tplrow2 .tplrow{width:auto;margin-top:0;flex:1 1 auto;min-width:0}
+.tplrow2 #vrxbtn{flex:0 0 auto;border-style:solid;background:#eef7f7}
+@media (max-width:370px){                            /* موبايلات ضيقة: نفس السطرين بحشو وخط أصغر شوية */
+ .tplrow2 .tplrow{padding:9px 9px;font-size:12px;gap:6px}
+ .tplrow2 .tplrow .ti{font-size:14px}
+ .tplrow2 .tplrow .tn{padding:1px 7px;font-size:10.5px}
+}
