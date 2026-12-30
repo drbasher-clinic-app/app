@@ -5718,12 +5718,27 @@ function rxListHTML(){
    اللي بيتكتب أوتوماتيك: التاريخ، اسم/سن/كود المريض، التحاليل المطلوبة من الزيارة، والتشخيص.
    والباقي بيكتبه الدكتور. الطباعة بنفس طريقة الروشتة (#padPrint + doPrint). */
 let REFCODE='', REFINV='', REFDX='';
-function refDateStr(){const t=new Date();return String(t.getDate()).padStart(2,'0')+' / '+String(t.getMonth()+1).padStart(2,'0')+' / '+t.getFullYear()}
-function refVals(){
- const g=id=>{const e=document.getElementById(id);return e?String(e.value||''):''};
- return {to:g('refto'),reason:g('refreason'),summary:g('refsum'),dx:g('refdx'),request:g('refreq')};
+/* الأقسام اللي بتتكتب: العناوين ثابتة (مش بتتمسح)، والنص بيتكتب جنبها على طول في الورقة نفسها */
+const REFDEF=[
+ {k:'to',head:'To:',max:120},
+ {k:'reason',head:'Reason for Referral:',max:300},
+ {k:'summary',head:'Case Summary:',max:520},
+ {k:'dx',head:'Diagnosis:',max:160,bold:true},
+ {k:'request',head:'Requested from Your Side:',max:300}
+];
+let REFVALS={to:'',reason:'',summary:'',dx:'',request:''};
+function refHeadOf(k){const d=REFDEF.filter(function(x){return x.k===k})[0];return d?d.head:''}
+function refMaxOf(k){const d=REFDEF.filter(function(x){return x.k===k})[0];return d?d.max:300}
+/* قراءة اللي مكتوب في الورقة نفسها (بعد شيل عنوان القسم) */
+function refRead(){
+ [].slice.call(document.querySelectorAll('#refCanvas .refb')).forEach(function(el){
+  const k=el.getAttribute('data-k'),h=refHeadOf(k);
+  let t=String(el.textContent||'').replace(/\s+/g,' ').trim();
+  if(h&&t.indexOf(h)===0)t=t.slice(h.length).trim();
+  REFVALS[k]=t;
+ });
 }
-/* تقدير عدد السطور بعد اللف عند مسافة (نفس منطق قياس النص بتاع الطباعة) */
+function refVals(){if(document.querySelector('#refCanvas .refb'))refRead();return REFVALS}
 /* تقدير عدد السطور بعد اللف: بنقيس كل كلمة بوزنها (عريض/عادي) بنفس دالة قياس الطباعة */
 function refSegs(b){
  if(b.k==='to')return [{t:'To:',w:'700'},{t:String(b.txt||''),w:'400'}];
@@ -5754,42 +5769,121 @@ function refBlocks(r){
  ];
 }
 /* تخطيط الخطاب في المساحة اللي بعد Rx على الباد:
-   لو النص طال، الخط بيصغر لوحده لحد ما كله يدخل فوق سطر التاريخ والتوقيع. */
+   الخط بيبدأ كبير على الآخر، وبيفضل كبير طالما الكلام قليل — والمسافات بين الأقسام بتتوسّع
+   عشان النص يفرد على المساحة. ولو الكلام زاد، الخط بيصغر لوحده لحد ما كله يدخل فوق سطر التاريخ. */
 const REFX0=74, REFW=371, REFTOP=300, REFBOT=658;    /* ٢٫١٧→١٣٫٠٦ سم عرضًا، ٨٫٨→١٩٫٣ سم طولًا */
+const REFMAXFS=15.0, REFMINFS=6.0, REFGAPMAX=40;
 function refLayout(r){
  const B=refBlocks(r);
- let fs=9.8,L=null;
- for(let g=0;g<60;g++){
+ let fs=REFMAXFS,L=null;
+ for(let g=0;g<80;g++){
   const LH=fs*1.34, GAP=fs*0.62, A=[]; let y=REFTOP;
   B.forEach(function(b){
-   const n=refWrapSegs(refSegs(b),fs,REFW*0.97);     /* ٣٪ هامش أمان للقياس التقديري */
+   const n=refWrapSegs(refSegs(b),fs,REFW*0.96);     /* ٤٪ هامش أمان للقياس التقديري */
    A.push({y:y,b:b,n:n});
    y+=n*LH+GAP;
   });
   L={A:A,fs:fs,end:y-GAP,overflow:false};
-  if(L.end<=REFBOT)return L;
+  if(L.end<=REFBOT)break;
   fs=Math.round((fs-0.2)*10)/10;
-  if(fs<=6.0){L.overflow=true;return L}
+  if(fs<=REFMINFS){L.overflow=true;break}
  }
+ /* افرد النص: لو فيه مساحة فاضية، وسّع المسافات بين الأقسام (بحد أقصى) بدل ما يتكدس فوق */
+ const LH=L.fs*1.34;
+ const gapsN=Math.max(1,L.A.length-1);
+ const heights=L.A.reduce(function(a,o){return a+o.n*LH},0);
+ let gap=L.fs*0.62;
+ if(!L.overflow&&L.A.length>1)gap=Math.min(REFGAPMAX,Math.max(gap,(REFBOT-REFTOP-heights)/gapsN));
+ let y=REFTOP;
+ L.A.forEach(function(o){o.y=y;y+=o.n*LH+gap});
+ L.end=y-gap;L.gap=gap;
  return L;
 }
-/* الورقة: نفس الباد — سطر المريض والتاريخ وعمود التحاليل بكود الروشتة، والنص بعد Rx */
+/* الورقة المطبوعة: نفس الباد — سطر المريض والتاريخ وعمود التحاليل بكود الروشتة، والنص بعد Rx */
 function refFieldsHTML(mode,r){
  const p=findPatient(REFCODE)||{};
  const X=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'%';
  const Y=v=>mode==='pt'?(v*0.84172).toFixed(2)+'pt':(v/PADH*100).toFixed(3)+'%';
  const FS=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'cqw';
+ const VF=v=>mode==='pt'?(v*0.84172).toFixed(2)+'pt':(v/PADH*100).toFixed(3)+'%';   /* الرأسي بيتقاس بمعامل الورقة الرأسي */
  let h=padFieldsHTML(p,[],{hx:'',co:'',rbs:'',bp:'',hr:'',so2:''},mode,REFINV);
  const L=refLayout(r);
- let body=`<div class="f" dir="ltr" style="top:${Y(REFTOP)};left:${X(REFX0)};width:${X(REFW)};height:${FS(REFBOT-REFTOP)};overflow:hidden;text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif">`;
+ let body=`<div class="f" dir="ltr" style="top:${Y(REFTOP)};left:${X(REFX0)};width:${X(REFW)};height:${VF(REFBOT-REFTOP)};overflow:hidden;text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif">`;
  L.A.forEach(function(o){
   const head=o.b.k==='to'?'To:':o.b.head+':';
   const txt=String(o.b.txt||'').trim();
-  body+=`<div style="position:absolute;top:${FS(o.y-REFTOP)};left:0;width:100%;font-size:${FS(L.fs)};line-height:1.34;white-space:normal">`
+  body+=`<div style="position:absolute;top:${VF(o.y-REFTOP)};left:0;width:100%;font-size:${FS(L.fs)};line-height:1.34;white-space:normal">`
    +`<b>${esc(head)}</b>${txt?' '+esc(txt):''}</div>`;
  });
  body+='</div>';
  return h+body;
+}
+/* نسخة الشاشة: نفس الورقة، بس الأقسام نفسها بتتكتب بالدوس عليها (مفيش فورم تاني ولا زرار تعديل) */
+function refCanvasHTML(){
+ const X=v=>(v/PADW*100).toFixed(3)+'%';
+ const Y=v=>(v/PADH*100).toFixed(3)+'%';
+ let h=`<div class="f refbody" dir="ltr" style="top:${Y(REFTOP)};left:${X(REFX0)};width:${X(REFW)};height:${Y(REFBOT-REFTOP)};text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif">`;
+ REFDEF.forEach(function(d){
+  h+=`<div class="refb" data-k="${d.k}" contenteditable="true" spellcheck="false" dir="ltr"`
+   +` style="position:absolute;left:0;width:100%;min-height:1.34em;line-height:1.34;white-space:normal;outline:none;cursor:text;word-wrap:break-word;${d.bold?'font-weight:700':''}"`
+   +` oninput="refKey(this,event)" onkeydown="refKey(this,event)" onpaste="refPaste(event)" onfocus="refFocus(this)">`
+   +`<span contenteditable="false"><b>${esc(d.head)}</b> </span>${esc(REFVALS[d.k]||'')}</div>`;
+ });
+ return h+'</div>';
+}
+/* توزيع الأقسام على الورقة: نفس حسابات الطباعة بالظبط، عشان اللي شايفه هو اللي بيتطبع */
+function refApply(){
+ const cv=document.getElementById('refCanvas');
+ if(!cv)return;
+ const box=cv.querySelector('.refbody');
+ if(!box)return;
+ refRead();
+ const L=refLayout(REFVALS);
+ box.style.fontSize=(L.fs/PADW*100).toFixed(3)+'cqw';
+ const H=REFBOT-REFTOP;
+ REFDEF.forEach(function(d,i){
+  const el=box.querySelector('[data-k="'+d.k+'"]');
+  if(el&&L.A[i])el.style.top=((L.A[i].y-REFTOP)/H*100).toFixed(3)+'%';
+ });
+ const wn=document.getElementById('refwarn');
+ if(wn)wn.style.display=L.overflow?'block':'none';
+}
+function refSync(){refApply()}
+function refFocus(el){
+ const pre=el.querySelector('span[contenteditable="false"]');
+ if(!pre)return;
+ const r=document.createRange();
+ r.selectNodeContents(el);
+ if(String((el.textContent||'').slice(pre.textContent.length)).trim()==='')r.setStartAfter(pre);
+ r.collapse(true);
+ const s=window.getSelection();
+ if(s){s.removeAllRanges();s.addRange(r)}
+}
+/* الكتابة في الورقة: سطر واحد لكل قسم (Enter مش بيكسر السطر)، وبحد أقصى للحروف */
+function refKey(el,ev){
+ if(ev&&ev.key==='Enter'){ev.preventDefault();return}
+ const k=el.getAttribute('data-k'),pre=el.querySelector('span[contenteditable="false"]');
+ const t=String(el.textContent||'').slice(pre?pre.textContent.length:0);
+ const mx=refMaxOf(k);
+ if(t.length>mx){
+  el.innerHTML=(pre?pre.outerHTML:'')+esc(t.slice(0,mx));
+  const r=document.createRange();r.selectNodeContents(el);r.collapse(false);
+  const s=window.getSelection();if(s){s.removeAllRanges();s.addRange(r)}
+ }
+ refApply();
+}
+function refPaste(ev){
+ if(!ev)return;
+ ev.preventDefault();
+ const t=(ev.clipboardData||window.clipboardData||{}).getData?String((ev.clipboardData||window.clipboardData).getData('text')||''):'';
+ if(!t)return;
+ const s=window.getSelection();
+ if(s&&s.rangeCount){
+  const r=s.getRangeAt(0);r.deleteContents();
+  const node=document.createTextNode(t.replace(/\s+/g,' '));
+  r.insertNode(node);r.setStartAfter(node);r.collapse(true);s.removeAllRanges();s.addRange(r);
+ }
+ refApply();
 }
 /* شاشة خطاب التحويل — بتتفتح من الزيارة، والزيارة محفوظة زي ما هي */
 function refOpen(){
@@ -5797,50 +5891,31 @@ function refOpen(){
  const p=findPatient(code);if(!p)return;
  REFCODE=code;
  VRXBACK={code:code,snap:vSnapForm(),at:Date.now()};     /* نفس حفظ الزيارة اللي الروشتة بتستخدمه */
- ensurePadbg(function(){if(view&&view.name==='ref')try{refSync()}catch(e){}});   /* خلفية الباد في المعاينة */     /* نفس حفظ الزيارة اللي الروشتة بتستخدمه */
  try{REFINV=invValue('vinv')||invValue('npvinv')||''}catch(e){REFINV=''}
- let dx='';
  try{const e=document.getElementById('vdx');REFDX=e?String(e.value||''):''}catch(e){REFDX=''}
+ REFVALS={to:'',reason:'',summary:'',dx:REFDX,request:'Assessment of the case and completion of the required investigations, with the result and recommendations sent back to us.'};
+ ensurePadbg(function(){if(view&&view.name==='ref')try{refApply()}catch(e){}});   /* خلفية الباد في المعاينة */
  go('ref',code);
 }
 function renderRefScreen(code){
- const dx=REFDX;
  const p=findPatient(code)||{};
  setTop(`<button class="back" onclick="refBack()">→</button><div class="ptitle"><div class="nm">خطاب تحويل — Referral Letter</div><div class="meta">${esc(p.name||'')} — ${esc(p.code||'')}</div></div>`);
  app.innerHTML=`
- <div class="empty" style="padding:2px 0 8px;font-size:12px;color:#556">الخطاب بيتطبع على وش الباد نفسه — بيانات المريض والتاريخ على سطر الباد، والنص في المساحة اللي بعد Rx. التاريخ والاسم والسن والكود والتحاليل والتشخيص بيتكتبوا أوتوماتيك، والباقي تكتبه هنا.</div>
- <label class="fl">To — المرسل إليه</label>
- <input class="fi" id="refto" dir="ltr" maxlength="120" placeholder="اسم الدكتور / المستشفى / الجهة" oninput="refSync()">
- <label class="fl">Reason for Referral — سبب التحويل</label>
- <textarea class="fi" id="refreason" dir="ltr" rows="2" maxlength="300" placeholder="Persistent lower abdominal pain for 3 weeks…" oninput="refSync()"></textarea>
- <label class="fl">Case Summary — ملخص الحالة</label>
- <textarea class="fi" id="refsum" dir="ltr" rows="4" maxlength="520" placeholder="46-year-old male, hypertensive and diabetic…" oninput="refSync()"></textarea>
- <label class="fl">Diagnosis — التشخيص (اتكتب أوتوماتيك من الزيارة — تعدّل هنا لو عايز)</label>
- <input class="fi" id="refdx" dir="ltr" maxlength="160" value="${esc(dx||'')}" oninput="refSync()">
- <label class="fl">Requested from Your Side — المطلوب من الطرف التاني</label>
- <textarea class="fi" id="refreq" dir="ltr" rows="2" maxlength="300" placeholder="Assessment of the case and completion of the required investigations…" oninput="refSync()">Assessment of the case and completion of the required investigations, with the result and recommendations sent back to us.</textarea>
- <div style="font-size:11.5px;color:#5b6b7c;margin:6px 0 4px">التحاليل اللي هتتطبع (من «فحوصات مطلوبة» في الزيارة): ${REFINV?esc(labLines(REFINV).map(labPrint).filter(Boolean).join(' · ')):'<b>مفيش — اكتبها في الزيارة الأول</b>'}</div>
+ <div class="empty" style="padding:2px 0 8px;font-size:12px;color:#556">الخطاب بيتطبع على وش الباد نفسه. <b>دوس على أي سطر في الورقة واكتب فيه على طول</b> — مفيش شاشة تانية. الاسم والسن والكود والتاريخ والتحاليل والتشخيص بيتكتبوا أوتوماتيك (التشخيص تقدر تعدّله هنا).</div>
  <div id="refwarn" style="display:none;font-size:12px;color:#7c2d12;font-weight:700;margin:4px 0">⚠ النص طويل — قلّل الملخص عشان كله يدخل فوق سطر التوقيع.</div>
- <div class="pad-outer"><div class="pad-canvas" id="refCanvas">${window.PADBG?`<img class="padbg" src="${PADBG}" alt="">`:''}${refFieldsHTML('pct',{to:'',reason:'',summary:'',dx:dx,request:document.getElementById('refreq')?document.getElementById('refreq').value:''})}</div></div>
- <button class="btn p" style="width:100%;padding:14px;font-size:15px;font-weight:800" onclick="refPrint()">🖨 طباعة خطاب التحويل</button>
+ <div class="pad-outer"><div class="pad-canvas" id="refCanvas">${window.PADBG?`<img class="padbg" src="${PADBG}" alt="">`:''}${padFieldsHTML(p,[],{hx:'',co:'',rbs:'',bp:'',hr:'',so2:''},'pct',REFINV)}${refCanvasHTML()}</div></div>
+ <div style="font-size:11.5px;color:#5b6b7c;margin:6px 0 2px">التحاليل اللي هتتطبع في عمود التحاليل: ${REFINV?esc(labLines(REFINV).map(labPrint).filter(Boolean).join(' · ')):'<b>مفيش — اكتبها في الزيارة الأول</b>'}</div>
+ <button class="btn p" style="width:100%;padding:14px;font-size:15px;font-weight:800" onclick="refPrint()">🖨 طباعة الخطاب على الباد</button>
  <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">نفس إعدادات طباعة الروشتة: ١٧٥×٢٥٠ مم، هوامش None، ١٠٠٪</div>
  <div style="height:8px"></div>
  <button class="btn s" style="width:100%" onclick="refBack()">← رجوع للزيارة</button>`;
- refSync();
-}
-function refSync(){
- const cv=document.getElementById('refCanvas');
- if(!cv)return;
- const r=refVals();
- const img=window.PADBG?`<img class="padbg" src="${PADBG}" alt="">`:'';
- cv.innerHTML=img+refFieldsHTML('pct',r);
- const wn=document.getElementById('refwarn');
- if(wn)wn.style.display=refLayout(r).overflow?'block':'none';
+ refApply();
 }
 function refPrint(){
  const el=document.getElementById('padPrint');
  if(!el)return;
- el.innerHTML=refFieldsHTML('pt',refVals());
+ refRead();
+ el.innerHTML=refFieldsHTML('pt',REFVALS);
  doPrint();
 }
 function refBack(){
@@ -6370,7 +6445,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v186';
+const BUILD_TAG='v187';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
