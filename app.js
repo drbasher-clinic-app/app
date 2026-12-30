@@ -3600,6 +3600,25 @@ function vRestoreForm(code){
  try{msChips('v')}catch(e){}
  try{vPregWarn(code)}catch(e){}
 }
+/* نفس زرار الطباعة لكن من شاشة تعديل الزيارة: الأدوية من خانة الروشتة، والتحاليل من «فحوصات مطلوبة» */
+function evOpenRx(){
+ const code=String((view&&view.code)||'').toUpperCase();if(!code)return;
+ const p=findPatient(code);if(!p)return;
+ const ta=document.getElementById('evrx');
+ const lines=ta?String(ta.value||'').split('\n').map(function(x){return x.trim()}).filter(Boolean):[];
+ const items=lines.map(function(l){
+  const i=l.indexOf(' — ');
+  const nm=(i>=0?l.slice(0,i):l).trim();
+  const rest=(i>=0?l.slice(i+3):'').trim();
+  const parts=rest.split('،').map(function(x){return x.trim()}).filter(Boolean);
+  return {n:nm,t:nm,freq:parts[0]||'',note:parts.slice(1).join('، '),al:[],fixm:false,unv:'',unc:true};
+ });
+ if(!items.length){toast('مفيش أدوية مكتوبة في الزيارة دي');return}
+ VRXBACK={code:code,snap:null,at:Date.now()};
+ pendRx={code:code,items:items};
+ RXINV=(function(){try{return invValue('evinv')||''}catch(e){return ''}})();
+ startRx(code);
+}
 function vOpenRx(){
  const code=String((view&&view.code)||'').toUpperCase();if(!code)return;
  const p=findPatient(code);if(!p)return;
@@ -3982,7 +4001,9 @@ function renderEditVisit(arg){
   <div class="ddlist" id="evrxq-list" style="display:none"></div></div>
   <button type="button" class="btn s" id="evtplbtn" title="روشتات جاهزة" aria-label="روشتات جاهزة" style="flex:0 0 auto;width:46px;min-width:46px;padding:0;font-size:18px;line-height:1" onclick="npvTplOpen('ev')">📋</button>
  </div>
- <textarea class="fi" id="evrx" dir="ltr">${esc(rx||'')}</textarea>${T('evmeds','العلاج المنتظم (بيتحدّث في ملف المريض)',vm0,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}<div id="attbox-${v.id}"></div>
+ <textarea class="fi" id="evrx" dir="ltr">${esc(rx||'')}</textarea>
+ <button type="button" class="btn p" id="evrxbtn" style="width:100%;margin-top:8px;padding:14px;font-size:15px;font-weight:800" onclick="evOpenRx()">🖨 طباعة الروشتة</button>
+ <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">يفتح الروشتة بأدوية الزيارة دي ويطبعها على الباد</div>${T('evmeds','العلاج المنتظم (بيتحدّث في ملف المريض)',vm0,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}<div id="attbox-${v.id}"></div>
  <div style="height:6px"></div>
  <button class="btn s" id="asundo" style="display:none;width:100%;margin-bottom:8px" onclick="asUndo()">رجّع الزيارة الأصلية</button>
  <button class="btn p" style="width:100%" onclick="go('patient','${p.code}')">تم</button>`;
@@ -6058,7 +6079,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v179';
+const BUILD_TAG='v180';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
