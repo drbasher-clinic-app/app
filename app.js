@@ -2019,6 +2019,7 @@ function padFieldsHTML(p,items,x,mode,inv){
      `<span dir="ltr" style="flex:1;min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:normal;text-align:left">${esc(String(s).replace(/-/g,'\u2011'))}</span>`+
      `</div>`}).join('')+'</div>';
  }
+ if(!n)drugs='';                                  /* مفيش أدوية = مفيش بلوك فاضي */
  return h+drugs+labsHTML;
 }
 /* فصل نص «فحوصات مطلوبة» لسطور: التطبيق بيخزنها بـ« - » بينهم */
@@ -5723,87 +5724,72 @@ function refVals(){
  return {to:g('refto'),reason:g('refreason'),summary:g('refsum'),dx:g('refdx'),request:g('refreq')};
 }
 /* تقدير عدد السطور بعد اللف عند مسافة (نفس منطق قياس النص بتاع الطباعة) */
-function refWrapLines(text,fsCm,widthCm){
- const words=String(text||'').split(/\s+/).filter(Boolean);
- if(!words.length)return 0;
- const w=t=>mUnits(t)/100*fsCm;
- let lines=1,cur=w(words[0]);
+/* تقدير عدد السطور بعد اللف: بنقيس كل كلمة بوزنها (عريض/عادي) بنفس دالة قياس الطباعة */
+function refSegs(b){
+ if(b.k==='to')return [{t:'To:',w:'700'},{t:String(b.txt||''),w:'400'}];
+ return [{t:b.head+':',w:'700'},{t:String(b.txt||''),w:b.bold?'700':'400'}];
+}
+function refWrapSegs(segs,fs,width){
+ const words=[];
+ segs.forEach(function(s){
+  String(s.t||'').replace(/\s+/g,' ').trim().split(' ').filter(Boolean).forEach(function(t){words.push({t:t,w:s.w})});
+ });
+ if(!words.length)return 1;
+ const wd=function(o){return mUnits(o.t,o.w)/100*fs};
+ const sp=mUnits(' ','400')/100*fs;
+ let lines=1,cur=wd(words[0]);
  for(let i=1;i<words.length;i++){
-  const ww=w(words[i]),sp=w(' ');
-  if(cur+sp+ww<=widthCm){cur+=sp+ww}else{lines++;cur=ww}
+  const ww=wd(words[i]);
+  if(cur+sp+ww<=width){cur+=sp+ww}else{lines++;cur=ww}
  }
  return lines;
 }
-/* تخطيط الخطاب: العناوين والأقسام بتنزل ورا بعضها، ولو النص طويل الخط بيصغر شوية عشان يفضل فوق التوقيع */
+function refBlocks(r){
+ return [
+  {k:'to',txt:String(r.to||'').trim()},
+  {head:'Reason for Referral',txt:r.reason},
+  {head:'Case Summary',txt:r.summary},
+  {head:'Diagnosis',txt:r.dx,bold:true},
+  {head:'Requested from Your Side',txt:r.request}
+ ];
+}
+/* تخطيط الخطاب في المساحة اللي بعد Rx على الباد:
+   لو النص طال، الخط بيصغر لوحده لحد ما كله يدخل فوق سطر التاريخ والتوقيع. */
+const REFX0=74, REFW=371, REFTOP=300, REFBOT=658;    /* ٢٫١٧→١٣٫٠٦ سم عرضًا، ٨٫٨→١٩٫٣ سم طولًا */
 function refLayout(r){
- const W=14.93;
- const inv=labLines(REFINV).map(labPrint).filter(Boolean);
- let fs=0.388,L=null;                                   /* ١١pt */
- for(let g=0;g<80;g++){
-  const LH=fs*1.45, A=[];
-  const push=(k,y,o)=>A.push(Object.assign({k:k,y:y},o));
-  let y=8.16;
-  const block=(head,txt,bold)=>{
-   push('h',y,{t:head});
-   const n=Math.max(1,refWrapLines(txt,fs,W));
-   push('t',y+0.84,{t:txt||'',bold:!!bold,lines:n});
-   y=y+0.84+n*LH+0.29;
-  };
-  block('Reason for Referral',r.reason);
-  block('Case Summary',r.summary);
-  push('h',y,{t:'Relevant Investigations'});
-  const nI=Math.max(1,inv.length);
-  inv.forEach((s,i)=>push('i',y+0.87+i*0.57,{t:(i+1)+'. '+s}));
-  y=y+0.87+nI*0.57+0.20;
-  block('Diagnosis',r.dx,true);
-  push('rule',y+0.02,{});
-  const rq=y+0.47;
-  push('h',rq,{t:'Requested from Your Side'});
-  const nR=Math.max(1,refWrapLines(r.request,fs,W));
-  push('t',rq+0.86,{t:r.request||'',lines:nR});
-  const end=rq+0.86+nR*LH;
-  L={A:A,fs:fs,end:end};
-  if(end<=20.0)break;
-  fs=Math.round((fs-0.012)*1000)/1000;
-  if(fs<0.26)break;
+ const B=refBlocks(r);
+ let fs=9.8,L=null;
+ for(let g=0;g<60;g++){
+  const LH=fs*1.34, GAP=fs*0.62, A=[]; let y=REFTOP;
+  B.forEach(function(b){
+   const n=refWrapSegs(refSegs(b),fs,REFW*0.97);     /* ٣٪ هامش أمان للقياس التقديري */
+   A.push({y:y,b:b,n:n});
+   y+=n*LH+GAP;
+  });
+  L={A:A,fs:fs,end:y-GAP,overflow:false};
+  if(L.end<=REFBOT)return L;
+  fs=Math.round((fs-0.2)*10)/10;
+  if(fs<=6.0){L.overflow=true;return L}
  }
  return L;
 }
+/* الورقة: نفس الباد — سطر المريض والتاريخ وعمود التحاليل بكود الروشتة، والنص بعد Rx */
 function refFieldsHTML(mode,r){
  const p=findPatient(REFCODE)||{};
- const X_=cm=>mode==='pt'?(cm*28.3465).toFixed(2)+'pt':(cm/17.5*100).toFixed(3)+'%';
- const Y_=cm=>mode==='pt'?(cm*28.3465).toFixed(2)+'pt':(cm/25*100).toFixed(3)+'%';
- const F_=cm=>mode==='pt'?(cm*28.3465).toFixed(2)+'pt':(cm/17.5*100).toFixed(3)+'cqw';
- const LM=1.30, W=14.93;
+ const X=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'%';
+ const Y=v=>mode==='pt'?(v*0.84172).toFixed(2)+'pt':(v/PADH*100).toFixed(3)+'%';
+ const FS=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'cqw';
+ let h=padFieldsHTML(p,[],{hx:'',co:'',rbs:'',bp:'',hr:'',so2:''},mode,REFINV);
  const L=refLayout(r);
- const base="position:absolute;overflow:visible;direction:ltr;text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif";
- const f=(top,left,wid,size,weight,lh,extra)=>`<div class="f" style="${base};top:${Y_(top)};left:${X_(left)};width:${X_(wid)};font-size:${F_(size)};font-weight:${weight};line-height:${lh}${extra?';'+extra:''}">`;
- let h='';
- /* العنوان والخط تحته */
- h+=f(1.60,LM,W,0.63,700,1.1)+'Referral Letter</div>';
- h+=`<div class="f" style="top:${Y_(2.32)};left:${X_(1.27)};width:${X_(14.96)};height:0;border-top:0.35mm solid #000"></div>`;
- /* التاريخ */
- h+=f(2.72,LM,W,0.388,400,1.2)+`<b>Date:</b> ${refDateStr()}</div>`;
- /* المرسل إليه */
- const toTxt=String(r.to||'').trim();
- h+=f(3.52,LM,W,0.388,400,1.2)+`<b>To:</b> ${toTxt?esc(toTxt):'<span style="letter-spacing:0.06em">'+'.'.repeat(96)+'</span>'}</div>`;
- /* بيانات المريض */
- h+=f(4.68,LM,W,0.44,700,1.2)+'Patient Data</div>';
- h+=f(5.50,LM,W,0.388,400,1.2)+`<b>Name:</b> <span dir="rtl" style="unicode-bidi:embed">${esc(p.name||'')}</span></div>`;
- h+=f(6.05,LM,W,0.388,400,1.2)+`<b>Age:</b> ${esc(p.age?p.age+' years':'')}</div>`;
- h+=f(6.60,LM,W,0.388,400,1.2)+`<b>Code:</b> ${esc(p.code||'')}</div>`;
- /* خط فاصل */
- h+=`<div class="f" style="top:${Y_(7.73)};left:${X_(1.27)};width:${X_(14.96)};height:0;border-top:0.35mm solid #000"></div>`;
- /* الأقسام */
+ let body=`<div class="f" dir="ltr" style="top:${Y(REFTOP)};left:${X(REFX0)};width:${X(REFW)};height:${FS(REFBOT-REFTOP)};overflow:hidden;text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif">`;
  L.A.forEach(function(o){
-  if(o.k==='h'){h+=f(o.y,LM,W,0.44,700,1.2)+esc(o.t)+'</div>';return}
-  if(o.k==='rule'){h+=`<div class="f" style="top:${Y_(o.y)};left:${X_(1.27)};width:${X_(14.96)};height:0;border-top:0.35mm solid #000"></div>`;return}
-  if(o.k==='i'){h+=f(o.y,LM,W,L.fs,400,1.2)+esc(o.t)+'</div>';return}
-  h+=f(o.y,LM,W,L.fs,o.bold?700:400,1.45,'white-space:pre-wrap')+(o.t?esc(o.t):'')+'</div>';
+  const head=o.b.k==='to'?'To:':o.b.head+':';
+  const txt=String(o.b.txt||'').trim();
+  body+=`<div style="position:absolute;top:${FS(o.y-REFTOP)};left:0;width:100%;font-size:${FS(L.fs)};line-height:1.34;white-space:normal">`
+   +`<b>${esc(head)}</b>${txt?' '+esc(txt):''}</div>`;
  });
- /* التوقيع */
- h+=f(20.35,LM,W,0.388,400,1.2)+'<b>Signature:</b> <span style="letter-spacing:0.06em">'+'.'.repeat(24)+'</span></div>';
- return h;
+ body+='</div>';
+ return h+body;
 }
 /* شاشة خطاب التحويل — بتتفتح من الزيارة، والزيارة محفوظة زي ما هي */
 function refOpen(){
@@ -5811,6 +5797,7 @@ function refOpen(){
  const p=findPatient(code);if(!p)return;
  REFCODE=code;
  VRXBACK={code:code,snap:vSnapForm(),at:Date.now()};     /* نفس حفظ الزيارة اللي الروشتة بتستخدمه */
+ ensurePadbg(function(){if(view&&view.name==='ref')try{refSync()}catch(e){}});   /* خلفية الباد في المعاينة */     /* نفس حفظ الزيارة اللي الروشتة بتستخدمه */
  try{REFINV=invValue('vinv')||invValue('npvinv')||''}catch(e){REFINV=''}
  let dx='';
  try{const e=document.getElementById('vdx');REFDX=e?String(e.value||''):''}catch(e){REFDX=''}
@@ -5821,7 +5808,7 @@ function renderRefScreen(code){
  const p=findPatient(code)||{};
  setTop(`<button class="back" onclick="refBack()">→</button><div class="ptitle"><div class="nm">خطاب تحويل — Referral Letter</div><div class="meta">${esc(p.name||'')} — ${esc(p.code||'')}</div></div>`);
  app.innerHTML=`
- <div class="empty" style="padding:2px 0 8px;font-size:12px;color:#556">التاريخ وبيانات المريض والتحاليل والتشخيص بيتكتبوا أوتوماتيك — الباقي تكتبه هنا. الورقة ١٧٫٥×٢٥ سم زي الباد.</div>
+ <div class="empty" style="padding:2px 0 8px;font-size:12px;color:#556">الخطاب بيتطبع على وش الباد نفسه — بيانات المريض والتاريخ على سطر الباد، والنص في المساحة اللي بعد Rx. التاريخ والاسم والسن والكود والتحاليل والتشخيص بيتكتبوا أوتوماتيك، والباقي تكتبه هنا.</div>
  <label class="fl">To — المرسل إليه</label>
  <input class="fi" id="refto" dir="ltr" maxlength="120" placeholder="اسم الدكتور / المستشفى / الجهة" oninput="refSync()">
  <label class="fl">Reason for Referral — سبب التحويل</label>
@@ -5833,7 +5820,8 @@ function renderRefScreen(code){
  <label class="fl">Requested from Your Side — المطلوب من الطرف التاني</label>
  <textarea class="fi" id="refreq" dir="ltr" rows="2" maxlength="300" placeholder="Assessment of the case and completion of the required investigations…" oninput="refSync()">Assessment of the case and completion of the required investigations, with the result and recommendations sent back to us.</textarea>
  <div style="font-size:11.5px;color:#5b6b7c;margin:6px 0 4px">التحاليل اللي هتتطبع (من «فحوصات مطلوبة» في الزيارة): ${REFINV?esc(labLines(REFINV).map(labPrint).filter(Boolean).join(' · ')):'<b>مفيش — اكتبها في الزيارة الأول</b>'}</div>
- <div class="pad-outer" style="background:#fff"><div class="pad-canvas" id="refCanvas">${refFieldsHTML('pct',{to:'',reason:'',summary:'',dx:dx,request:document.getElementById('refreq')?document.getElementById('refreq').value:''})}</div></div>
+ <div id="refwarn" style="display:none;font-size:12px;color:#7c2d12;font-weight:700;margin:4px 0">⚠ النص طويل — قلّل الملخص عشان كله يدخل فوق سطر التوقيع.</div>
+ <div class="pad-outer"><div class="pad-canvas" id="refCanvas">${window.PADBG?`<img class="padbg" src="${PADBG}" alt="">`:''}${refFieldsHTML('pct',{to:'',reason:'',summary:'',dx:dx,request:document.getElementById('refreq')?document.getElementById('refreq').value:''})}</div></div>
  <button class="btn p" style="width:100%;padding:14px;font-size:15px;font-weight:800" onclick="refPrint()">🖨 طباعة خطاب التحويل</button>
  <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">نفس إعدادات طباعة الروشتة: ١٧٥×٢٥٠ مم، هوامش None، ١٠٠٪</div>
  <div style="height:8px"></div>
@@ -5842,7 +5830,12 @@ function renderRefScreen(code){
 }
 function refSync(){
  const cv=document.getElementById('refCanvas');
- if(cv)cv.innerHTML=refFieldsHTML('pct',refVals());
+ if(!cv)return;
+ const r=refVals();
+ const img=window.PADBG?`<img class="padbg" src="${PADBG}" alt="">`:'';
+ cv.innerHTML=img+refFieldsHTML('pct',r);
+ const wn=document.getElementById('refwarn');
+ if(wn)wn.style.display=refLayout(r).overflow?'block':'none';
 }
 function refPrint(){
  const el=document.getElementById('padPrint');
@@ -6377,7 +6370,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v185';
+const BUILD_TAG='v186';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
