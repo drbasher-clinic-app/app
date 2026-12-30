@@ -3704,8 +3704,7 @@ function renderVisitForm(code){
  <div class="tplrow2">
  <button type="button" class="tplrow" id="vtplbtn" onclick="npvTplOpen()"><span class="ti">📋</span><span class="tt">روشتات جاهزة</span><span class="tn" id="vtplcount"></span><span class="tch">‹</span></button>
  </div>
- <button type="button" class="btn p" id="vrxbtn" style="width:100%;margin-top:8px;padding:14px;font-size:15px;font-weight:800" onclick="vOpenRx()">🖨 طباعة الروشتة</button>
- <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">يفتح الروشتة بالأدوية اللي في الزيارة ويطبعها على الباد</div>
+ <div style="height:14px"></div>
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="vsafe"></div>
  <div id="vddi"></div>
@@ -3718,10 +3717,13 @@ function renderVisitForm(code){
  <div class="empty" style="padding:0 0 4px">الاختيار من القايمة بيضيف سطر جديد تحت اللي مكتوب، ومش بيمسح أي نص قديم. لو غيّرته هنا بيتحدّث في ملف المريض، والنسخة القديمة بتفضل محفوظة في زيارة اليوم.</div>
  <label class="fl">Plan — الخطة (بتظهر في ملف المريض)</label><textarea class="fi" id="vplan" placeholder="مثال: تعديل جرعة، دايت، متابعة بعد أسبوعين"></textarea>
  <div id="attbox-new"></div>
- <div style="height:12px"></div>`;
+ <div style="height:96px"></div>`;   /* مساحة لشريط الطباعة الثابت تحت */
  npvRx=[];vCodeCur=p.code;npvRxHTML();invInit('vinv',p.clinic);vSafetyRefresh(p.code);vPregWarn(p.code);msReset('v');msChips('v');
  try{attMountNew(p)}catch(e){}
- try{vRestoreForm(p.code)}catch(e){}}
+ try{vRestoreForm(p.code)}catch(e){}
+ /* زرار الطباعة ثابت تحت الشاشة — مش محتاج تدوّر عليه في آخر الفورم */
+ fab.style.display='flex';fab.style.flexWrap='nowrap';
+ fab.innerHTML=`<button class="btn p" id="vrxbtn" style="flex:1;padding:14px;font-size:15px;font-weight:800" onclick="vOpenRx()">🖨 طباعة الروشتة</button>`;}
 let vCodeCur='';
 /* ---- «الروشتة» من جوه الزيارة ----
    بيفتح شاشة الروشتة العادية لنفس المريض، ومعاها أدوية الزيارة اللي في الخانة دلوقتي.
@@ -5903,13 +5905,15 @@ function refHxText(p){
  let out='';
  if(names.length)out=names.join(', ');
  if(meds)out+=(out?'. Regular treatment: ':((p.chronic||[]).length?'Regular treatment: ':''))+meds;
+ if(!out)return '';
  return out.replace(/\.$/,'')+'.';
 }
 /* الزيارات اللي ينفع الخطاب ياخد منها التحاليل والتشخيص (الأحدث الأول) */
 let REFVIDX=null;
+function refClean(t){const s=String(t==null?'':t).trim();return (s==='—'||s==='-'||s==='?')?'':s}
 function refVisitList(){
  const p=findPatient(REFCODE)||{};
- return visitsNewestFirst(p).filter(function(x){return x.v&&((x.v.inv&&String(x.v.inv).trim())||(x.v.dx&&String(x.v.dx).trim()))});
+ return visitsNewestFirst(p).filter(function(x){return x.v&&(refClean(x.v.inv)||refClean(x.v.dx))});
 }
 /* بيحمّل التحاليل والتشخيص من زيارة: من غير رقم = الأحدث، ولو مفيش زيارات يبقى فاضي */
 function refLoadVisit(idx){
@@ -5918,8 +5922,8 @@ function refLoadVisit(idx){
  if(idx==null||idx==='')pick=list[0]||null;
  else pick=list.filter(function(x){return String(x.i)===String(idx)})[0]||list[0]||null;
  REFVIDX=pick?pick.i:null;
- REFINV=pick&&pick.v?String(pick.v.inv||''):'';
- REFDX=pick&&pick.v?String(pick.v.dx||''):'';
+ REFINV=pick&&pick.v?refClean(pick.v.inv):'';
+ REFDX=pick&&pick.v?refClean(pick.v.dx):'';
  return pick;
 }
 /* تغيير الزيارة من غير ما يضيع اللي اتكتب */
@@ -6499,7 +6503,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v191';
+const BUILD_TAG='v192';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
