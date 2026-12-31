@@ -3356,8 +3356,19 @@ function npChTxLines(){
   const curTx=g.cur.map(c=>c.treatment).filter(Boolean).join(' + ');
   box.innerHTML=(curTx?`<div style="margin-top:2px">الحالي: ${esc(curTx)}</div>`:'')+
    (g.old.length?`<details style="margin-top:2px"><summary style="cursor:pointer;font-weight:700">العلاج السابق (${g.old.length})</summary>${g.old.map(c=>`<div dir="ltr" style="text-align:left">${esc(c.treatment||'')}${c.stop?' — توقف '+esc(c.stop):''}</div>`).join('')}</details>`:'')+
-   `<a onclick="npChTxMenu('${esc(p.code)}','${id}')" style="color:#0b6e5d;font-weight:700;cursor:pointer">تعديل العلاج</a>`;
+   `<div style="display:flex;gap:12px;margin-top:3px;flex-wrap:wrap"><a onclick="npChTxMenu('${esc(p.code)}','${id}')" style="color:#0b6e5d;font-weight:700;cursor:pointer">تعديل العلاج</a><a onclick="npChRemove('${esc(p.code)}','${id}')" style="color:#b00020;font-weight:700;cursor:pointer">شيل المرض</a></div>`;
  }
+}
+/* شيل المرض من فورم المريض: بيتشال من الملف، والشيك بوكس بيتفضّى — نفس اللي في كارت الملف */
+async function npChRemove(code,id){
+ const en=(CHRONIC_DEFS.find(x=>x[0]===id)||[])[2];if(!en)return;
+ const ok=await chRemoveName(code,en);
+ if(!ok)return;
+ const b=document.getElementById('nchk-'+id);
+ if(b){b.checked=false;try{npChkToggle(id)}catch(e){}}
+ ['since','rx','ctrl'].forEach(function(sf){const e=document.getElementById('nchq-'+id+'-'+sf);if(e)e.value=''});
+ try{npChTxLines()}catch(e){}
+ try{npAutoSoon()}catch(e){}
 }
 function npChTxMenu(code,id){
  const p=findPatient(code);if(!p)return;
@@ -3391,6 +3402,7 @@ function npChronicPrefill(p){
   own.push(nm);
  }
  if(own.length){NCHX=NCHX.concat(own);npChExtraRender()}
+ NPCHPREF=true;
  NCHX.forEach((nm,i)=>{
   const k=chKey(nm);
   if(seen.has(k))return;                       /* ظاهر فوق في «أخرى» — مفيش تكرار */
@@ -3823,7 +3835,7 @@ function chCardHTML(p){
  if(!gs.length)return '<div id="chronicbox" style="display:none"></div>';
  return `<div id="chronicbox"><div style="font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px">الأمراض المزمنة</div>`+
   gs.map((g,gi)=>`<div class="chg" id="chg-${gi}" data-name="${esc(g.name)}" style="padding:6px 0;border-bottom:1px dashed rgba(0,0,0,.08)">
-   <div dir="ltr" style="text-align:left;font-size:14px;font-weight:700;color:#111;line-height:1.35"><bdi>${esc(g.name)}</bdi>${chAbbr(g.name)?` <span style="font-size:14px;font-weight:700;color:#111">(${esc(chAbbr(g.name))})</span>`:''}${(g.cur[0]&&g.cur[0].since)?` <span style="font-size:12.5px;font-weight:400;color:#888;white-space:nowrap">من ${esc(chDur(g.cur[0].since))}</span>`:''}</div>
+   <div dir="ltr" onclick="chRowMenu('${esc(p.code)}',${gi})" style="text-align:left;font-size:14px;font-weight:700;color:#111;line-height:1.35;cursor:pointer;display:flex;align-items:baseline;gap:6px"><bdi>${esc(g.name)}</bdi>${chAbbr(g.name)?` <span style="font-size:14px;font-weight:700;color:#111">(${esc(chAbbr(g.name))})</span>`:''}${(g.cur[0]&&g.cur[0].since)?` <span style="font-size:12.5px;font-weight:400;color:#888;white-space:nowrap">من ${esc(chDur(g.cur[0].since))}</span>`:''}<span style="margin-left:auto;color:#0b6e5d;font-size:13px;font-weight:700">⋯</span></div>
    ${g.cur.map(c=>`${c.treatment?`<div dir="ltr" style="text-align:left;color:#222">${esc(c.treatment)}</div>`:''}${c.control?`<div dir="ltr" style="text-align:left;color:#666;font-size:12.5px">Control: ${esc(ctrlLabel(c.control))}</div>`:''}`).join('')}
    <div class="row" style="padding:4px 0"><a onclick="chTxMenu('${esc(p.code)}',${gi})" style="color:#0b6e5d;font-weight:700;font-size:12.5px;cursor:pointer">تعديل العلاج</a></div>
    ${g.old.length?`<details style="margin-top:2px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer;color:#555">العلاج السابق (${g.old.length})</summary>${g.old.map(c=>`<div dir="ltr" style="text-align:left;color:#555;font-size:12.5px;margin-top:4px">${esc(c.treatment||'')}${c.stop?` <span style="color:#4b5563">— توقف ${esc(c.stop)}</span>`:''}</div>`).join('')}</details>`:''}
@@ -3846,6 +3858,78 @@ function rebuildMeds(p,list){
  const out=[],seen=new Set();
  for(const t of cur.concat(manual)){const k=nName(t);if(!k||seen.has(k))continue;seen.add(k);out.push(t)}
  return out.join(' + ');
+}
+/* ===== شيل المرض من الملف: دوس على اسم المرض نفسه — القائمة فيها «شيل المرض» جنب «تعديل العلاج» ===== */
+function chRowMenu(code,gi){
+ const p=findPatient(code);if(!p)return;
+ const g=chGroups(p.chronic)[gi];if(!g)return;
+ const old=document.getElementById('chmov');if(old)old.remove();
+ const ov=document.createElement('div');ov.id='chmov';
+ ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center';
+ const cur=g.cur.map(c=>String(c.treatment||'').trim()).filter(Boolean).join(' + ');
+ ov.innerHTML=`<div style="background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:16px">
+  <div dir="ltr" style="text-align:left;font-size:16px;font-weight:800;color:#111">${esc(g.name)}${chAbbr(g.name)?` (${esc(chAbbr(g.name))})`:''}</div>
+  ${cur?`<div dir="ltr" style="text-align:left;font-size:12.5px;color:#555;margin-top:2px">${esc(cur)}</div>`:''}
+  <div id="chmov-body">
+   <div style="display:flex;gap:8px;margin-top:14px">
+    <button class="btn p" style="flex:1;font-size:14px;padding:13px 6px" id="chmov-tx">تعديل العلاج</button>
+    <button class="btn s" style="flex:1;font-size:14px;padding:13px 6px;color:#b00020;border-color:#e7b4b4" id="chmov-rm">شيل المرض</button>
+   </div>
+   <button class="btn s" style="width:100%;margin-top:8px;font-size:13px" id="chmov-x">إغلاق</button>
+  </div></div>`;
+ document.body.appendChild(ov);
+ ov.onclick=function(e){if(e.target===ov)ov.remove()};
+ document.getElementById('chmov-x').onclick=function(){ov.remove()};
+ document.getElementById('chmov-tx').onclick=function(){ov.remove();try{chTxMenu(code,gi)}catch(e){}};
+ document.getElementById('chmov-rm').onclick=function(){
+  const b=document.getElementById('chmov-body');if(!b)return;
+  b.innerHTML=`<div style="margin-top:14px;font-size:13px;color:#333;line-height:1.7">هيتشال المرض ده من ملف المريض، ومن خطاب التحويل:
+   <div dir="ltr" style="text-align:left;font-weight:800;font-size:14px;color:#b00020;margin:4px 0">${esc(g.name)}${chAbbr(g.name)?` (${esc(chAbbr(g.name))})`:''}</div>
+   باقي الأمراض وعلاجها ما بيتغيروش.</div>
+   <div style="display:flex;gap:8px;margin-top:12px">
+    <button class="btn" style="flex:1;font-size:14px;padding:13px 6px;background:#b00020;color:#fff" id="chmov-yes">شيل المرض</button>
+    <button class="btn s" style="flex:1;font-size:14px;padding:13px 6px" id="chmov-no">إلغاء</button>
+   </div>`;
+  document.getElementById('chmov-no').onclick=function(){ov.remove()};
+  document.getElementById('chmov-yes').onclick=async function(){
+   const btn=document.getElementById('chmov-yes');if(btn){btn.disabled=true;btn.textContent='بيشيل…'}
+   const ok=await chRemoveName(code,g.name);
+   ov.remove();
+   if(ok)go('patient',code,CURCLINIC);
+  };
+ };
+}
+/* دواء المرض اللي بيتشال بيتشال معاه من العلاج المنتظم — الباقي زي ما هو */
+function chStripMeds(meds,gone){
+ if(!gone||!gone.size)return meds;
+ const out=[],seen=new Set();
+ for(const part of String(meds==null?'':meds).split(' + ')){
+  const t=part.trim();if(!t)continue;
+  const k=nName(t);if(!k||gone.has(k)||seen.has(k))continue;seen.add(k);out.push(t);
+ }
+ return out.join(' + ');
+}
+async function chRemoveName(code,name){
+ if(CHBUSY)return false;
+ const p=findPatient(code);if(!p)return false;
+ const k=chKey(name);if(!k)return false;
+ const gone=new Set();
+ for(const c of (p.chronic||[]))if(chKey(c.name)===k&&c.treatment)gone.add(nName(String(c.treatment).trim()));
+ const list=(p.chronic||[]).filter(c=>chKey(c.name)!==k);
+ for(const c of list)if(c.treatment)gone.delete(nName(String(c.treatment).trim()));   /* دوا مشترك مع مرض تاني بيفضل */
+ const newMeds=chStripMeds(rebuildMeds(p,list),gone);
+ CHBUSY=true;
+ try{
+  const fields={chronic:list};
+  if(newMeds!==String(p.meds||''))fields.meds=newMeds;
+  const np=await server('apiUpdatePatient',p.clinic,String(code).toUpperCase(),fields);
+  if(np)replacePatient(np);else replacePatient(Object.assign({},p,{chronic:list,meds:newMeds}));
+  toast('اتشال من الملف');
+ }catch(e){
+  replacePatient(Object.assign({},p,{chronic:list,meds:newMeds}));
+  saveUncertain(e);
+ }finally{CHBUSY=false}
+ return true;
 }
 function chTxMenu(code,gi){
  const p=findPatient(code);if(!p)return;
@@ -3994,7 +4078,10 @@ async function chronicSave(code){
  if(JSON.stringify(list)===JSON.stringify(p.chronic||[]))return;
  try{
   const fields={chronic:list};
-  const newMeds=rebuildMeds(p,list);
+  const _gone=new Set();
+  for(const c of (p.chronic||[]))if(!list.some(l=>chKey(l.name)===chKey(c.name))&&c.treatment)_gone.add(nName(String(c.treatment).trim()));
+  for(const c of list)if(c.treatment)_gone.delete(nName(String(c.treatment).trim()));
+  const newMeds=chStripMeds(rebuildMeds(p,list),_gone);
   if(newMeds!==String(p.meds||''))fields.meds=newMeds;
   const np=await server('apiUpdatePatient',p.clinic,String(code).toUpperCase(),fields);
   if(np&&chronEq(np.chronic,list)){replacePatient(np);toast('اتحفظ')}
@@ -6130,6 +6217,7 @@ function syncvidSave(){try{const k=Object.keys(SYNCVID);if(k.length>200)k.slice(
 let VAUTO={code:null,cvid:null,last:'',timer:null,ack:null};
 let VHOLD=null;   /* شريط ثابت: الزيارة واقفة على تحذير شديد ومش متحفظة */
 let NAUTO={code:null,last:'',timer:null,vcvid:null,vlast:''};
+let NPCHPREF=false;   /* فورم المريض فتح على ملف فيه أمراض مزمنة: شيل آخر مرض لازم يتكتب (قاعدته ١٢-١٢) */
 function visitFormData(code){
  const g=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
  const p=findPatient(code);
@@ -6308,7 +6396,7 @@ function npUseOtherCode(){
  if(i){i.value='';try{i.focus()}catch(e){};i.dispatchEvent(new Event('input',{bubbles:true}))}
  npDupCheck();
 }
-function npAutoReset(){NAUTO={code:null,last:'',timer:null,vcvid:null,vlast:'',locked:false}}
+function npAutoReset(){NAUTO={code:null,last:'',timer:null,vcvid:null,vlast:'',locked:false};NPCHPREF=false}
 function npAutoSoon(){if(!view||view.name!=='addpatient')return;clearTimeout(NAUTO.timer);NAUTO.timer=setTimeout(npAutoCommit,1500)}
 async function npAutoCommit(vw){
  vw=vw||view;
@@ -6367,7 +6455,7 @@ async function npAutoCommit(vw){
     if(v===String(_cur[k]==null?'':_cur[k]))return;
     fields[k]=v;
    });
-   if(Array.isArray(d.chronic)&&d.chronic.length&&JSON.stringify(d.chronic)!==JSON.stringify(_cur.chronic||[]))fields.chronic=d.chronic;
+   if(Array.isArray(d.chronic)&&(d.chronic.length||NPCHPREF)&&JSON.stringify(d.chronic)!==JSON.stringify(_cur.chronic||[]))fields.chronic=d.chronic;
    if(Object.keys(fields).length){
     try{const np=await server('apiUpdatePatient',d.clinic,NAUTO.code,fields);if(np)replacePatient(np);asLine('✓ اتحفظ '+asTime())}
     catch(e){asLine('⏳ هيتحفظ لما النت يرجع','off');
@@ -6612,7 +6700,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v201';
+const BUILD_TAG='v202';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
