@@ -5726,6 +5726,7 @@ let REFCODE='', REFINV='', REFDX='';
 /* استمارة خطاب التحويل — نفس ترتيب وصياغة الدكتور بالحرف.
    أي خانة ليها بيانات في الملف بتتطبع، واللي ملهاش بيانات بتفضل منقّطة للكتابة بالإيد. */
 let REFVIDX=null;
+let REFVIT={rbs:'',bp:'',hr:'',rr:'',temp:'',so2:'',wt:''};   /* حيوية الزيارة المختارة — بتتطبع في خانات الباد اللي عليها أسماء */
 let REFVALS={greet:'Dear Colleague,',history:'',exam:'',inv:'',dx:'',meds:'',reason:''};
 const REFX0=74, REFW=371, REFTOP=272, REFBOT=660;      /* ٢٫١٧→١٣٫٠٦ سم عرضًا، ٨٫١→١٩٫٦ سم طولًا */
 const REFMAXFS=15.0, REFMINFS=6.5;
@@ -5777,6 +5778,8 @@ function refFill(){
  REFVALS.reason='';
  REFINV=refClean(v.inv);
  REFDX=refClean(v.dx);
+ REFVIT=parseVit(v.vit||'');          /* نفس الزيارة المختارة — مفيش قيمة يعني الخانة تفضل فاضية زي ما هي */
+ return REFVIT;
 }
 /* قياس الطول: كل سطر = fs*1.36، والخانة الفاضية بتاخد أقل عدد سطور زي ما هي */
 function refMeasure(fs){
@@ -5912,7 +5915,7 @@ function refFieldsHTML(mode){
  const p=findPatient(REFCODE)||{};
  /* سطر المريض والتاريخ وعمود التحاليل: نفس كود الروشتة بالظبط */
  /* في خطاب التحويل مفيش عمود تحاليل على الباد — التحاليل مكانها خانة Investigations & Results */
- return padFieldsHTML(p,[],{hx:'',co:'',rbs:'',bp:'',hr:'',so2:''},mode||'pt','')+refBodyHTML(mode||'pt');
+ return padFieldsHTML(p,[],{hx:'',co:'',rbs:REFVIT.rbs,bp:REFVIT.bp,hr:REFVIT.hr,so2:REFVIT.so2},mode||'pt','')+refBodyHTML(mode||'pt');
 }
 function refRead(){
  [].slice.call(document.querySelectorAll('#refCanvas [data-k]')).forEach(function(el){
@@ -5986,7 +5989,8 @@ function refOpen(code){
  const p=findPatient(code);if(!p)return;
  REFCODE=code;
  REFVALS={greet:'Dear Colleague,',history:'',exam:'',inv:'',dx:'',meds:'',reason:''};
- refLoadVisit(null);
+ REFVIT={rbs:'',bp:'',hr:'',rr:'',temp:'',so2:'',wt:''};
+ refLoadVisit(null);      /* الافتراضي: أحدث زيارة — والدروب داون بيغيّرها لو حب */
  go('ref',code);
  ensurePadbg(function(){if(view&&view.name==='ref')try{refApply()}catch(e){}});
 }
@@ -6008,7 +6012,7 @@ function renderRefScreen(code){
  <div class="empty" style="padding:2px 0 8px;font-size:12px;color:#556">الخطاب بيتطبع على وش الباد. الخانات اللي ليها بيانات في الملف بتتطبع مليانة، واللي ملهاش بيانات بتفضل <b>منقّطة</b> — ودوس على أي خانة تكتب فيها لو حبيت.</div>
  ${refVisitSelectHTML()}
  <div id="refwarn" style="display:none;font-size:12px;color:#7c2d12;font-weight:700;margin:4px 0">⚠ النص طويل — قلّل الكلام عشان كله يدخل فوق سطر التوقيع.</div>
- <div class="pad-outer"><div class="pad-canvas" id="refCanvas">${window.PADBG?`<img class="padbg" src="${PADBG}" alt="">`:''}${padFieldsHTML(p,[],{hx:'',co:'',rbs:'',bp:'',hr:'',so2:''},'pct','')}${refBodyHTML('pct')}</div></div>
+ <div class="pad-outer"><div class="pad-canvas" id="refCanvas">${window.PADBG?`<img class="padbg" src="${PADBG}" alt="">`:''}${padFieldsHTML(p,[],{hx:'',co:'',rbs:REFVIT.rbs,bp:REFVIT.bp,hr:REFVIT.hr,so2:REFVIT.so2},'pct','')}${refBodyHTML('pct')}</div></div>
  <button class="btn p" style="width:100%;padding:14px;font-size:15px;font-weight:800" onclick="refPrint()">🖨 طباعة الخطاب على الباد</button>
  <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">نفس إعدادات طباعة الروشتة: ١٧٥×٢٥٠ مم، هوامش None، ١٠٠٪</div>
  <div style="height:8px"></div>
@@ -6548,7 +6552,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v195';
+const BUILD_TAG='v196';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
