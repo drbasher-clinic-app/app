@@ -2519,6 +2519,14 @@ function npvTplList(keepScroll){
  npvTplRender();
  if(keepScroll&&box.parentNode)box.parentNode.scrollTop=sc;
 }
+let TPLDELASK=null;                       /* الروشتة اللي بيتأكد مسحها دلوقتي (تأكيد في نفس الصف، مش نافذة) */
+function npvTplDelAsk(id){TPLDELASK=(TPLDELASK===String(id)?null:String(id));npvTplList(true)}
+async function npvTplDel(id){
+ const t=tplById(id);if(!t)return;
+ TPLDELASK=null;
+ await tplDel(id);                        /* نفس دالة المسح القديمة: apiDeleteTemplate + نسخة الجهاز لو النت وقع */
+ npvTplList(true);
+}
 function npvTplRender(){
  const box=document.getElementById('tplplist');if(!box)return;
  const gone=tplGone();
@@ -2531,12 +2539,21 @@ function npvTplRender(){
  box.innerHTML=list.map(function(x){
   const n=String((x.items||[]).length).replace(/[0-9]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'[+d]});
   const id=esc(String(x.id).replace(/'/g,''));
+  const ask=TPLDELASK===String(x.id);
   return '<div class="rxitem" style="display:block;margin-bottom:6px">'
    +'<div style="display:flex;align-items:center;gap:8px"><div class="tx"><div class="a">'+esc(x.name)+'</div>'
-   +'<div class="b">'+n+' أدوية'+(x.updated?' · آخر تحديث '+esc(String(x.updated).slice(0,10)):'')+'</div></div></div>'
-   +'<div style="display:flex;gap:6px;margin-top:7px">'
-   +'<button type="button" class="btn p" style="flex:1;padding:10px 0;font-size:12.5px" onclick="npvTplApply(\''+id+'\')">نزّلها على الزيارة</button>'
-   +'</div></div>';
+   +'<div class="b">'+n+' أدوية'+(x.updated?' · آخر تحديث '+esc(String(x.updated).slice(0,10)):'')+'</div></div>'
+   +'<button type="button" class="rm" style="flex:0 0 auto" title="امسح الروشتة" onclick="npvTplDelAsk(\''+id+'\')">✕</button></div>'
+   +(ask
+     ? '<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:9px;margin-top:7px;font-size:12.5px"><b>امسح الروشتة «'+esc(x.name)+'»؟</b>'
+       +'<div style="display:flex;gap:6px;margin-top:8px">'
+       +'<button type="button" class="btn s" style="flex:1;padding:9px;font-size:12.5px;color:#fff!important;background:#b91c1c!important;border-color:#b91c1c!important" onclick="npvTplDel(\''+id+'\')">امسح</button>'
+       +'<button type="button" class="btn s" style="flex:1;padding:9px;font-size:12.5px" onclick="npvTplDelAsk(\''+id+'\')">إلغاء</button>'
+       +'</div></div>'
+     : '<div style="display:flex;gap:6px;margin-top:7px">'
+       +'<button type="button" class="btn p" style="flex:1;padding:10px 0;font-size:12.5px" onclick="npvTplApply(\''+id+'\')">نزّلها على الزيارة</button>'
+       +'</div>')
+   +'</div>';
  }).join('')+(TPL_SRC==='local'?'<div style="font-size:11px;color:#a16207;margin-top:6px">الروشتات دي محفوظة على الجهاز</div>':'');
 }
 /* شاشة تعديل الزيارة: الروشتة سطر لكل دوا — بنضيف نفس السطر اللي التطبيق بيكتبه وقت الحفظ */
@@ -7172,7 +7189,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v214';
+const BUILD_TAG='v215';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
