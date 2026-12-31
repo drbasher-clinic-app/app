@@ -3825,7 +3825,8 @@ function vRestoreForm(code){
 }
 /* نفس زرار الطباعة لكن من شاشة تعديل الزيارة: الأدوية من خانة الروشتة، والتحاليل من «فحوصات مطلوبة» */
 function evOpenRx(){
- const code=String((view&&view.code)||'').toUpperCase();if(!code)return;
+ /* شاشة تعديل الزيارة بتشيل الكود في view.code على شكل «S1413|2» — لازم الكود لوحده */
+ const code=String((view&&view.code)||'').split('|')[0].toUpperCase();if(!code)return;
  const p=findPatient(code);if(!p)return;
  const ta=document.getElementById('evrx');
  const lines=ta?String(ta.value||'').split('\n').map(function(x){return x.trim()}).filter(Boolean):[];
@@ -6872,7 +6873,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v206';
+const BUILD_TAG='v207';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
