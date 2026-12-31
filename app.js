@@ -2287,7 +2287,7 @@ function tplApply(id){
  items.forEach(function(m){
   if(!m||!m.n)return;
   if(rxItems.some(function(x){return nName(x.n)===nName(m.n)}))return;
-  rxItems.push({n:m.n,d:m.d||'',f:m.f||'',t:'',freq:m.freq||'',note:m.note||'',g:m.g||'',unc:!m.d});
+  rxItems.push({n:m.n,d:m.d||'',f:m.f||'',t:'',freq:m.freq||'',when:m.when||'',note:m.note||'',g:m.g||'',unc:!m.d});
   added++;
  });
  rxAck=false;
@@ -2307,7 +2307,7 @@ function tplSaveAsk(){
   +'<button class="btn s" style="padding:8px 10px;font-size:12.5px" onclick="tplSaveAsk()">إلغاء</button></div>';
  setTimeout(function(){var i=document.getElementById('tplname');if(i)i.focus()},50);
 }
-function tplItemsNow(){return rxItems.map(function(m){return {n:m.n,d:m.d||'',f:m.f||'',freq:m.freq||'',note:m.note||'',g:m.g||''}})}
+function tplItemsNow(){return rxItems.map(function(m){return {n:m.n,d:m.d||'',f:m.f||'',freq:m.freq||'',when:m.when||'',note:m.note||'',g:m.g||''}})}
 async function tplSaveCommit(){
  const i=document.getElementById('tplname');const nm=i?String(i.value||'').trim():'';
  if(!nm){toast('اكتب اسم للقالب');if(i)i.focus();return}
@@ -2339,7 +2339,7 @@ function tplEdit(id){
  const t=tplById(id);if(!t)return;
  const p=document.getElementById('tplpanel');if(p)p.remove();
  TPLE_ID=String(t.id);TPLE_NEW=false;TPLE_NAME=String(t.name||'');
- TPLE_ITEMS=(t.items||[]).map(function(m){return {n:m.n,d:m.d||'',f:m.f||'',freq:m.freq||'',note:m.note||'',g:m.g||''}});
+ TPLE_ITEMS=(t.items||[]).map(function(m){return {n:m.n,d:m.d||'',f:m.f||'',freq:m.freq||'',when:m.when||'',note:m.note||'',g:m.g||''}});
  TPLE_HITS=[];
  go('edittpl',TPLE_ID);
 }
@@ -2361,7 +2361,7 @@ function tpleAdd(i){
  const d=TPLE_HITS[i];if(!d)return;
  if(TPLE_ITEMS.some(function(x){return nName(x.n)===nName(d.n)})){toast('الدوا ده موجود في القالب');return}
  const g=(String(d.c||'').split('|')[0]||'').trim();
- TPLE_ITEMS.push({n:d.n,d:d.d||'',f:d.f||'',freq:'',note:g,g:g});
+ TPLE_ITEMS.push({n:d.n,d:d.d||'',f:d.f||'',freq:'',when:'',note:g,g:g});
  TPLE_HITS=[];const q=document.getElementById('tple-q');if(q)q.value='';
  const l=document.getElementById('tple-list');if(l){l.style.display='none';l.innerHTML=''}
  renderEditTpl(TPLE_ID);
@@ -2452,7 +2452,7 @@ function npvTplOpen(tgt){
 }
 function tplCountSync(){const el=document.getElementById('vtplcount');if(!el)return;
  const n=(TEMPLATES||[]).length;el.textContent=n?String(n).replace(/[0-9]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'[+d]}):'';}
-function tplItems(t){return ((t&&t.items)||[]).filter(function(m){return m&&m.n}).map(function(m){return {n:m.n,d:m.d||'',f:m.f||'',freq:m.freq||'',note:m.note||'',g:m.g||''}})}
+function tplItems(t){return ((t&&t.items)||[]).filter(function(m){return m&&m.n}).map(function(m){return {n:m.n,d:m.d||'',f:m.f||'',freq:m.freq||'',when:m.when||'',note:m.note||'',g:m.g||''}})}
 function npvTplList(keepScroll){
  const box=document.getElementById('tplplist');if(!box)return;
  const sc=(keepScroll&&box.parentNode)?box.parentNode.scrollTop:0;
@@ -2511,7 +2511,7 @@ function npvTplApply(id){
   const s=(m.n+' '+(m.d||'')+((FREQS.indexOf(m.f)>=0)?'':' '+(m.f||''))).replace(/\s+/g,' ').trim();
   if(npvRx.some(function(x){return nName(x.n)===nName(m.n)||nName(x.t)===nName(s)}))return;
   const dg=DRUGS.find(function(d){return nName(d.n)===nName(m.n)});   /* نفس اللي بيحصل لما يختار الدوا بإيده */
-  npvRx.push({n:m.n,t:s,note:m.note||'',freq:m.freq||'',al:dg?dAllowed(dg):[],fixm:false,unv:dg?dUnv(dg):'',unc:dg?!dg.c:!m.g});
+  npvRx.push({n:m.n,t:s,note:m.note||'',freq:m.freq||'',when:m.when||'',al:dg?dAllowed(dg):[],fixm:false,unv:dg?dUnv(dg):'',unc:dg?!dg.c:!m.g});
   added++;
  });
  const p=document.getElementById('tplpanel');if(p)p.remove();
@@ -3163,7 +3163,7 @@ async function npvAddNew(){
  }
  if(l)l.style.display='none';}
 /* نفس الدوا مايتكررش في الروشتة — المقارنة بعد تنضيف المسافات */
-const FREQ_WORDS='مرة يوميًا|مرتين يوميًا|٣ مرات يوميًا|٤ مرات يوميًا|٥ مرات يوميًا|كل ٨ ساعات|كل ١٢ ساعة|مرة أسبوعيًا|عند اللزوم';
+const FREQ_WORDS='كل ٢٤ ساعة|كل ١٢ ساعة|كل ٨ ساعات|كل ٦ ساعات|كل ٤ ساعات|مرة يوميًا|مرتين يوميًا|٣ مرات يوميًا|٤ مرات يوميًا|٥ مرات يوميًا|كل ٨ ساعات|كل ١٢ ساعة|مرة أسبوعيًا|عند اللزوم';
 function rxDedupFreq(s){let t=String(s==null?'':s);const re=new RegExp('('+FREQ_WORDS+')(\\s*[،,]?\\s*—\\s*)\\1','g');
  let prev=null,guard=0;while(prev!==t&&guard++<5){prev=t;t=t.replace(re,'$1')}return t.replace(/\s+/g,' ').trim();}
 function dedupeRx(list){
@@ -3177,11 +3177,11 @@ function dedupeRx(list){
 }
 function npvPickRaw(d){
  const s=(d.n+' '+(d.d||'')+(FREQS.includes(d.f)?'':' '+(d.f||''))).replace(/\s+/g,' ').trim();
- if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
+ if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),when:null,al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
  npvRxHTML();try{vAutoSoon()}catch(e){}}
 function npvPick(i){
  const d=DRUGS[i];if(!d)return;const s=(d.n+' '+(d.d||'')+(FREQS.includes(d.f)?'':' '+(d.f||''))).replace(/\s+/g,' ').trim();
- if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
+ if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),when:null,al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
  const _q=document.getElementById('npvrxq'),_l=document.getElementById('npvrxl');
  if(_q)_q.value='';
  npvRxHTML();try{vAutoSoon()}catch(e){}
@@ -3191,23 +3191,17 @@ function npvRxDel(i){npvRx.splice(i,1);npvRxHTML();try{vAutoSoon()}catch(e){}}
 function npvKind(i,k){const m=npvRx[i];if(!m)return;
  if(k==='reg'){m.reg=!m.reg;if(m.reg)m.tmp=false}else{m.tmp=!m.tmp;if(m.tmp)m.reg=false}
  npvRxHTML();try{vAutoSoon()}catch(e){}}
-function npvAltToggle(i){const m=npvRx[i];if(!m)return;m._alts=!m._alts;npvRxHTML()}
-function npvSwap(i,di){
- const d=DRUGS[di],m=npvRx[i];if(!d||!d.n||!m)return;
- m.n=d.n;m.t=(d.n+' '+(d.d||'')+' '+(d.f||'')).replace(/\s+/g,' ').trim();if(!m.note&&d.m)m.note=d.m;
- m.fixm=!!d.m;const al=dAllowed(d);m.al=al;if(!FREQS.includes(m.freq))m.freq=(al.length===1?al[0]:'');
- m.unv=dUnv(d);m.unc=!d.c;m._alts=false;npvRxHTML();toast('اتغيّر لـ '+d.n)}
 function npvRxHTML(){
  const el=document.getElementById('npvrxlist');if(!el)return;
  const _cw=curWt();
+ npvRx.forEach(rxWhenFix);
  el.innerHTML=npvRx.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div>${(()=>{const l=mgkgLine(m.n,String(m.t).slice(String(m.n).length),_cw);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,_cw);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,String(m.t).slice(String(m.n).length),_cw,m.f);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,String(m.t).slice(String(m.n).length),_cw);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}</div>
   <button class="rm" onclick="npvRxDel(${i})">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}
-  <div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" onclick="npvKind(${i},'reg')">منتظم</button><button type="button" class="chipbtn ${m.tmp?'on':''}" onclick="npvKind(${i},'tmp')">مؤقت</button></div>
-  ${m.tmp?`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" placeholder="المدة — مثال: 5 أيام" value="${esc(m.dur||'')}" oninput="npvRx[${i}].dur=this.value">`:''}
-  <div style="margin-top:6px;font-size:12px;color:var(--mut)">كام مرة؟${m.freq?` <b style="color:#0b6e5d">${esc(m.freq)}</b>`:''}</div>${freqChipsHTML(m.freq,'npvFreqSet',i,m.al)}${(()=>{const _al=drugAlts(m.n);if(!_al.length)return '';const _op=!!m._alts;return `<div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn ${_op?'on':''}" onclick="npvAltToggle(${i})">بدائل بنفس المادة (${_al.length})</button></div>`+(_op?`<div class="chiprow" style="margin-top:4px;flex-wrap:wrap">`+_al.map(d=>`<button type="button" class="chipbtn" onclick="npvSwap(${i},${DRUGS.indexOf(d)})">${esc(d.n)}</button>`).join('')+`</div>`:'')})()}
-  ${m.fixm?`<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none">${esc(m.note)}</span></div>`:`<input class="fi" style="margin-top:6px;padding:8px 10px;font-size:13px" list="npvnotes" placeholder="طريقة الإعطاء / امتى — بالعربي (اختياري)" value="${esc(m.note)}" oninput="npvRx[${i}].note=this.value">`}${m.unv||''}</div>`).join('');
+  <div class="chiprow" style="margin-top:6px;flex-wrap:nowrap;align-items:center;gap:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="npvKind(${i},'reg')">منتظم</button><button type="button" class="chipbtn ${m.tmp?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="npvKind(${i},'tmp')">مؤقت</button><span style="width:1px;height:20px;background:#d6e0e3;margin:0 3px;flex:0 0 auto"></span>${freqChipsHTML(m.freq,'npvFreqSet',i)}</div>
+  ${m.tmp?`<input class="fi" style="margin-top:5px;padding:8px 10px;font-size:13px" placeholder="المدة — مثال: 5 أيام" value="${esc(m.dur||'')}" oninput="npvRx[${i}].dur=this.value">`:''}
+  <div class="chiprow" style="margin-top:5px;flex-wrap:nowrap;gap:4px;overflow-x:auto">${RXWHEN.map(w=>`<button type="button" class="chipbtn ${String(m.when||'')===w?'on':''}" style="padding:2px 6px;font-size:10.5px;line-height:1.6;border-width:1px;white-space:nowrap" onclick="npvWhenSet(${i},'${w}')">${w}</button>`).join('')}<button type="button" class="chipbtn ${String(m.when||'')==='أخرى'?'on':''}" style="padding:2px 6px;font-size:10.5px;line-height:1.6;border-width:1px;white-space:nowrap" onclick="npvWhenSet(${i},'أخرى')">أخرى</button></div>
+  ${String(m.when||'')==='أخرى'?`<input class="fi" style="margin-top:5px;padding:8px 10px;font-size:13px" placeholder="اكتب إمتى" value="${esc(m.note||'')}" oninput="npvRx[${i}].note=this.value">`:(m.fixm&&m.note?`<div class="chiprow" style="margin-top:5px"><span class="chipbtn on" style="pointer-events:none">${esc(m.note)}</span></div>`:'')}${m.unv||''}</div>`).join('');
  setTimeout(npSafetyRefresh,0);
- if(!document.getElementById('npvnotes')){const dl=document.createElement('datalist');dl.id='npvnotes';dl.innerHTML=['بعد الأكل','قبل الأكل','الصبح','بالليل','قبل النوم','على معدة فاضية','عند اللزوم'].map(c=>`<option value="${c}">`).join('');document.body.appendChild(dl);}
  drSoon();}
 function npChkToggle(id){
  const box=document.getElementById('nchk-'+id),q=document.getElementById('nchq-'+id);
@@ -3794,7 +3788,7 @@ let VRXBACK=null;
 function vSnapForm(){
  const o={vals:{},inv:'',rx:[]};
  try{o.inv=invValue('vinv')}catch(e){}
- o.rx=(npvRx||[]).map(function(m){return {n:m.n,d:m.d||'',f:m.f||'',t:m.t||'',freq:m.freq||'',note:m.note||'',g:m.g||''}});
+ o.rx=(npvRx||[]).map(function(m){return {n:m.n,d:m.d||'',f:m.f||'',t:m.t||'',freq:m.freq||'',when:m.when||'',note:m.note||'',g:m.g||''}});
  document.querySelectorAll('#app input,#app textarea,#app select').forEach(function(e){
   if(!e.id)return;
   o.vals[e.id]={v:e.value,c:!!e.checked};
@@ -3835,7 +3829,7 @@ function evOpenRx(){
   const nm=(i>=0?l.slice(0,i):l).trim();
   const rest=(i>=0?l.slice(i+3):'').trim();
   const parts=rest.split('،').map(function(x){return x.trim()}).filter(Boolean);
-  return {n:nm,t:nm,freq:parts[0]||'',note:parts.slice(1).join('، '),al:[],fixm:false,unv:'',unc:true};
+  return {n:nm,t:nm,freq:parts[0]||'',when:null,note:parts.slice(1).join('، '),al:[],fixm:false,unv:'',unc:true};
  });
  if(!items.length){toast('مفيش أدوية مكتوبة في الزيارة دي');return}
  VRXBACK={code:code,snap:null,at:Date.now()};
@@ -3847,7 +3841,7 @@ function vOpenRx(){
  const code=String((view&&view.code)||'').toUpperCase();if(!code)return;
  const p=findPatient(code);if(!p)return;
  VRXBACK={code:code,snap:vSnapForm(),at:Date.now()};
- const items=(npvRx||[]).map(function(m){return {n:m.n,t:m.t||'',freq:m.freq||'',note:m.note||'',al:(m.al||[]).slice(),fixm:!!m.fixm,unv:m.unv||'',unc:!!m.unc}});
+ const items=(npvRx||[]).map(function(m){return {n:m.n,t:m.t||'',freq:m.freq||'',when:m.when||'',note:m.note||'',al:(m.al||[]).slice(),fixm:!!m.fixm,unv:m.unv||'',unc:!!m.unc}});
  pendRx={code:code,items:items};
  RXINV=(function(){try{return invValue('vinv')||invValue('npvinv')||''}catch(e){return ''}})();
  startRx(p.code);
@@ -5404,23 +5398,53 @@ function safeHTML(r,ctx,opts){opts=opts||{};
  if(r.unchecked.length)h+=`<div class="sun">غير مفحوص (مفيش مادة فعالة معروفة في قايمة الأدوية): <span dir="ltr">${r.unchecked.map(esc).join(', ')}</span></div>`;
  h+=`<div class="snote">${SAFE_NOTE}</div>`+doseRefsHTML()+`</div>`;return h;}
 
-const FREQS=['مرة يوميًا','مرتين يوميًا','٣ مرات يوميًا','٤ مرات يوميًا','٥ مرات يوميًا','كل ٨ ساعات','كل ١٢ ساعة','مرة أسبوعيًا','عند اللزوم'];
-/* العرض بقى مضغوط: الأرقام ١-٥ في صف، والتوقيتات الحقيقية في صف صغير تحته — القيمة المخزنة زي ما هي */
-const FREQ_SHORT={'مرة يوميًا':'١','مرتين يوميًا':'٢','٣ مرات يوميًا':'٣','٤ مرات يوميًا':'٤','٥ مرات يوميًا':'٥','كل ٨ ساعات':'كل ٨ ساعات','كل ١٢ ساعة':'كل ١٢ ساعة','مرة أسبوعيًا':'مرة أسبوعيًا','عند اللزوم':'عند اللزوم'};
+/* v208: الشاشة بتعرض أرقام ١-٥ بس، واللي بيتسجل ويتطبع على الروشتة بالساعات:
+   ١ = كل ٢٤ ساعة · ٢ = كل ١٢ ساعة · ٣ = كل ٨ ساعات · ٤ = كل ٦ ساعات · ٥ = كل ٤ ساعات */
+const FREQS=['كل ٢٤ ساعة','كل ١٢ ساعة','كل ٨ ساعات','كل ٦ ساعات','كل ٤ ساعات'];
+const FREQ_SHORT={'كل ٢٤ ساعة':'١','كل ١٢ ساعة':'٢','كل ٨ ساعات':'٣','كل ٦ ساعات':'٤','كل ٤ ساعات':'٥'};
+/* الزيارات القديمة مخزّنة بالكلام — بتفضل بنصها زي ما هي، والزرار المقابل ليها بيتعلّم بس */
+const FREQ_OLD={'مرة يوميًا':'كل ٢٤ ساعة','مرتين يوميًا':'كل ١٢ ساعة','٣ مرات يوميًا':'كل ٨ ساعات','٤ مرات يوميًا':'كل ٦ ساعات','٥ مرات يوميًا':'كل ٤ ساعات'};
+/* الإمتى: زرار واحد في المرة، و«أخرى» بتفتح خانة كتابة */
+const RXWHEN=['قبل الأكل','بعد الأكل','على الريق','بعد الغداء','مساءً'];
 function freqIsNum(f){return /^[١٢٣٤٥]$/.test(FREQ_SHORT[f]||'')}
-function fnote(m){return [m.freq,m.note].filter(Boolean).join('، ');}
+/* اللي بيتطبع جنب الدوا: الساعات وبعدها الإمتى. الزيارة القديمة بملاحظة حرة بتطلع زي ما هي. */
+function rxWhenTxt(m){
+ const w=String((m&&m.when)||'').trim();
+ if(w&&w!=='أخرى')return w;
+ return String((m&&m.note)||'').trim();
+}
+/* الزيارة أو القالب القديم معندهمش when — بنستنتجه من الملاحظة المكتوبة */
+function rxWhenFix(m){
+ if(!m)return m;
+ if(m.when===undefined||m.when===null){
+  const t=String(m.note||'').trim();
+  if(!t)m.when='';
+  else if(RXWHEN.indexOf(t)>=0){m.when=t;m.note=''}
+  else m.when='أخرى';
+ }
+ return m;
+}
+function fnote(m){return [m.freq,rxWhenTxt(m)].filter(Boolean).join('، ');}
 function dAllowed(d){return String(d&&d.a||'').split('|').map(x=>x.trim()).filter(Boolean)}
 function dUnv(d){return (d&&d.u&&(d.a||d.m))?`<div style="font-size:11.5px;color:#92400e;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:4px 8px;margin:6px 0">اقتراح غير مؤكد (من نشرة FDA على DailyMed). راجع نشرة الدواء المصرية. تتعدل من شيت الأدوية.</div>`:''}
-function freqChipsHTML(sel,fn,ex,list){
- /* أرقام ١-٥ بس في الإدخال. التوقيت القديم (كل ٨ ساعات / عند اللزوم / مرة أسبوعيًا / كل ١٢ ساعة)
-    مش بيتعرض كزرار، بس لو هو المخزّن فعلاً في الزيارة بيفضل ظاهر ومعلّم عشان يتشاف ويتغير — مش بيتشال. */
- const arr=(list&&list.length?list:FREQS).slice().filter(freqIsNum);
- if(sel&&arr.indexOf(sel)<0)arr.push(sel);
+function freqChipsHTML(sel,fn,ex){
+ /* أرقام ١-٥ بس. القيمة القديمة بالكلام (مرتين يوميًا…) بتعلّم الزرار المقابل ليها وتفضل زي ما هي
+    لحد ما يختار بنفسه. «عند اللزوم» / «مرة أسبوعيًا» لو مخزّنة بتفضل ظاهرة عشان تتشال أو تتغير. */
+ const selV=FREQ_OLD[sel]||sel||'';
+ const arr=FREQS.slice();
+ if(selV&&arr.indexOf(selV)<0)arr.push(selV);
  const btn=f=>{const num=freqIsNum(f),lab=FREQ_SHORT[f]||f;
-  return `<button type="button" class="chipbtn ${f===sel?'on':''}" title="${esc(f)}" style="padding:${num?'5px 0':'3px 9px'};font-size:${num?'13px':'11.5px'};min-width:${num?'32px':'0'};text-align:center" onclick="${fn}(${ex!==undefined?ex+',':''}'${f}')">${esc(lab)}</button>`};
- if(!arr.length)return '';
- return `<div class="chiprow" style="margin:0">${arr.map(btn).join('')}</div>`;}
+  return `<button type="button" class="chipbtn ${f===selV?'on':''}" title="${esc(f)}" style="padding:${num?'4px 0':'3px 9px'};font-size:${num?'12.5px':'11.5px'};min-width:${num?'30px':'0'};text-align:center" onclick="${fn}(${ex!==undefined?ex+',':''}'${f}')">${esc(lab)}</button>`};
+ return `<div class="chiprow" style="margin:0;flex-wrap:nowrap">${arr.map(btn).join('')}</div>`;}
 function npvFreqSet(i,f){npvRx[i].freq=npvRx[i].freq===f?'':f;npvRxHTML();npSafetyRefresh();try{vAutoSoon()}catch(e){}}
+/* الإمتى: ضغطة واحدة، وضغطة تانية على نفس الزرار بتشيلها. «أخرى» بتفتح خانة الكتابة. */
+function npvWhenSet(i,w){
+ const m=npvRx[i];if(!m)return;
+ const was=String(m.when||'');
+ m.when=(was===w)?'':w;
+ if(m.when!=='أخرى'&&was==='أخرى'&&RXWHEN.indexOf(String(m.note||'').trim())<0)m.note='';
+ npvRxHTML();try{vAutoSoon()}catch(e){}
+}
 function triBox(id,cur,show,fn){return `<div class="tribox" id="${id}-wrap" style="display:${show?'block':'none'}"><div class="tl">الثلث من الحمل (Trimester) <b>*</b></div>
  <input type="hidden" id="${id}" value="${cur||''}"><div class="chiprow" id="${id}-chips" style="margin:0">${[1,2,3].map(n=>`<button type="button" class="chipbtn ${cur===n?'on':''}" onclick="triSet('${id}',${n},'${fn}')">${['الأول','التاني','التالت'][n-1]} (T${n})</button>`).join('')}</div>
  <div class="tw" id="${id}-warn" style="display:${cur?'none':'block'}">اختار الثلث عشان التنبيهات تبقى دقيقة (مثلاً الـNSAIDs).</div></div>`;}
@@ -5860,6 +5884,7 @@ function addDrug(name){
  const _pb=document.querySelector('.btn.p');if(_pb)_pb.disabled=false;toast('اتضاف للروشتة');}
 function rxListHTML(){
  if(!rxItems.length)return '<div class="empty">لسه مفيش أدوية — اختر من القايمة فوق</div>';
+ rxItems.forEach(rxWhenFix);
  const _p=findPatient(rxCode);const _r=rxCtx?rxAlertsAll(_p):{alerts:[],unchecked:[]};
  return rxItems.map((m,i)=>`<div class="rxitem"><div class="tx"><div class="a">${esc(m.n)}</div><div class="b">${esc(m.d)} · ${esc(m.f)} · ${esc(m.t)}</div>${fnote(m)?`<div class="b" dir="rtl" style="text-align:right;color:#0b6e5d;font-weight:700">${esc(fnote(m))}</div>`:''}${(()=>{const l=mgkgLine(m.n,m.d,rxCtx&&rxCtx.wt);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,rxCtx&&rxCtx.wt);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,m.d,rxCtx&&rxCtx.wt,m.f);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,m.d,rxCtx&&rxCtx.wt);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}${''}${_r.unchecked.includes(m.n)?'<div class="sun">غير مفحوص (مفيش generic معروف)</div>':''}${(m.unc||rxUncName(m.n))?'<div class="sun" style="color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</div>':''}</div>
  <button class="rm" onclick="rxItems.splice(${i},1);rxAck=false;document.getElementById('rxlist').innerHTML=rxListHTML();rxSafetyRefresh()">✕</button></div>`).join('');}
@@ -6873,7 +6898,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v207';
+const BUILD_TAG='v208';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
