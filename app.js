@@ -5749,7 +5749,10 @@ function refKnownHx(p){
  gs.forEach(function(g){
   const nm=String(g&&g.name||'').trim();if(!nm)return;
   const ab=chAbbr(nm);
-  out.push(ab&&ab!==nm?nm+' ('+ab+')':nm);
+  const lab=(ab&&ab!==nm)?nm+' ('+ab+')':nm;
+  /* العلاج الحالي بيتكتب ورا المرض زي التقرير: «Diabetes Mellitus (DM) on Metformin 1 g» */
+  const tr=(g.cur||[]).map(function(c){return String((c&&c.treatment)||'').trim()}).filter(Boolean);
+  out.push(tr.length?lab+' on '+tr.join(' + '):lab);
  });
  return out.join(', ');
 }
@@ -6588,7 +6591,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v198';
+const BUILD_TAG='v199';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
