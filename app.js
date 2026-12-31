@@ -6723,22 +6723,38 @@ function repBody(b){
   return esc(ln);
  }).join('\n');
 }
+const FS_OLD_CLOSED=n=>'\u25be &nbsp;+ '+n+' older visit(s)';
+const FS_OLD_OPEN='\u25b4 &nbsp;hide older visit(s)';
+function fsOldToggle(){
+ const box=document.getElementById('fs-old'),btn=document.getElementById('fs-old-btn');
+ if(!box||!btn)return;
+ const open=box.style.display!=='none';
+ box.style.display=open?'none':'block';
+ btn.innerHTML=open?FS_OLD_CLOSED(box.children.length):FS_OLD_OPEN;
+}
 function fileSummaryHTML(p){
  const vs=p.visits||[];
  const secs=buildReport(p);   /* كارت أول الملف = نفس التقرير النهائي بنفس البنود (قراره ٣١/١٢) */
  const follow=secs.filter(x=>/^FOLLOW-UP/i.test(x[1]));
  const last=follow[follow.length-1];
- const keep=[];let skipped=0;
+ const keep=[],older=[];
  for(const sec of secs){
   if(/^MEDICAL HISTORY/i.test(sec[1])||/^FIRST VISIT/i.test(sec[1]))keep.push(sec);
-  else if(/^FOLLOW-UP/i.test(sec[1])){if(sec===last)keep.push(sec);else skipped++;}
+  else if(/^FOLLOW-UP/i.test(sec[1])){if(sec===last)keep.push(sec);else older.push(sec);}
  }
  if(!keep.length)return '';
  const first=vs[0]||{};
  let h=`<div class="rep-outer" id="filesum"><div class="rep-doc"><div class="rep-title">PATIENT CLINICAL REPORT</div>
  <div class="rep-head"><div><b>PATIENT:</b> <bdi>${esc(p.name)}</bdi></div><div><b>CODE:</b> ${esc(p.code)}${p.age?` &nbsp;&nbsp; <b>AGE:</b> ${esc(p.age)}`:''}</div>${fmtD(first.d)?`<div><b>FIRST VISIT:</b> ${fmtD(first.d)}</div>`:''}</div>`;
- for(const [n,ti,b] of keep)h+=`<div class="rep-sec"><div class="rep-h">\u2756 ${[n,ti].filter(Boolean).join(' | ')} \u2756</div><div class="rep-b">${repBody(b)}</div></div>`;
- if(skipped)h+=`<div class="rep-sec"><div class="rep-b" style="color:#666">+ ${skipped} older visit(s) in the log below</div></div>`;
+ const secHTML=([n,ti,b])=>`<div class="rep-sec"><div class="rep-h">\u2756 ${[n,ti].filter(Boolean).join(' | ')} \u2756</div><div class="rep-b">${repBody(b)}</div></div>`;
+ for(const sec of keep)h+=secHTML(sec);
+ /* الزيارات القديمة: مخفية في الكارت، وبتفتح بالدوس على السطر — الأحدث الأول.
+    كل مرة يفتح الملف بتبدأ مقفولة. */
+ if(older.length){
+  older.reverse();
+  h+=`<div class="rep-sec" style="margin-bottom:0"><button type="button" id="fs-old-btn" onclick="fsOldToggle()" style="width:100%;display:flex;align-items:center;justify-content:center;gap:7px;background:#eef7f7;border:1px solid #bcd9da;border-radius:8px;padding:7px 10px;font:inherit;font-size:12.5px;font-weight:700;color:#0a5f5e;cursor:pointer">${FS_OLD_CLOSED(older.length)}</button></div>`;
+  h+=`<div id="fs-old" style="display:none">${older.map(secHTML).join('')}</div>`;
+ }
  return h+'</div></div>';
 }
 function buildReport(p,legacyTop){
@@ -6920,7 +6936,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v210';
+const BUILD_TAG='v211';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
