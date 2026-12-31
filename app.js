@@ -3040,14 +3040,14 @@ function renderAddPatient(code){
  <label class="fl">Chief complaint — الشكوى</label><textarea class="fi" id="npvcc" placeholder="مثال: صداع ودوخة من ٣ أيام"></textarea>
  <label class="fl">Vital data (املا اللي موجود بس)</label>
  <div class="vit-grid">
-  <input class="fi" id="npv-bp" dir="ltr" placeholder="BP — 120/80">
-  <input class="fi" id="npv-hr" dir="ltr" placeholder="HR — 76">
-  <input class="fi" id="npv-rr" dir="ltr" placeholder="RR — 16">
-  <input class="fi" id="npv-temp" dir="ltr" placeholder="Temp — 37">
-  <input class="fi" id="npv-spo2" dir="ltr" placeholder="SpO2 % — 98">
-  <input class="fi" id="npv-rbs" dir="ltr" placeholder="RBS — 148">
-  <input class="fi" id="npv-wt" dir="ltr" placeholder="Weight kg — 85">
-  <input class="fi" id="npv-vother" dir="ltr" placeholder="Other — …">
+  <input class="fi" id="npv-rbs" name="npv-rbs" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="decimal" placeholder="RBS — 148">
+  <input class="fi" id="npv-bp" name="npv-bp" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="text" placeholder="BP — 120/80">
+  <input class="fi" id="npv-hr" name="npv-hr" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="numeric" placeholder="HR — 76">
+  <input class="fi" id="npv-rr" name="npv-rr" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="numeric" placeholder="RR — 16">
+  <input class="fi" id="npv-temp" name="npv-temp" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="decimal" placeholder="Temp — 37">
+  <input class="fi" id="npv-spo2" name="npv-spo2" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="numeric" placeholder="SpO2 % — 98">
+  <input class="fi" id="npv-wt" name="npv-wt" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="decimal" placeholder="Weight kg — 85">
+  <input class="fi" id="npv-vother" name="npv-vother" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Other — …">
  </div>
  <label class="fl">Examination — الفحص الإكلينيكي</label><textarea class="fi" id="npvexam" placeholder="Chest: clear. Abdomen: lax." dir="ltr"></textarea>
  <label class="fl">Investigation if available — تحاليل موجودة</label><textarea class="fi" id="npvlabs" placeholder="HbA1c 7.4% - LDL 118" dir="ltr"></textarea>
@@ -3667,19 +3667,19 @@ function renderVisitForm(code){
  setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">زيارة جديدة</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}${ageSuffix(p)}</div></div>`);
  asDock();
  app.innerHTML=`
- <label class="fl">تاريخ الزيارة</label><input class="fi" type="text" inputmode="numeric" dir="ltr" id="vd" value="${fmtD(todayStr())}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right" oninput="vPregWarn('${p.code}')">
+ <label class="fl">تاريخ الزيارة</label><input class="fi" type="text" name="vd" autocomplete="off" inputmode="numeric" dir="ltr" id="vd" value="${fmtD(todayStr())}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right" oninput="vPregWarn('${p.code}')">
  <label class="fl">سبب الزيارة</label>
  <div class="chk-grid"><label class="chk"><input type="radio" name="vreason" id="vr-fu" value="متابعة" checked onchange="vReasonChg()"> متابعة</label><label class="chk"><input type="radio" name="vreason" id="vr-new" value="شكوى جديدة" onchange="vReasonChg()"> شكوى جديدة</label></div>
  <label class="fl" id="vcc-l">الشكوى الجديدة (لو في)</label><textarea class="fi" id="vcc" style="min-height:52px" placeholder="مثال: حموضة وألم أعلى البطن من أسبوع"></textarea>
  <label class="fl">العلامات الحيوية</label>
  <div id="vvit-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-  <div><div style="font-size:11.5px;color:#64748b">RBS — سكر عشوائي (mg/dL)</div><input class="fi" id="vv-rbs" inputmode="decimal" dir="ltr" oninput="vitCompose()"></div>
-  <div><div style="font-size:11.5px;color:#64748b">BP — ضغط الدم (mmHg)</div><input class="fi" id="vv-bp" dir="ltr" placeholder="120/80" oninput="vitCompose()"></div>
-  <div><div style="font-size:11.5px;color:#64748b">HR — النبض (نبضة/دقيقة)</div><input class="fi" id="vv-hr" inputmode="numeric" dir="ltr" oninput="vitCompose()"></div>
-  <div><div style="font-size:11.5px;color:#64748b">RR — التنفس (نفس/دقيقة)</div><input class="fi" id="vv-rr" inputmode="numeric" dir="ltr" oninput="vitCompose()"></div>
-  <div><div style="font-size:11.5px;color:#64748b">Temp — الحرارة (°C)</div><input class="fi" id="vv-temp" inputmode="decimal" dir="ltr" oninput="vitCompose()"></div>
-  <div><div style="font-size:11.5px;color:#64748b">SpO2 — الأكسجين (%)</div><input class="fi" id="vv-so2" inputmode="numeric" dir="ltr" oninput="vitCompose()"></div>
-  <div><div style="font-size:11.5px;color:#64748b">Weight — الوزن (kg)</div><input class="fi" id="vv-wt" inputmode="decimal" dir="ltr" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">RBS — سكر عشوائي (mg/dL)</div><input class="fi" id="vv-rbs" name="vv-rbs" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="decimal" dir="ltr" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">BP — ضغط الدم (mmHg)</div><input class="fi" id="vv-bp" name="vv-bp" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" dir="ltr" placeholder="120/80" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">HR — النبض (نبضة/دقيقة)</div><input class="fi" id="vv-hr" name="vv-hr" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="numeric" dir="ltr" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">RR — التنفس (نفس/دقيقة)</div><input class="fi" id="vv-rr" name="vv-rr" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="numeric" dir="ltr" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">Temp — الحرارة (°C)</div><input class="fi" id="vv-temp" name="vv-temp" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="decimal" dir="ltr" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">SpO2 — الأكسجين (%)</div><input class="fi" id="vv-so2" name="vv-so2" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="numeric" dir="ltr" oninput="vitCompose()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">Weight — الوزن (kg)</div><input class="fi" id="vv-wt" name="vv-wt" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="decimal" dir="ltr" oninput="vitCompose()"></div>
  </div>
  <input type="hidden" id="vvit"><input type="hidden" id="vvit-extra">
  <div id="vvit-old" style="display:none;margin-top:6px"><div style="font-size:11.5px;color:#64748b">ملاحظات حيوية (من النسخة القديمة)</div><div id="vvit-old-txt" dir="ltr" style="font-size:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px;text-align:left"></div></div>
@@ -3692,10 +3692,10 @@ function renderVisitForm(code){
  <label class="fl">حمل ورضاعة في الزيارة دي</label>
  <div class="chk-grid" id="vpreg-box"><label class="chk"><input type="checkbox" id="vpreg" ${_pf.preg?'checked':''} onchange="vPregChg('${p.code}','preg')"> 🤰 حامل</label><label class="chk"><input type="checkbox" id="vbf" ${_pf.bf?'checked':''} onchange="vPregChg('${p.code}','bf')"> 🍼 مرضع</label></div>
  <div class="tribox" id="vpreg-w" style="display:${_pf.preg?'block':'none'}"><div class="tl">أسبوع الحمل (١–٤٢)</div>
-  <input class="fi" type="number" inputmode="numeric" min="1" max="42" id="vpregw" value="${_pf.week||''}" dir="ltr" oninput="vPregWarn('${p.code}')" style="text-align:right">
+  <input class="fi" type="number" name="vpregw" autocomplete="off" inputmode="numeric" min="1" max="42" id="vpregw" value="${_pf.week||''}" dir="ltr" oninput="vPregWarn('${p.code}')" style="text-align:right">
   <div class="tw" id="vpreg-warn" style="display:none"></div></div>
  <div class="tribox" id="vbf-w" style="display:${_pf.bf?'block':'none'}"><div class="tl">شهر الرضاعة (١–٢٤)</div>
-  <input class="fi" type="number" inputmode="numeric" min="1" max="24" id="vbfm" value="${_pf.mon||''}" dir="ltr" oninput="vPregWarn('${p.code}')" style="text-align:right">
+  <input class="fi" type="number" name="vbfm" autocomplete="off" inputmode="numeric" min="1" max="24" id="vbfm" value="${_pf.mon||''}" dir="ltr" oninput="vPregWarn('${p.code}')" style="text-align:right">
   <div class="tw" id="vbf-warn" style="display:none"></div></div>
  <label class="fl">التشخيص (Diagnosis)</label><input class="fi" id="vdx" placeholder="مثال: GERD">
  <label class="fl">العلاج المكتوب في الزيارة (اختر من القايمة)</label>
@@ -4328,15 +4328,16 @@ function buildVit(f){
 }
 function vitFieldsHTML(v){
  const f=parseVit(v&&v.vit);
- const cell=(id,lb,ph,mode)=>`<div><div style="font-size:12.5px;font-weight:700;color:#4b5563;margin-bottom:2px">${lb}</div><input class="fi" id="${id}" dir="ltr" inputmode="${mode||'numeric'}" placeholder="${ph}" value="${esc(f[id.replace('ev-','')]||'')}" style="width:100%"></div>`;
+ const cell=(id,lb,ph,mode)=>`<div><div style="font-size:12.5px;font-weight:700;color:#4b5563;margin-bottom:2px">${lb}</div><input class="fi" id="${id}" name="${id}" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="${mode||'numeric'}" placeholder="${ph}" value="${esc(f[id.replace('ev-','')]||'')}" style="width:100%"></div>`;
  return `<label class="fl">العلامات الحيوية (كل خانة اختيارية)</label>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
   ${cell('ev-rbs','RBS','148')}
   ${cell('ev-bp','BP','120/80','text')}
   ${cell('ev-hr','HR','76')}
-  ${cell('ev-so2','SO2','98')}
-  ${cell('ev-temp','Temp','37.2','decimal')}
   ${cell('ev-rr','RR','18')}
+  ${cell('ev-temp','Temp','37.2','decimal')}
+  ${cell('ev-so2','SO2','98')}
+  ${cell('ev-wt','Weight','85','decimal')}
  </div>
  <div style="font-size:12.5px;font-weight:700;color:#4b5563;margin:8px 0 2px">ملاحظات حيوية (من النسخة القديمة)</div>
  <input class="fi" id="ev-vother" placeholder="أي حاجة تانية في العلامات (بتتحفظ زي ما هي)" value="${esc(f.extra)}">`;
@@ -6548,7 +6549,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v194';
+const BUILD_TAG='v195';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
@@ -6909,3 +6910,176 @@ async function attFlush(){
   }
  }finally{ATTBUSY=false;try{await attPendSave()}catch(e){};attRemount()}
 }
+
+/* ================= الإكمال التلقائي (شبح النص) =================
+   قاموس بيتعلم من الكلام اللي اتكتب في الملفات المحفوظة، على الجهاز، أوفلاين.
+   مبيتكتبش أي حرف في الخانة غير لما الدكتور يقبل بـ Tab. */
+const AC_KEY='clinic_ac_v1';
+const AC_MIN=2;                 /* أقل عدد حروف قبل ما نقترح */
+const AC_MAXPER=400;            /* أقصى جمل محفوظة لكل خانة */
+const AC_KIND={
+ npvcc:'cc',vcc:'cc',evcc:'cc',npvcc2:'cc',
+ npvexam:'exam',vexam:'exam',evexam:'exam',
+ npvdx:'dx',vdx:'dx',evdx:'dx',
+ npvlabs:'labs',vlabs:'labs',evlabs:'labs',
+ npvimg:'img',vimg:'img',evimg:'img',
+ npvplan:'plan',vplan:'plan',
+ npvnotes:'notes',vnotes:'notes',evnotes:'notes',
+ npvpl:'plan',npother:'hx',npvother:'hx'
+};
+let ACD=null, ACUR=null, ACBOX=null, AC_T=null;
+
+function acLoad(){
+ if(ACD)return ACD;
+ try{ACD=JSON.parse(localStorage.getItem(AC_KEY)||'null')}catch(e){ACD=null}
+ if(!ACD||ACD.v!==1||!ACD.d)ACD={v:1,d:{}};
+ return ACD;
+}
+function acSave(){try{localStorage.setItem(AC_KEY,JSON.stringify(ACD))}catch(e){}}
+function acSegs(txt){
+ return String(txt||'').split(/[\n\.؛;؟?!]+/).map(function(x){return x.replace(/\s+/g,' ').trim()})
+  .filter(function(x){return x.length>=3&&x.length<=120});
+}
+function acLearn(kind,txt){
+ if(!kind)return;
+ const a=acLoad();const d=a.d[kind]||(a.d[kind]={});
+ acSegs(txt).forEach(function(ph){const e=d[ph];if(e){e.c++;e.t=Date.now()}else d[ph]={c:1,t:Date.now()}});
+ const ks=Object.keys(d);
+ if(ks.length>AC_MAXPER*2){
+  ks.sort(function(x,y){return d[y].c-d[x].c});
+  const nd={};ks.slice(0,AC_MAXPER).forEach(function(k){nd[k]=d[k]});
+  a.d[kind]=nd;
+ }
+}
+function acFingerprint(){
+ try{let n=DB.patients.length;for(const p of DB.patients)n+=(p.visits||[]).length;return n}
+ catch(e){return 0}
+}
+let AC_FP=-1;
+function acBuild(force){
+ const fp=acFingerprint();
+ if(!force&&fp===AC_FP)return acLoad();
+ AC_FP=fp;
+ const a={v:1,d:{}};const old=acLoad();
+ /* بنبدأ من القديم عشان اللي اتعلم ما يضيعش لو الزيارة اتشالت */
+ Object.keys(old.d||{}).forEach(function(k){a.d[k]=Object.assign({},old.d[k])});
+ ACD=a;
+ try{
+  DB.patients.forEach(function(p){
+   acLearn('hx',p.hx);
+   (p.visits||[]).forEach(function(it){
+    const v=(it&&it.v)||it||{};
+    acLearn('cc',v.cc);acLearn('exam',v.exam);acLearn('dx',v.dx);
+    acLearn('labs',v.labs);acLearn('img',v.img);acLearn('notes',v.notes);
+    const pl=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);if(pl)acLearn('plan',pl[1]);
+    acLearn('inv',v.inv);
+   });
+  });
+ }catch(e){}
+ acSave();
+ return ACD;
+}
+function acKind(el){
+ if(!el||!el.id)return '';
+ const k=AC_KIND[el.id];
+ if(!k)return '';
+ const t=(el.type||'text').toLowerCase();
+ if(t!=='text'&&t!=='search'&&t!=='textarea'&&t!=='')return '';
+ if(el.disabled||el.readOnly)return '';
+ return k;
+}
+/* الجزء اللي بيتكتب دلوقتي: من آخر علامة ترقيم لحد المؤشر */
+function acCaretParts(el){
+ const val=String(el.value||'');
+ let pos=val.length;
+ try{if(typeof el.selectionStart==='number')pos=el.selectionStart}catch(e){}
+ const before=val.slice(0,pos),after=val.slice(pos);
+ const m=before.match(/[^\n\.؛;؟?!]*$/);
+ const seg=m?m[0]:'';
+ return {before:before,seg:seg,after:after};
+}
+function acFind(kind,seg){
+ const a=acLoad();const d=a.d[kind];
+ if(!d||seg.length<AC_MIN)return '';
+ const low=seg.toLowerCase();
+ let best='',bestC=-1,bestT=0;
+ for(const ph in d){
+  if(ph.length<=seg.length)continue;
+  if(ph.slice(0,seg.length).toLowerCase()!==low)continue;
+  const e=d[ph];
+  if(e.c>bestC||(e.c===bestC&&e.t>bestT)){best=ph;bestC=e.c;bestT=e.t}
+ }
+ return best?best.slice(seg.length):'';
+}
+function acBox(){
+ if(ACBOX)return ACBOX;
+ ACBOX=document.createElement('div');
+ ACBOX.id='acghost';
+ ACBOX.setAttribute('aria-hidden','true');
+ ACBOX.style.cssText='position:fixed;z-index:9999;pointer-events:none;margin:0;background:transparent;overflow:hidden;display:none;box-sizing:border-box';
+ document.body.appendChild(ACBOX);
+ return ACBOX;
+}
+function acHide(){
+ ACUR=null;
+ if(ACBOX)ACBOX.style.display='none';
+}
+function acShow(el,parts,rest){
+ const g=acBox();const cs=getComputedStyle(el);
+ ['fontFamily','fontSize','fontWeight','fontStyle','letterSpacing','lineHeight','textAlign','direction','textIndent'].forEach(function(k){g.style[k]=cs[k]});
+ ['paddingTop','paddingRight','paddingBottom','paddingLeft'].forEach(function(k){g.style[k]=cs[k]});
+ g.style.borderStyle='solid';g.style.borderColor='transparent';
+ g.style.borderWidth=cs.borderTopWidth+' '+cs.borderRightWidth+' '+cs.borderBottomWidth+' '+cs.borderLeftWidth;
+ const r=el.getBoundingClientRect();
+ g.style.left=r.left+'px';g.style.top=r.top+'px';g.style.width=r.width+'px';g.style.height=r.height+'px';
+ g.style.whiteSpace=(el.tagName==='INPUT')?'pre':'pre-wrap';
+ g.innerHTML='<span style="color:transparent">'+esc(parts.before)+'</span><span style="color:#94a3b8">'+esc(rest)+'</span><span style="color:transparent">'+esc(parts.after)+'</span>';
+ g.style.display='block';
+ try{g.scrollTop=el.scrollTop;g.scrollLeft=el.scrollLeft}catch(e){}
+}
+function acSuggest(el){
+ const kind=acKind(el);
+ if(!kind){acHide();return}
+ const parts=acCaretParts(el);
+ if(parts.seg.trim().length<AC_MIN){acHide();return}
+ const rest=acFind(kind,parts.seg);
+ if(!rest){acHide();return}
+ ACUR={el:el,kind:kind,before:parts.before,rest:rest,after:parts.after};
+ acShow(el,parts,rest);
+}
+function acAccept(){
+ if(!ACUR)return false;
+ const el=ACUR.el;
+ const val=String(el.value||'');
+ const caret=ACUR.before.length;
+ const nv=ACUR.before+ACUR.rest+ACUR.after;
+ el.value=nv;
+ const np=caret+ACUR.rest.length;
+ acHide();
+ try{el.setSelectionRange(np,np)}catch(e){}
+ el.dispatchEvent(new Event('input',{bubbles:true}));
+ return true;
+}
+document.addEventListener('input',function(e){
+ const t=e.target;
+ if(!t||!t.id)return;
+ if(acKind(t))acSuggest(t);else if(ACUR&&ACUR.el===t)acHide();
+},true);
+document.addEventListener('keydown',function(e){
+ if(!ACUR)return;
+ const el=ACUR.el;
+ if(e.target&&e.target!==el)return;
+ if(e.key==='Tab'&&!e.shiftKey&&!e.altKey&&!e.ctrlKey){
+  if(acAccept()){e.preventDefault();e.stopPropagation()}
+  return;
+ }
+ if(e.key==='Escape'){acHide();return}
+},true);
+document.addEventListener('focusin',function(e){if(ACUR&&ACUR.el!==e.target)acHide()},true);
+document.addEventListener('scroll',function(){if(ACUR)acHide()},true);
+window.addEventListener('resize',function(){if(ACUR)acHide()});
+window.addEventListener('orientationchange',function(){if(ACUR)acHide()});
+window.ACS={build:acBuild,learn:acLearn,find:acFind,suggest:acSuggest,accept:acAccept,hide:acHide,cur:function(){return ACUR},dict:function(){return acLoad()},kind:acKind};
+function acTick(){try{if(typeof getTok==='function'&&!getTok())return;acBuild(false)}catch(e){}}
+setTimeout(acTick,2500);
+setInterval(acTick,6000);
