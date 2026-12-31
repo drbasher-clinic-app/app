@@ -1818,6 +1818,8 @@ function fD(x){return '<span dir="ltr" style="unicode-bidi:isolate">'+esc(fmtD(x
    العلامات: كود X، كود فيه -2، تاريخ إنشاء من غير وقت، أو نص استيراد في التاريخ المرضي. */
 const OLD_MARK=/^(No code in source sheet|Code clash:|Current Medications:)/i;
 const OLD_PH=/^(—|-|T|t|غير معروف|N\/A|n\/a|\?)$/;
+/* سطور استيراد قديمة («من إمتى: ٢٠١٩») — مبتتطبعش في التقرير (قراره ٣١/١٢) */
+const IMP_MARK=/^\s*(من\s*إمتى|من\s*امتى|العلاج\s*إيه|العلاج\s*ايه|من إمتى)\s*[:：]?/;
 function isOldFile(p){
  if(!p)return false;
  const c=String(p.code||'');
@@ -1985,7 +1987,7 @@ function padFieldsHTML(p,items,x,mode,inv){
  const DFT='font-family:\'Times New Roman\',Georgia,serif;font-weight:700;font-size:'+FS(11.8)+';line-height:1';
  h+=`<div class="f" dir="ltr" style="top:${Y(685.5)};left:${X(59.4)};width:${X(40.9)};text-align:center;${DFT}">${dd}</div>`;
  h+=`<div class="f" dir="ltr" style="top:${Y(685.5)};left:${X(104.2)};width:${X(18.7)};text-align:center;${DFT}">${mm}</div>`;
- h+=`<div class="f" dir="ltr" style="top:${Y(685.5)};left:${X(147.8)};width:${X(26)};text-align:left;${DFT}">${yy}</div>`;
+ h+=`<div class="f" dir="ltr" style="top:${Y(685.5)};left:${X(143.9)};width:${X(34)};text-align:left;${DFT}">${yy}</div>`;   /* سنتين ملزوقين في «20» المطبوعين على الباد */
  if(x.hx)h+=`<div class="f" dir="ltr" style="top:${Y(267)};left:${X(483)};width:${X(100)};font-size:${FS(8)}">${esc(x.hx)}</div>`;
  if(x.co)h+=`<div class="f" dir="ltr" style="top:${Y(306)};left:${X(483)};width:${X(100)};font-size:${FS(8)}">${esc(x.co)}</div>`;
  if(x.rbs)h+=`<div class="f" dir="ltr" style="top:${Y(315.5)};left:${X(524)};width:${X(58)};font-size:${FS(8.5)}">${esc(x.rbs)}</div>`;
@@ -2006,7 +2008,7 @@ function padFieldsHTML(p,items,x,mode,inv){
  const build=()=>{
   plan=[]; total=0;
   items.forEach((m)=>{
-   const num=(plan.length+1)+'. ';
+   const num='';                       /* بدون ترقيم — الاسم الإنجليزي شمال والتعليمات العربي يمين */
    const ar=fnote(m);
    const nameMax=ar?DW*0.62:DW;
    const nsz=fitU(num+m.n,nameMax,dfs,'400');
@@ -2031,7 +2033,7 @@ function padFieldsHTML(p,items,x,mode,inv){
   build();
  }
  const top0=BASE0-1.04*dfs;
- let drugs=`<div class="f" style="top:${Y(top0)};left:${X(DLEFT)};width:${X(DW)};height:${FS(AV+dfs*2)}">`;
+ let drugs=`<div class="f" dir="ltr" style="top:${Y(top0)};left:${X(DLEFT)};width:${X(DW)};height:${FS(AV+dfs*2)}">`;   /* ltr: الاسم الإنجليزي شمال والتعليمات العربي يمين */
  let cy=BASE0, seps=[];
  plan.forEach((r)=>{
   const top=cy-top0;
@@ -5711,15 +5713,6 @@ function renderRx(code){
  <div id="rxlist">${rxListHTML()}</div>
  <button class="btn s" style="width:100%;margin:8px 0 0;padding:11px;font-size:13.5px;border:1px dashed #0b6e5d;color:#0b6e5d;background:#f2fbf8" onclick="tplSaveAsk()">احفظ الروشتة دي كروشتة جاهزة</button>
  <div id="tplsavebox" style="display:none"></div>
- <div class="sec">بيانات إضافية على الروشتة (اختياري)</div>
- <div class="grid2">
-  <div><label class="fl">Hx</label><input class="fi" id="xhx" dir="ltr" value="${esc(padX.hx)}" placeholder="DM, HTN" oninput="padX.hx=this.value"></div>
-  <div><label class="fl">C/O</label><input class="fi" id="xco" dir="ltr" value="${esc(padX.co)}" placeholder="الشكوى" oninput="padX.co=this.value"></div>
-  <div><label class="fl">RBS</label><input class="fi" id="xrbs" dir="ltr" value="${esc(padX.rbs)}" placeholder="mg/dL" oninput="padX.rbs=this.value"></div>
-  <div><label class="fl">BP</label><input class="fi" id="xbp" dir="ltr" value="${esc(padX.bp)}" placeholder="120/80" oninput="padX.bp=this.value"></div>
-  <div><label class="fl">HR</label><input class="fi" id="xhr" dir="ltr" value="${esc(padX.hr)}" placeholder="bpm" oninput="padX.hr=this.value"></div>
-  <div><label class="fl">SO2</label><input class="fi" id="xso2" dir="ltr" value="${esc(padX.so2)}" placeholder="%" oninput="padX.so2=this.value"></div>
- </div>
  <div style="height:14px"></div>
  <button class="btn p" style="width:100%" ${rxItems.length?'':'disabled'} onclick="previewPad('${p.code}')">👁 معاينة الروشتة على الباد وطباعتها</button>`;rxSafetyRefresh();}
 function ddInlineCSS(){
@@ -6072,6 +6065,9 @@ function refDateParts(){
  return {d:String(t.getDate()).padStart(2,'0'),m:String(t.getMonth()+1).padStart(2,'0'),y:String(t.getFullYear())};
 }
 /* بناء جسم الخطاب: نفس التخطيط للشاشة والطباعة، والفرق بس إن خانات الشاشة بتتكتب */
+/* الإنجليزي شمال والعربي يمين — على حسب لغة النص نفسه */
+function refIsAr(t){const m=String(t||'').match(/[\u0600-\u06FF]/g),l=String(t||'').match(/[A-Za-z]/g);return (m?m.length:0)>(l?l.length:0)}
+function refDirStyle(t){return refIsAr(t)?'text-align:right;direction:rtl':'text-align:left;direction:ltr'}
 function refBodyHTML(mode,fsOpt){
  const p=findPatient(REFCODE)||{};
  const F=(typeof fsOpt==='number')?{fs:fsOpt,over:false}:refFit(mode==='pct'?'pxs':'pxp');
@@ -6106,17 +6102,17 @@ function refBodyHTML(mode,fsOpt){
   h+=gap(LH*0.45);
   h+=line(s.head);
   if(printLike){
-   if(txt)h+=`<div style="white-space:normal">${esc(txt)}</div>`;
+   if(txt)h+=`<div style="white-space:normal;${refDirStyle(txt)}">${esc(txt)}</div>`;
    else if(!extra){for(let i=0;i<s.min;i++)h+=`<div style="${dot}"></div>`}
-   if(extra)h+=`<div style="white-space:normal">${esc(extra)}</div>`;
+   if(extra)h+=`<div style="white-space:normal;text-align:left;direction:ltr">${esc(extra)}</div>`;
   }else{
    let dots='';
    if(!txt)for(let i=0;i<s.min;i++)dots+=`<div style="${dot}"></div>`;
-   h+=`<div style="position:relative;min-height:${U(Math.max(s.min,refLines(txt,F.fs,REFW*0.95))*LH)}" onclick="refTap(this,event)">`
+   h+=`<div style="position:relative;min-height:${U(Math.max(s.min,refLines(txt,F.fs,REFW*0.95))*LH)}" onclick="refEdit('${s.k}')">`
      +`<div class="refdots" style="position:absolute;left:0;right:0;top:0;pointer-events:none;display:${txt?'none':'block'}">${dots}</div>`
-     +`<div class="refsec" style="position:relative;white-space:normal;outline:none;cursor:text;min-height:${U(Math.max(s.min,refLines(txt,F.fs,REFW*0.95))*LH)}" contenteditable="true" spellcheck="false" dir="ltr" data-k="${s.k}" oninput="refKey(this,event)" onkeydown="refKey(this,event)" onpaste="refPaste(event)">${esc(txt)}</div>`
+     +`<div class="refsec" onclick="refEdit('${s.k}')" style="position:relative;white-space:normal;cursor:text;min-height:${U(Math.max(s.min,refLines(txt,F.fs,REFW*0.95))*LH)};${refDirStyle(txt)}" dir="${refIsAr(txt)?'rtl':'ltr'}" data-k="${s.k}">${esc(txt)}</div>`
      +`</div>`
-     +(extra?`<div style="white-space:normal">${esc(extra)}</div>`:'');
+     +(extra?`<div style="white-space:normal;text-align:left;direction:ltr">${esc(extra)}</div>`:'');
   }
  });
  h+=gap(LH*0.6);
@@ -6152,6 +6148,48 @@ function refApply(){
 }
 /* الكتابة على الورقة: Enter مش بيكسر السطر، وكل خانة ليها حد أقصى */
 const REFMAX={greet:90,greet1:40,greet2:40,knownhx:220,history:400,exam:400,inv:400,dx:200,meds:300,reason:300};
+/* الكتابة في بند من بنود الخطاب: شيت بسيط بخانة نص عادية — الكتابة جوه الباد المتصغّر
+   كانت مش بتشتغل على الموبايل، فبقى أي دوسة على بند تفتح خانة كتابة كبيرة. */
+/* إعادة رسم جسم الخطاب من REFVALS من غير ما نقرأ من الشاشة الأول (الحفظ بيحصل في REFVALS) */
+function refRedraw(){
+ const body=document.querySelector('#refCanvas .refbody');
+ if(body)body.outerHTML=refBodyHTML('pct');
+ const wn=document.getElementById('refwarn');
+ if(wn)wn.style.display=refFit().over?'block':'none';
+}
+function refEdit(k){
+ const sec=REFSEC.filter(function(x){return x.k===k})[0];
+ if(!sec)return;
+ const p=findPatient(REFCODE)||{};
+ const old=document.getElementById('refedit');if(old)old.remove();
+ const ov=document.createElement('div');ov.id='refedit';
+ ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70;display:flex;align-items:flex-end;justify-content:center';
+ const cur=String(REFVALS[k]||'').trim();
+ ov.innerHTML=`<div style="background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:16px">
+  <div dir="ltr" style="text-align:left;font-size:15px;font-weight:800;color:#111;margin-bottom:6px">${esc(sec.head)}</div>
+  <div style="font-size:11.5px;color:#64748b;margin-bottom:6px">${k==='exam'?'الفحص الإكلينيكي':k==='inv'?'التحاليل والنتايج':k==='dx'?'التشخيص المبدئي':k==='reason'?'سبب التحويل':k==='history'?'الشكوى':k==='knownhx'?'التاريخ المرضي':'العلاج الحالي'}</div>
+  <textarea id="refedit-ta" dir="ltr" class="fi" style="min-height:110px;font-size:15px;text-align:left" placeholder="اكتب هنا…">${esc(cur)}</textarea>
+  <div style="display:flex;gap:8px;margin-top:10px">
+   <button class="btn p" id="refedit-save" style="flex:1;font-size:14px;padding:13px 6px">حفظ في الخطاب</button>
+   <button class="btn s" id="refedit-x" style="flex:1;font-size:14px;padding:13px 6px">إلغاء</button>
+  </div>
+  ${cur?`<button class="btn s" id="refedit-clr" style="width:100%;margin-top:8px;font-size:13px;color:#b00020">امسح البند من الخطاب</button>`:''}
+ </div>`;
+ document.body.appendChild(ov);
+ ov.onclick=function(e){if(e.target===ov)ov.remove()};
+ const ta=document.getElementById('refedit-ta');
+ const save=function(){
+  REFVALS[k]=String((document.getElementById('refedit-ta')||{}).value||'').replace(/\s+/g,' ').trim();
+  try{refTextSave()}catch(e){}
+  ov.remove();
+  try{refRedraw()}catch(e){}
+ };
+ document.getElementById('refedit-save').onclick=save;
+ document.getElementById('refedit-x').onclick=function(){ov.remove()};
+ const clr=document.getElementById('refedit-clr');
+ if(clr)clr.onclick=function(){REFVALS[k]='';try{refTextSave()}catch(e){};ov.remove();try{refRedraw()}catch(e){}};
+ setTimeout(function(){try{ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)}catch(e){}},80);
+}
 /* دوسة على أي جزء من السطر المنقّط بتدخل الكتابة جوه الخانة — مش لازم يقصّ على أول سطر */
 function refTap(wr,ev){
  const ed=wr&&wr.querySelector?wr.querySelector('.refsec'):null;if(!ed)return;
@@ -6270,6 +6308,7 @@ function renderRefScreen(code){
  <div id="refwarn" style="display:none;font-size:12px;color:#7c2d12;font-weight:700;margin:4px 0">⚠ النص طويل — قلّل الكلام عشان كله يدخل فوق سطر التوقيع.</div>
  <div class="pad-outer"><div class="pad-canvas" id="refCanvas">${window.PADBG?`<img class="padbg" src="${PADBG}" alt="">`:''}${padFieldsHTML(p,[],{hx:'',co:'',rbs:'',bp:'',hr:'',so2:''},'pct','')}${refBodyHTML('pct')}</div></div>
  ${refEmptyBtnHTML()}
+ <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin:-2px 0 8px">دوس على أي بند في الخطاب عشان تكتبه أو تعدّله</div>
  <button class="btn p" style="width:100%;padding:14px;font-size:15px;font-weight:800" onclick="refPrint()">🖨 طباعة الخطاب على الباد</button>
  <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">نفس إعدادات طباعة الروشتة: ١٧٥×٢٥٠ مم، هوامش None، ١٠٠٪</div>
  <div style="height:8px"></div>
@@ -6638,7 +6677,7 @@ function repBody(b){
 }
 function fileSummaryHTML(p){
  const vs=p.visits||[];
- const secs=buildReport(p);
+ const secs=buildReport(p);   /* كارت أول الملف = نفس التقرير النهائي بنفس البنود (قراره ٣١/١٢) */
  const follow=secs.filter(x=>/^FOLLOW-UP/i.test(x[1]));
  const last=follow[follow.length-1];
  const keep=[];let skipped=0;
@@ -6654,7 +6693,7 @@ function fileSummaryHTML(p){
  if(skipped)h+=`<div class="rep-sec"><div class="rep-b" style="color:#666">+ ${skipped} older visit(s) in the log below</div></div>`;
  return h+'</div></div>';
 }
-function buildReport(p){
+function buildReport(p,legacyTop){
  const vs=p.visits,first=vs[0]||{};
  const sec=[];const addS=(t,b)=>{if(b&&String(b).trim())sec.push(['',t,String(b).trim()])};
  const hist=[];
@@ -6665,7 +6704,7 @@ function buildReport(p){
   if(cur.control)ln+='\n  '+ctrlLabel(cur.control);
   hist.push(ln)}
  const anyPreg=vs.some(v=>pregMarker(v).state);
- const hxTxt=String(p.hx||'').split('\n').filter(l=>!(anyPreg&&/^\s*(Pregnancy|Breastfeeding):/i.test(l))&&!OLD_MARK.test(String(l).trim())&&!OLD_PH.test(String(l).trim())).join('\n').trim();
+ const hxTxt=String(p.hx||'').split('\n').filter(l=>!(anyPreg&&/^\s*(Pregnancy|Breastfeeding):/i.test(l))&&!OLD_MARK.test(String(l).trim())&&!OLD_PH.test(String(l).trim())&&!(legacyTop?false:IMP_MARK.test(String(l).trim()))).join('\n').trim();
  if(hxTxt)hist.push('Other history: '+hxTxt);
  addS('MEDICAL HISTORY',hist.join('\n'));
  const _pcs=pregCurrent(p);
@@ -6678,7 +6717,14 @@ function buildReport(p){
   add('Complaint',v.cc);add('Vital signs',v.vit);add('Pregnancy/lactation',pregEn(v));add('Examination',v.exam);
   add('Lab results',v.labs);add('Imaging/Ultrasound',v.img);
   add('Investigations requested',v.inv);add('Diagnosis',v.dx);
-  add('Plan',[rxTxt(v),notesNoPreg(v.notes)].filter(x=>x&&String(x).trim()&&String(x).trim()!=='—').join(' — '));
+  if(legacyTop){
+   /* كارت أول الملف زي ما هو — مطلوب عدم تغييره لحد ما يقول عايز إيه */
+   add('Plan',[rxTxt(v),notesNoPreg(v.notes)].filter(x=>x&&String(x).trim()&&String(x).trim()!=='—').join(' — '));
+  }else{
+   /* الأدوية مبتتكتبش تحت Plan — ليها بند لوحدها زي فورم التقرير وخطاب التحويل */
+   add('Current Medications / Treatment',rxTxt(v));
+   add('Plan',String(notesNoPreg(v.notes)||'').split('\n').map(x=>String(x||'').replace(/^\s*(Plan|Meds|Preg):\s*/i,'').trim()).filter(Boolean).join(' — '));
+  }
   if(lines.length)addS(title,lines.join('\n'));};
  visitSec(first,'FIRST VISIT — '+(fmtD(first.d)||''));
  vs.slice(1).forEach((v,i)=>visitSec(v,`FOLLOW-UP ${i+1} — ${fmtD(v.d)}`));
@@ -6826,7 +6872,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v204';
+const BUILD_TAG='v206';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
