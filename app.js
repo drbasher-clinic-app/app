@@ -3040,14 +3040,8 @@ function renderAddPatient(code){
  <label class="fl">Chief complaint — الشكوى</label><textarea class="fi" id="npvcc" placeholder="مثال: صداع ودوخة من ٣ أيام"></textarea>
  <label class="fl">Vital data (املا اللي موجود بس)</label>
  <div class="vit-grid">
-  <input class="fi" id="npv-rbs" name="npv-rbs" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="decimal" placeholder="RBS — 148">
-  <input class="fi" id="npv-bp" name="npv-bp" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="text" placeholder="BP — 120/80">
-  <input class="fi" id="npv-hr" name="npv-hr" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="numeric" placeholder="HR — 76">
-  <input class="fi" id="npv-rr" name="npv-rr" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="numeric" placeholder="RR — 16">
-  <input class="fi" id="npv-temp" name="npv-temp" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="decimal" placeholder="Temp — 37">
-  <input class="fi" id="npv-spo2" name="npv-spo2" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="numeric" placeholder="SpO2 % — 98">
-  <input class="fi" id="npv-wt" name="npv-wt" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="decimal" placeholder="Weight kg — 85">
-  <input class="fi" id="npv-vother" name="npv-vother" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Other — …">
+  ${vitCellHTML('npv')}
+  <div><div style="font-size:11.5px;color:#64748b">Other — أي حاجة تانية (اختياري)</div><input class="fi" id="npv-vother" name="npv-vother" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="…"></div>
  </div>
  <label class="fl">Examination — الفحص الإكلينيكي</label><textarea class="fi" id="npvexam" placeholder="Chest: clear. Abdomen: lax." dir="ltr"></textarea>
  <label class="fl">Investigation if available — تحاليل موجودة</label><textarea class="fi" id="npvlabs" placeholder="HbA1c 7.4% - LDL 118" dir="ltr"></textarea>
@@ -3673,13 +3667,7 @@ function renderVisitForm(code){
  <label class="fl" id="vcc-l">الشكوى الجديدة (لو في)</label><textarea class="fi" id="vcc" style="min-height:52px" placeholder="مثال: حموضة وألم أعلى البطن من أسبوع"></textarea>
  <label class="fl">العلامات الحيوية</label>
  <div id="vvit-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-  <div><div style="font-size:11.5px;color:#64748b">RBS — سكر عشوائي (mg/dL)</div><input class="fi" id="vv-rbs" name="vv-rbs" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="decimal" dir="ltr" oninput="vitCompose()"></div>
-  <div><div style="font-size:11.5px;color:#64748b">BP — ضغط الدم (mmHg)</div><input class="fi" id="vv-bp" name="vv-bp" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" dir="ltr" placeholder="120/80" oninput="vitCompose()"></div>
-  <div><div style="font-size:11.5px;color:#64748b">HR — النبض (نبضة/دقيقة)</div><input class="fi" id="vv-hr" name="vv-hr" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="numeric" dir="ltr" oninput="vitCompose()"></div>
-  <div><div style="font-size:11.5px;color:#64748b">RR — التنفس (نفس/دقيقة)</div><input class="fi" id="vv-rr" name="vv-rr" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="numeric" dir="ltr" oninput="vitCompose()"></div>
-  <div><div style="font-size:11.5px;color:#64748b">Temp — الحرارة (°C)</div><input class="fi" id="vv-temp" name="vv-temp" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="decimal" dir="ltr" oninput="vitCompose()"></div>
-  <div><div style="font-size:11.5px;color:#64748b">SpO2 — الأكسجين (%)</div><input class="fi" id="vv-so2" name="vv-so2" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="numeric" dir="ltr" oninput="vitCompose()"></div>
-  <div><div style="font-size:11.5px;color:#64748b">Weight — الوزن (kg)</div><input class="fi" id="vv-wt" name="vv-wt" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="decimal" dir="ltr" oninput="vitCompose()"></div>
+  ${vitCellHTML('vv',' oninput="vitCompose()"')}
  </div>
  <input type="hidden" id="vvit"><input type="hidden" id="vvit-extra">
  <div id="vvit-old" style="display:none;margin-top:6px"><div style="font-size:11.5px;color:#64748b">ملاحظات حيوية (من النسخة القديمة)</div><div id="vvit-old-txt" dir="ltr" style="font-size:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px;text-align:left"></div></div>
@@ -4321,23 +4309,35 @@ function buildVit(f){
  if(f.hr)p.push('HR '+f.hr);
  if(f.rr)p.push('RR '+f.rr);
  if(f.temp)p.push('Temp '+f.temp);
- if(f.so2)p.push('SO2 '+f.so2+'%');
+ if(f.so2)p.push('SpO2 '+f.so2+'%');
  if(f.wt)p.push('Weight '+f.wt);
  if(f.extra)p.push(String(f.extra).trim());
  return p.join(', ');
+}
+/* تعريف واحد للعلامات الحيوية: نفس الترتيب ونفس الاسم ونفس الوحدة في كل الشاشات */
+const VITDEF=[
+ {k:'rbs',  lab:'RBS — سكر عشوائي (mg/dL)',      ph:'148',   mode:'decimal'},
+ {k:'bp',   lab:'BP — ضغط الدم (mmHg)',           ph:'120/80',mode:'text'},
+ {k:'hr',   lab:'HR — النبض (نبضة/دقيقة)',        ph:'76',    mode:'numeric'},
+ {k:'rr',   lab:'RR — التنفس (نفس/دقيقة)',        ph:'18',    mode:'numeric'},
+ {k:'temp', lab:'Temp — الحرارة (°C)',            ph:'37.2',  mode:'decimal'},
+ {k:'so2',  lab:'SpO2 — الأكسجين (%)',            ph:'98',    mode:'numeric'},
+ {k:'wt',   lab:'Weight — الوزن (kg)',            ph:'85',    mode:'decimal'}
+];
+const VITATTR='dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"';
+const VITLABEL='font-size:11.5px;color:#64748b';
+function vitCellHTML(prefix,extraOnInput){
+ return VITDEF.map(function(d){
+  const id=prefix+'-'+(d.k==='so2'&&prefix==='npv'?'spo2':d.k);
+  return '<div><div style="'+VITLABEL+'">'+d.lab+'</div><input class="fi" id="'+id+'" name="'+id+'" '+VITATTR+' inputmode="'+d.mode+'" placeholder="'+d.ph+'"'+(extraOnInput||'')+'></div>';
+ }).join('');
 }
 function vitFieldsHTML(v){
  const f=parseVit(v&&v.vit);
  const cell=(id,lb,ph,mode)=>`<div><div style="font-size:12.5px;font-weight:700;color:#4b5563;margin-bottom:2px">${lb}</div><input class="fi" id="${id}" name="${id}" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="${mode||'numeric'}" placeholder="${ph}" value="${esc(f[id.replace('ev-','')]||'')}" style="width:100%"></div>`;
  return `<label class="fl">العلامات الحيوية (كل خانة اختيارية)</label>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-  ${cell('ev-rbs','RBS','148')}
-  ${cell('ev-bp','BP','120/80','text')}
-  ${cell('ev-hr','HR','76')}
-  ${cell('ev-rr','RR','18')}
-  ${cell('ev-temp','Temp','37.2','decimal')}
-  ${cell('ev-so2','SO2','98')}
-  ${cell('ev-wt','Weight','85','decimal')}
+  ${VITDEF.map(function(d){const id='ev-'+d.k;return `<div><div style="font-size:12.5px;font-weight:700;color:#4b5563;margin-bottom:2px">${d.lab}</div><input class="fi" id="${id}" name="${id}" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="${d.mode}" placeholder="${d.ph}" value="${esc(f[d.k]||'')}" style="width:100%"></div>`}).join('')}
  </div>
  <div style="font-size:12.5px;font-weight:700;color:#4b5563;margin:8px 0 2px">ملاحظات حيوية (من النسخة القديمة)</div>
  <input class="fi" id="ev-vother" placeholder="أي حاجة تانية في العلامات (بتتحفظ زي ما هي)" value="${esc(f.extra)}">`;
@@ -6197,13 +6197,12 @@ function npFormData(){
  const notes=g('npnotes');if(notes)hxLines.push(notes);
  const other=g('npother');if(other)hxLines.push(other);
  const medsParts=npItems.slice();const mf=g('npmedsfree');if(mf)medsParts.push(mf);
- const vitParts=[['BP',g('npv-bp')],['HR',g('npv-hr')],['RR',g('npv-rr')],['Temp',g('npv-temp')],['SpO2',g('npv-spo2')],['RBS',g('npv-rbs')],['Weight',g('npv-wt')]].filter(x=>x[1]).map(x=>x[0]+' '+x[1]);
- const vo=g('npv-vother');if(vo)vitParts.push(vo);
+ const vitParts=buildVit({rbs:g('npv-rbs'),bp:g('npv-bp'),hr:g('npv-hr'),rr:g('npv-rr'),temp:g('npv-temp'),so2:g('npv-spo2'),wt:g('npv-wt'),extra:g('npv-vother')});
  const noteLines=[];const pl=g('npvpl');if(pl)noteLines.push('Problem list: '+pl);
  const plan=g('npvplan').replace(/\s*\n+\s*/g,' / ');if(plan)noteLines.push('Plan: '+plan);
  if(String(medsParts.join(' + ')).trim())noteLines.push('Meds: '+medsParts.join(' + ').trim());
  const rxArr=npvRx.map(x=>{const fn=fnote(x);return x.t+(fn?' — '+fn:'')+rxKindTxt(x)});
- const v={d:todayStr(),cc:g('npvcc')||'—',vit:vitParts.join(', '),exam:g('npvexam'),labs:g('npvlabs'),img:g('npvimg'),inv:invValue('npvinv'),dx:g('npvdx')||'—',rx:rxArr.length?rxArr:[],notes:noteLines.join('\n')};
+ const v={d:todayStr(),cc:g('npvcc')||'—',vit:vitParts,exam:g('npvexam'),labs:g('npvlabs'),img:g('npvimg'),inv:invValue('npvinv'),dx:g('npvdx')||'—',rx:rxArr.length?rxArr:[],notes:noteLines.join('\n')};
  const hasVisit=!!(g('npvcc')||v.vit||v.exam||v.labs||v.img||v.inv||g('npvdx')||rxArr.length||noteLines.length);
  const ageN=(numOf(g('npage'))!=null?String(numOf(g('npage'))):g('npage'));
  return {clinic:clinic,name:g('npname'),code:g('npcode'),age:ageN,addr:g('npaddr'),hx:hxLines.join('\n'),meds:medsParts.join(' + '),chronic:chronic,v:v,hasVisit:hasVisit};
