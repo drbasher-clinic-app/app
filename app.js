@@ -3955,7 +3955,11 @@ function chronicSaveSoon(code,ms){clearTimeout(CHSAVE.timer);CHSAVE.timer=setTim
 function chronicTimeline(old,wanted){
  const today=todayStr();
  const out=(old||[]).map(x=>Object.assign({},x));
- for(const c of out){if(!c.stop&&!wanted.some(w=>chKey(w.name)===chKey(c.name)))c.stop=today;}      /* اتشال من الشيك بوكس = اتقفل بتاريخ النهاردة */
+ /* شيل العلامة من المرض = المرض بيتشال من الملف خالص (قاعدته ١٢-١٢)، مش بيتقفل بتاريخ */
+ for(let i=out.length-1;i>=0;i--){
+  const c=out[i];
+  if(!wanted.some(w=>chKey(w.name)===chKey(c.name)))out.splice(i,1);
+ }
  for(const w of wanted){
   const cur=out.filter(x=>chKey(x.name)===chKey(w.name)&&!x.stop).pop();
   const ck=(row,src)=>{if(src&&src.creat!==undefined&&String(src.creat||'').trim()!=='')row.creat=String(src.creat).trim();if(src&&src.sex)row.sex=String(src.sex);return row};
@@ -5786,7 +5790,7 @@ function refFill(){
  const hit=visitsNewestFirst(p).filter(function(x){return String(x.i)===String(REFVIDX)})[0];
  const v=(hit&&hit.v)||{};
  REFVALS.knownhx=refKnownHx(p);
- REFVALS.history=refClean(v.cc)||refHxOf(p);
+ REFVALS.history=refClean(v.cc);            /* شكوى الزيارة بس — مفيش بديل من تاريخ الملف */
  REFVALS.exam=[refClean(v.exam),refClean(v.img)].filter(Boolean).join(' — ');
  REFVALS.inv=refClean(v.labs);
  REFVALS.dx=refClean(v.dx);
@@ -5905,7 +5909,7 @@ function refBodyHTML(mode,fsOpt){
  let h=`<div class="f refbody" dir="ltr" style="top:${(mode==='pxp'||mode==='pxs')?'0':VL(REFTOP)};left:${(mode==='pxp'||mode==='pxs')?'0':U(REFX0)};width:${U(REFW)};height:${VL(REFBOT-REFTOP)};overflow:hidden;text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif;font-size:${U(F.fs)};line-height:1.32">`;
  /* التحية — التاريخ والاسم والسن مطبوعين في هيدر الباد فوق */
 
- const GNM=String(REFVALS.greet1||'').trim(),GSP=String(REFVALS.greet2||'').trim();
+ const GNM=String(REFVALS.greet1||'').trim().replace(/^\s*dr\.?\s*/i,''),GSP=String(REFVALS.greet2||'').trim();
  /* Dear Dr. <name> (<specialty>): / Dear Colleague (<specialty>): / Dear Dr. <name>: / Dear Colleague: */
  const greetTxt=GNM&&GSP?('Dear Dr. '+GNM+' ('+GSP+'):'):GNM?('Dear Dr. '+GNM+':'):GSP?('Dear Colleague ('+GSP+'):'):'Dear Colleague:';
  h+=line(greetTxt);
@@ -6591,7 +6595,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v199';
+const BUILD_TAG='v200';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
