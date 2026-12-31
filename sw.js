@@ -1,10 +1,11 @@
-const V='clinic-shell-v213';
+const V='clinic-shell-v214';
 /* الملفات الأساسية: بتتجاب من النت الأول كل مرة (لو النت شغال)، والكاش بديل بس لو النت وقع.
    ده بيمنع إن كاش قديم/ناقص يخلي التطبيق يفتح «offline» والنت شغال. */
 const CORE=['./','index.html','app.js','style.css','config.js'];
 const EXTRA=['padbg.js','manifest.webmanifest','icon-192.png','icon-192-maskable.png','icon-512.png','icon-512-maskable.png',
  'fonts/IBMPlexSansArabic-400.woff2','fonts/IBMPlexSansArabic-600.woff2','fonts/IBMPlexSansArabic-700.woff2',
- 'fonts/ClinicSymbols-400.woff2','fonts/ClinicSymbols-600.woff2','fonts/Cairo-400-800.woff2'];
+ 'fonts/ClinicSymbols-400.woff2','fonts/ClinicSymbols-600.woff2',
+ 'fonts/Cairo-arabic.woff2','fonts/Cairo-latin.woff2','fonts/Cairo-latin-ext.woff2'];
 const NETFIRST=['/sw.js','/','/index.html','/app.js','/style.css','/config.js','/manifest.webmanifest'];
 self.addEventListener('install',e=>{
  e.waitUntil((async()=>{

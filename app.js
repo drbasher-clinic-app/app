@@ -2252,7 +2252,7 @@ function tplPendSave(a){try{localStorage.setItem('clinic_tpls_pending',JSON.stri
 function tplPendAdd(t){
  if(!t||!String(t.name||'').trim())return;
  const a=tplPend();const i=a.findIndex(function(x){return dupNorm(x.name)===dupNorm(t.name)});
- const row={name:t.name,items:t.items||[]};
+ const row={id:t.id||'',name:t.name,items:t.items||[]};
  if(i>=0)a[i]=row;else a.push(row);
  tplPendSave(a);
 }
@@ -2263,7 +2263,7 @@ async function tplFlush(){
  TPL_FLUSHING=true;
  const left=[];
  for(const t of a){
-  try{await server('apiSaveTemplate',{id:'',name:t.name,items:t.items||[]})}
+  try{await server('apiSaveTemplate',{id:t.id||'',name:t.name,items:t.items||[]})}
   catch(e){left.push(t)}
  }
  tplPendSave(left);TPL_FLUSHING=false;
@@ -2345,7 +2345,7 @@ function tplApply(id){
  const p=document.getElementById('tplpanel');if(p)p.remove();
  renderRx(rxCode);
  try{toast(added?('اتضاف '+added+' دوا للروشتة'):'كل أدوية القالب موجودة بالفعل')}catch(e){}
- if(added){try{server('apiTemplateUsed',t.id)}catch(e){}}
+ if(added){try{server('apiTemplateUsed',t.id).catch(function(){})}catch(e){}}
 }
 function tplSaveAsk(){
  const box=document.getElementById('tplsavebox');if(!box)return;
@@ -2365,13 +2365,14 @@ async function tplSaveCommit(){
  const items=tplItemsNow();
  const _same=(TEMPLATES||[]).filter(function(t){return dupNorm(t.name)===dupNorm(nm)})[0];   /* نفس الاسم: بيحدّث القالب بدل ما يعمل نسخة */
  if(_same){await tplUpdate(_same.id,nm,items);return}
+ const nid='T'+Date.now()+'-'+Math.random().toString(36).slice(2,6);   /* id من التطبيق: إعادة المحاولة بتحدّث نفس القالب */
  try{
-  await server('apiSaveTemplate',{name:nm,items:items});
+  await server('apiSaveTemplate',{id:nid,name:nm,items:items});
   await tplLoad(true);TPL_SRC='server';
   toast('اتحفظت: '+nm);
  }catch(e){
-  const loc=tplLocal();loc.push({id:'L'+Date.now(),name:nm,items:items,updated:cairoNow()});
-  tplLocalSave(loc);TEMPLATES=loc;TPL_SRC='local';tplPendAdd({name:nm,items:items});
+  const loc=tplLocal();loc.push({id:nid,name:nm,items:items,updated:cairoNow()});
+  tplLocalSave(loc);TEMPLATES=loc;TPL_SRC='local';tplPendAdd({id:nid,name:nm,items:items});
   toast('اتحفظت على الجهاز (السيرفر محتاج تحديث)');
  }
  const b=document.getElementById('tplsavebox');if(b){b.style.display='none';b.innerHTML=''}
@@ -2558,7 +2559,7 @@ function npvTplApply(id){
   const n=evTplApply(t);
   const p2=document.getElementById('tplpanel');if(p2)p2.remove();
   toast(n?('اتضاف '+n+' دوا للروشتة'):'أدوية الروشتة دي موجودة بالفعل');
-  if(n){try{server('apiTemplateUsed',t.id)}catch(e){}}
+  if(n){try{server('apiTemplateUsed',t.id).catch(function(){})}catch(e){}}
   return;
  }
  const items=t.items||[];let added=0;
@@ -2573,7 +2574,7 @@ function npvTplApply(id){
  const p=document.getElementById('tplpanel');if(p)p.remove();
  npvRxHTML();try{vAutoSoon()}catch(e){}try{npAutoSoon()}catch(e){}
  toast(added?('اتضاف '+added+' دوا للروشتة'):'أدوية الروشتة دي موجودة بالفعل');
- if(added){try{server('apiTemplateUsed',t.id)}catch(e){}}
+ if(added){try{server('apiTemplateUsed',t.id).catch(function(){})}catch(e){}}
 }
 
 /* ================= VIEWS ================= */
@@ -2786,7 +2787,7 @@ function intakeLabel(r){
  if(r.result==='created')return 'اتسجل — كود '+code;
  if(r.result==='dup_same')return 'مسجل قبل كده — كود '+code;
  if(r.result==='dup_name')return 'الاسم متسجل قبل كده — كود '+code;
- if(r.result==='code_taken')return 'الكود '+(r.code||'')+' كان مستخدم — اتحفظ بكود '+code;
+ if(r.result==='code_taken')return 'الكود '+(r.requested||r.code||'')+' مستخدم — مفيش ملف اتعمل';
  if(r.result==='name_dup_registered')return 'اتسجل بكود '+code+' — الاسم كان متسجل قبل كده';
  return '⚠ '+(r.note||'تسجيل فيه مشكلة');
 }
@@ -3006,7 +3007,8 @@ function intakeTodayMap(){                                  /* تسجيلات و
  if(INTK_CACHE&&INTK_KEY===k)return INTK_CACHE;
  const m={};(DB.intake||[]).forEach(r=>{
   const c=cairoStamp(r.t);if(!c||c.slice(0,10)!==t)return;
-  const code=String(r.ref||r.code||'').trim().toUpperCase();if(!code)return;
+  if(String(r.result||'')==='code_taken')return;              /* مفيش ملف اتعمل — مفيش علامة على حد */
+  const code=String(r.code||'').trim().toUpperCase();if(!code)return;
   const key=String(r.clinic||'')+'|'+code;if(!m[key])m[key]=r;});
  INTK_CACHE=m;INTK_KEY=k;return m}
 function intakeRowFor(p){return intakeTodayMap()[String(p.clinic||'')+'|'+String(p.code||'').trim().toUpperCase()]||null}
@@ -3115,7 +3117,7 @@ function renderAddPatient(code){
  app.innerHTML=`
  <label class="fl">العيادة</label>
  <select class="fi" id="npclinic" onchange="npDupCheck();invFreqRender('npvinv')"><option value="abu">عيادة أبوكبير</option><option value="san">عيادة سنتريس</option></select>
- <label class="fl">الكود (مطلوب — بتكتبه بنفسك)</label><input class="fi" id="npcode" dir="ltr" placeholder="${codePh()}" oninput="npDupCheck()">
+ <label class="fl">الكود (مطلوب — بتكتبه بنفسك)</label><input class="fi" id="npcode" dir="ltr" placeholder="${codePh()}" oninput="codeFix(this);npDupCheck()">
  <div class="empty" style="padding:2px 0 0;font-size:11.5px">مفيش ترقيم تلقائي. لو الكود مستخدم قبل كده أو الاسم متسجل قبل كده، هيقولك تنبيه — والملف بيتسجل عادي.</div>
  <label class="fl">الاسم</label><input class="fi" id="npname" placeholder="اسم المريض" oninput="npDupCheck()"><div id="npdup"></div>
  <label class="fl">السن</label><input class="fi" id="npage" type="text" inputmode="numeric" dir="ltr" placeholder="مثال: 45">
@@ -3876,10 +3878,20 @@ let vCodeCur='';
    بيفتح شاشة الروشتة العادية لنفس المريض، ومعاها أدوية الزيارة اللي في الخانة دلوقتي.
    شاشة الزيارة بتتصور قبل الخروج وترجع زي ما هي بالظبط لما نرجع من الروشتة. */
 let VRXBACK=null;
+/* صف الدوا الواحد: بينقل بين الزيارة والروشتة والروشتة الجاهزة بنفس الحقول كلها.
+   أي حقل جديد (منتظم/مؤقت/المدة/البدائل/التحذيرات) بيتضاف هنا مرة واحدة، مش في كل مكان لوحده.
+   ده اللي كان بيضيّع منتظم/مؤقت/المدة في رحلة الزيارة ← الروشتة ← الزيارة. */
+function drugRowMove(m){
+ m=m||{};
+ return {n:String(m.n||m.t||''),t:String(m.t||m.n||''),d:String(m.d||''),f:String(m.f||''),
+  freq:String(m.freq||''),when:(m.when===undefined?null:m.when),note:String(m.note||''),g:String(m.g||''),
+  reg:!!m.reg,tmp:!!m.tmp,dur:String(m.dur||''),
+  al:(m.al||[]).slice(),fixm:!!m.fixm,unv:String(m.unv||''),unc:!!m.unc};
+}
 function vSnapForm(){
  const o={vals:{},inv:'',rx:[]};
  try{o.inv=invValue('vinv')}catch(e){}
- o.rx=(npvRx||[]).map(function(m){return {n:m.n,d:m.d||'',f:m.f||'',t:m.t||'',freq:m.freq||'',when:m.when||'',note:m.note||'',g:m.g||''}});
+ o.rx=(npvRx||[]).map(drugRowMove);
  document.querySelectorAll('#app input,#app textarea,#app select').forEach(function(e){
   if(!e.id)return;
   o.vals[e.id]={v:e.value,c:!!e.checked};
@@ -3914,7 +3926,7 @@ function evOpenRx(){
  const code=String((view&&view.code)||'').split('|')[0].toUpperCase();if(!code)return;
  const p=findPatient(code);if(!p)return;
  edSyncLines();
- const items=EDRX.map(function(m){return {n:m.n,t:m.t||m.n,freq:m.freq||'',when:m.when||null,note:m.note||'',al:[],fixm:!!m.fixm,unv:'',unc:!!m.unc}});
+ const items=EDRX.map(function(m){const r=drugRowMove(m);r.al=[];r.unv='';return r});
  if(!items.length){toast('مفيش أدوية مكتوبة في الزيارة دي');return}
  VRXBACK={code:code,snap:null,at:Date.now()};
  pendRx={code:code,items:items};
@@ -3942,15 +3954,21 @@ async function npOpenRx(){
  const pc=p.code;
  try{drCapture(drKey())}catch(e){}
  NPRXBACK={code:pc};
- pendRx={code:p.code,items:(npvRx||[]).map(function(m){return {n:m.n,t:m.t||'',freq:m.freq||'',when:m.when||'',note:m.note||'',al:(m.al||[]).slice(),fixm:!!m.fixm,unv:m.unv||'',unc:!!m.unc}})};
+ pendRx={code:p.code,items:(npvRx||[]).map(drugRowMove)};
  RXINV=(function(){try{return invValue('npvinv')||''}catch(e){return ''}})();
  startRx(p.code);
 }
 function vOpenRx(){
  const code=String((view&&view.code)||'').toUpperCase();if(!code)return;
  const p=findPatient(code);if(!p)return;
+ /* الزيارة تتسجل قبل ما الروشتة تفتح: لو رجع من الروشتة على الرئيسية بدل الرجوع،
+    آخر اللي كتبه مايضيعش (كان بيتلغي مع الحفظ التلقائي) */
+ try{clearTimeout(VAUTO.timer)}catch(e){}
+ let _okGo=true;
+ try{_okGo=(vLeaveCommit(view)!==false)}catch(e){}
+ if(!_okGo)return;
  VRXBACK={code:code,snap:vSnapForm(),at:Date.now()};
- const items=(npvRx||[]).map(function(m){return {n:m.n,t:m.t||'',freq:m.freq||'',when:m.when||'',note:m.note||'',al:(m.al||[]).slice(),fixm:!!m.fixm,unv:m.unv||'',unc:!!m.unc}});
+ const items=(npvRx||[]).map(drugRowMove);
  pendRx={code:code,items:items};
  RXINV=(function(){try{return invValue('vinv')||invValue('npvinv')||''}catch(e){return ''}})();
  startRx(p.code);
@@ -3964,7 +3982,11 @@ function rxBack(code){
   try{NAUTO.code=_c;NAUTO.last=''}catch(e){}
   return;
  }
- if(VRXBACK&&VRXBACK.code===_c){go('visit',code);return}
+ if(VRXBACK&&VRXBACK.code===_c){
+  /* أي دوا اتزود أو اتعدل في الروشتة يرجع للزيارة — المطبوع والمسجل يبقوا نفس الحاجة.
+     (شاشة تعديل الزيارة ليها مسارها، snap فيها null) */
+  try{if(VRXBACK.snap&&Array.isArray(rxItems)){VRXBACK.snap.rx=rxItems.map(drugRowMove);npvRx=VRXBACK.snap.rx.slice()}}catch(e){}
+  go('visit',code);return}
  go('patient',code);
 }
 function vPregLine(p){const f=hxFlags(p.hx);const a=[];if(f.preg)a.push('🤰 حمل'+(f.tri?' (ثلث '+f.tri+')':''));if(f.bf)a.push('🍼 رضاعة');return a.length?'مسجّل: '+a.join(' · '):''}
@@ -4529,10 +4551,12 @@ function renderEditCode(code){
  setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">تعديل كود المريض</div><div class="meta">${esc(p.name)} — ${CLINICS[p.clinic].name}</div></div>`);
  app.innerHTML=`
  <div class="empty" style="padding:2px 0 8px">الكود الحالي: <b dir="ltr">${esc(p.code)}</b>. كل زيارات المريض (${p.visits.length}) بتنتقل معاه للكود الجديد، ومفيش حاجة بتتمسح.</div>
- <label class="fl">الكود الجديد</label><input class="fi" id="ncode" dir="ltr" autocomplete="off" placeholder="${p.clinic==='san'?'مثال: S1250':'مثال: 745'}" oninput="ecCheck('${p.code}')">
+ <label class="fl">الكود الجديد</label><input class="fi" id="ncode" dir="ltr" autocomplete="off" placeholder="${p.clinic==='san'?'مثال: S1250':'مثال: 745'}" oninput="codeFix(this);ecCheck('${p.code}')">
  <div id="ecmsg" class="empty" style="padding:4px 0"></div>
  <button class="btn p" style="width:100%" id="ecbtn" onclick="ecSave('${p.code}')" disabled>تغيير الكود</button>`;}
-function ecNorm(v){return String(v||'').replace(/\s+/g,'').toUpperCase()}
+function ecNorm(v){return String(arNum(v||'')).replace(/\s+/g,'').toUpperCase()}
+/* الكود بيتكتب عربي كتير (٤٥٦) — بيتحول لاتيني في الخانة نفسها، والسيرفر كمان بيطبّعه */
+function codeFix(el){try{const v=String(el.value||'');const n=arNum(v);if(n!==v){const p=el.selectionStart;el.value=n;try{el.setSelectionRange(p,p)}catch(e){}}}catch(e){}}
 function ecCheck(code){
  const p=findPatient(code),n=ecNorm(document.getElementById('ncode').value),m=document.getElementById('ecmsg'),b=document.getElementById('ecbtn');
  b.dataset.armed='';b.textContent='تغيير الكود';
@@ -7060,9 +7084,9 @@ function init(){
  if(mBk){reportPrint.innerHTML=backupHTML();document.body.classList.add('printing-report');return}
  if(mRepPdf){const p=findPatient(mRepPdf[1],DC);reportPrint.innerHTML=reportHTML(p);document.body.classList.add('printing-report');return}
  if(mRep){go('report',mRep[1].toUpperCase(),DC);return}
- if(mPdf){const p=findPatient(mPdf[1],DC);demoPad();padPrint.innerHTML=padFieldsHTML(p,rxItems,padX,'pt');document.body.classList.add('printing');return}
- if(mPr){const p=findPatient(mPr[1],DC);demoPad();previewPad(p.code);return}
- if(mRx){const p=findPatient(mRx[1],DC);rxItems=[{n:'Mellitofix Met 12.5/1000 tab',d:'1 tab',f:'twice daily with meals',t:'1 month',note:'بعد الأكل، الصبح وبالليل'},{n:'Erastapex Co 20/5 mg tab',d:'1 tab',f:'once daily',t:'1 month',note:'الصبح على معدة فاضية'}];go('rx',p.code);return}
+ if(mPdf&&TESTROUTES()){const p=findPatient(mPdf[1],DC);demoPad();padPrint.innerHTML=padFieldsHTML(p,rxItems,padX,'pt');document.body.classList.add('printing');return}
+ if(mPr&&TESTROUTES()){const p=findPatient(mPr[1],DC);demoPad();previewPad(p.code);return}
+ if(mRx&&TESTROUTES()){const p=findPatient(mRx[1],DC);rxItems=[{n:'Mellitofix Met 12.5/1000 tab',d:'1 tab',f:'twice daily with meals',t:'1 month',note:'بعد الأكل، الصبح وبالليل'},{n:'Erastapex Co 20/5 mg tab',d:'1 tab',f:'once daily',t:'1 month',note:'الصبح على معدة فاضية'}];go('rx',p.code);return}
  const mV=h.match(/visit=(S?\d+)/i);
  if(mV){go('visit',mV[1].toUpperCase());return}
  if(TESTROUTES()&&/safetytest/i.test(h)){startRx('901');renderRx('901');rxCtx.preg=true;rxCtx.tri=2;rxCtx.bf=false;rxItems=[{n:'Marevan 5 mg tab',d:'',f:'',t:'',freq:'مرة يوميًا',note:'بعد الأكل'},{n:'Zocor 20 mg tab',d:'',f:'',t:'',freq:'مرتين يوميًا',note:''},{n:'Klacid 500 mg tab',d:'',f:'',t:'',freq:'كل ١٢ ساعة',note:'بعد الأكل'},{n:'Brufen 600 mg tab',d:'',f:'',t:'',freq:'٣ مرات يوميًا',note:''},{n:'Renitec 20 mg tab',d:'',f:'',t:'',freq:'',note:''}];renderRx('901');return}
@@ -7148,7 +7172,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v213';
+const BUILD_TAG='v214';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
