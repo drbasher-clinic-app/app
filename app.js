@@ -1386,7 +1386,7 @@ function drKick(e){const k=drKey();if(!k)return;const t=e&&e.target;if(t&&t.id&&
 document.addEventListener('input',drKick);
 document.addEventListener('change',drKick);
 function drCapture(k){
- const o={ts:Date.now(),vals:{},checks:{},npItems:(typeof npItems!=='undefined'?npItems:[]).slice(),npvRx:(typeof npvRx!=='undefined'?npvRx:[]).map(x=>({n:x.n,t:x.t,note:x.note,freq:x.freq,al:x.al,fixm:x.fixm,unv:x.unv}))};
+ const o={ts:Date.now(),vals:{},checks:{},npItems:(typeof npItems!=='undefined'?npItems:[]).slice(),npvRx:(typeof npvRx!=='undefined'?npvRx:[]).map(x=>({n:x.n,t:x.t,note:x.note,freq:x.freq,when:x.when,al:x.al,fixm:x.fixm,unv:x.unv,reg:x.reg,tmp:x.tmp,dur:x.dur}))};
  document.querySelectorAll('#app .fi').forEach(el=>{if(!el.id)return;if(/^(npq|npvrxq)$/.test(el.id)||/-rxq$/.test(el.id))return;
   if(el.type==='checkbox'||el.type==='radio')o.checks[el.id]=el.checked;else o.vals[el.id]=el.value;});
  DRAFTS[k]=o;drSave();}
@@ -3141,11 +3141,14 @@ function renderAddPatient(code){
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="npsafe"></div>
  <div id="npddi"></div>
- <div style="height:12px"></div>`;
+ <div style="height:96px"></div>`;   /* مساحة لشريط الطباعة الثابت تحت */
  npChRender();
  npItems=[];npMedsHTML();npvRx=[];npvRxHTML();invInit('npvinv');npChTxLines();npMoreSync();
  npDupCodeAck=false;NPC=null;const ep=code?findPatient(code):null;if(ep)npCompleteSetup(ep);
- drRestore('addpatient:'+(NPC||'new'));}
+ drRestore('addpatient:'+(NPC||'new'));
+ /* زرار الطباعة الثابت تحت — نفس زرار شاشة الزيارة، عشان يقدر يطبع الروشتة وهو بيسجل الملف الجديد */
+ fab.style.display='flex';fab.style.flexWrap='nowrap';
+ fab.innerHTML=`<button class="btn p" id="nprxbtn" style="flex:1;padding:14px;font-size:15px;font-weight:800" onclick="npOpenRx()">🖨 طباعة الروشتة</button>`;}
 let npvRx=[];
 /* لما اللي مكتوب في الخانة يطابق مادة فعالة، بنقولها فوق النتايج */
 function drugGenCaption(q,shown){
@@ -3855,6 +3858,31 @@ function evOpenRx(){
  RXINV=(function(){try{return invValue('evinv')||''}catch(e){return ''}})();
  startRx(code);
 }
+/* ===== طباعة الروشتة من شاشة المريض الجديد =====
+   الملف بيتحفظ الأول (نفس الحفظ التلقائي) عشان الاسم والسن والكود يطلعوا على الباد صح،
+   وبعد كده تفتح شاشة الروشتة بنفس الأدوية. الرجوع بيرجع لنفس الفورم بنفس اللي مكتوب فيه. */
+let NPRXBACK=null;
+async function npOpenRx(){
+ const codeEl=document.getElementById('npcode'),nameEl=document.getElementById('npname');
+ const code=String((codeEl&&codeEl.value)||'').trim().toUpperCase();
+ const name=String((nameEl&&nameEl.value)||'').trim();
+ if(!code){toast('اكتب كود المريض الأول');if(codeEl)codeEl.focus();return}
+ if(!name){toast('اكتب اسم المريض الأول');if(nameEl)nameEl.focus();return}
+ if(!(npvRx||[]).length){toast('مفيش أدوية في الروشتة');return}
+ /* الملف عادةً اتحفظ لوحده وهو بيكتب. لو لسه، بنحفظ ونستنى شوية بس من غير ما الزرار يعلّق */
+ let p=findPatient(code);
+ if(!p){
+  try{await Promise.race([npAutoCommit(view),new Promise(function(r){setTimeout(r,2500)})])}catch(e){}
+  p=findPatient(String((NAUTO&&NAUTO.code)||code).toUpperCase())||findPatient(code);
+ }
+ if(!p){toast('الملف لسه بيتحفظ — استنى لحظة وجرّب تاني');return}
+ const pc=p.code;
+ try{drCapture(drKey())}catch(e){}
+ NPRXBACK={code:pc};
+ pendRx={code:p.code,items:(npvRx||[]).map(function(m){return {n:m.n,t:m.t||'',freq:m.freq||'',when:m.when||'',note:m.note||'',al:(m.al||[]).slice(),fixm:!!m.fixm,unv:m.unv||'',unc:!!m.unc}})};
+ RXINV=(function(){try{return invValue('npvinv')||''}catch(e){return ''}})();
+ startRx(p.code);
+}
 function vOpenRx(){
  const code=String((view&&view.code)||'').toUpperCase();if(!code)return;
  const p=findPatient(code);if(!p)return;
@@ -3865,7 +3893,15 @@ function vOpenRx(){
  startRx(p.code);
 }
 function rxBack(code){
- if(VRXBACK&&VRXBACK.code===String(code).toUpperCase()){go('visit',code);return}
+ const _c=String(code||'').toUpperCase();
+ if(NPRXBACK&&String(NPRXBACK.code||'').toUpperCase()===_c){
+  NPRXBACK=null;
+  go('addpatient');
+  /* الحفظ التلقائي يكمّل على نفس الملف اللي اتحفظ، مش يعمل ملف تاني */
+  try{NAUTO.code=_c;NAUTO.last=''}catch(e){}
+  return;
+ }
+ if(VRXBACK&&VRXBACK.code===_c){go('visit',code);return}
  go('patient',code);
 }
 function vPregLine(p){const f=hxFlags(p.hx);const a=[];if(f.preg)a.push('🤰 حمل'+(f.tri?' (ثلث '+f.tri+')':''));if(f.bf)a.push('🍼 رضاعة');return a.length?'مسجّل: '+a.join(' · '):''}
@@ -6936,7 +6972,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v211';
+const BUILD_TAG='v212';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
