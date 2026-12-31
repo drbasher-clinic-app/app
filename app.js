@@ -5787,7 +5787,10 @@ function refFill(){
  REFVALS.exam=[refClean(v.exam),refClean(v.img)].filter(Boolean).join(' — ');
  REFVALS.inv=refClean(v.labs);
  REFVALS.dx=refClean(v.dx);
- REFVALS.meds=String((p&&p.meds)||'').trim()||curMedsFromHx(p)||refRxOf(v);
+ const _base=String((p&&p.meds)||'').trim()||curMedsFromHx(p)||'';
+ const _vrx=(Array.isArray(v.rx)?v.rx:[v.rx]).map(function(x){return String(x==null?'':x).trim()})
+   .filter(function(x){return x&&x!=='—'});
+ REFVALS.meds=mergeMeds(_base,_vrx);          /* العلاج المنتظم من الملف + أدوية الزيارة، من غير تكرار */
  REFVALS.reason='';
  REFINV=refClean(v.inv);
  REFDX=refClean(v.dx);
@@ -5795,14 +5798,16 @@ function refFill(){
  return REFVIT;
 }
 /* قياس الطول: كل سطر = fs*1.36، والخانة الفاضية بتاخد أقل عدد سطور زي ما هي */
-function refMeasure(fs){
+function refMeasure(fs,printLike){
  const LH=fs*1.32, W=REFW;                    /* العرض الكامل — نفس عرض جسم الخطاب بالظبط */
  let h=LH;                                    /* التحية (التاريخ والاسم والسن في هيدر الباد فوق) */
  h+=Math.max(1,refLines(REFINTRO,fs,W))*LH;
  REFSEC.forEach(function(s){
+  const txt=String(REFVALS[s.k]||'').trim();
+  if(printLike&&!txt)return;                  /* خانة مفيهاش بيانات = مبتتطبعش خالص */
   h+=LH*0.45;
   h+=LH;                                      /* العنوان */
-  const n=refLines(REFVALS[s.k],fs,W);
+  const n=refLines(txt,fs,W);
   h+=Math.max(s.min,n)*LH;
  });
  h+=LH*0.6;
@@ -5813,14 +5818,14 @@ function refMeasure(fs){
  h+=LH;                                       /* التوقيع */
  return h*1.02;                               /* هامش أمان ٢٪ بس */
 }
-function refFitAnalytic(){
+function refFitAnalytic(printLike){
  const avail=REFBOT-REFTOP;
  let fs=REFMAXFS;
- while(fs>REFMINFS&&refMeasure(fs)>avail)fs=Math.round((fs-0.2)*10)/10;
- return {fs:fs,over:refMeasure(fs)>avail};
+ while(fs>REFMINFS&&refMeasure(fs,printLike)>avail)fs=Math.round((fs-0.2)*10)/10;
+ return {fs:fs,over:refMeasure(fs,printLike)>avail};
 }
 /* قياس حقيقي على المتصفح: جسم الخطاب بيتحط في صندوق مخفي بنفس العرض والطول ويتقاس طوله الفعلي */
-function refProbe(fs){
+function refProbe(fs,pmode){
  try{
   if(typeof document==='undefined'||!document.body)return 0;
   let box=document.getElementById('refprobe');
@@ -5830,7 +5835,7 @@ function refProbe(fs){
    box.style.cssText='position:absolute;left:-100000px;top:0;width:'+(REFW*1.10989).toFixed(2)+'px;visibility:hidden;pointer-events:none';
    document.body.appendChild(box);
   }
-  box.innerHTML=refBodyHTML('px',fs);
+  box.innerHTML=refBodyHTML(pmode||'pxp',fs);
   const el=box.firstChild;
   if(!el)return 0;
   const top=el.getBoundingClientRect().top;
@@ -5843,14 +5848,16 @@ function refProbe(fs){
  }catch(e){return 0}
 }
 /* أكبر خط بيخلي كل الكلام في مساحة الخطاب — بالقياس الفعلي، والتقدير الحسابي بديل لو مفيش لاي أوت */
-function refFit(){
+function refFit(pmode){
+ pmode=pmode||'pxp';
+ const printLike=(pmode!=='pxs');
  const avail=(REFBOT-REFTOP)*1.12229*0.99;
- const a=refFitAnalytic();
- if(!(refProbe(a.fs)>0))return a;
+ const a=refFitAnalytic(printLike);
+ if(!(refProbe(a.fs,pmode)>0))return a;
  let fs=Math.min(REFMAXFS,a.fs),best=0,over=false;
  try{
   for(let i=0;i<4;i++){
-   const h=refProbe(fs);
+   const h=refProbe(fs,pmode);
    if(!(h>0))break;
    if(h<=avail){
     best=fs;
@@ -5865,7 +5872,7 @@ function refFit(){
    }
   }
   if(!best){best=Math.max(REFMINFS,Math.min(REFMAXFS,fs));over=true}
-  else{const hb=refProbe(best);over=!(hb>0)||hb>avail}
+  else{const hb=refProbe(best,pmode);over=!(hb>0)||hb>avail}
  }finally{
   const b=document.getElementById('refprobe');
   if(b&&b.parentNode)b.parentNode.removeChild(b);
@@ -5879,20 +5886,20 @@ function refDateParts(){
 /* بناء جسم الخطاب: نفس التخطيط للشاشة والطباعة، والفرق بس إن خانات الشاشة بتتكتب */
 function refBodyHTML(mode,fsOpt){
  const p=findPatient(REFCODE)||{};
- const F=(typeof fsOpt==='number')?{fs:fsOpt,over:false}:refFit();
+ const F=(typeof fsOpt==='number')?{fs:fsOpt,over:false}:refFit(mode==='pct'?'pxs':'pxp');
  const nm=String((p&&p.name)||'').trim();
  const age=String((p&&p.age)||'').trim();
  const d=refDateParts();
  const LH=F.fs*1.32;
- const U=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':mode==='px'?(v*1.10989).toFixed(3)+'px':(v/PADW*100).toFixed(3)+'cqw';   /* مقاسات بالعرض */
- const VL=v=>mode==='pt'?(v*0.84172).toFixed(2)+'pt':mode==='px'?(v*1.12229).toFixed(3)+'px':(v/PADH*100).toFixed(3)+'%';      /* الرأسي */
+ const U=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(mode==='pxp'||mode==='pxs')?(v*1.10989).toFixed(3)+'px':(v/PADW*100).toFixed(3)+'cqw';   /* مقاسات بالعرض */
+ const VL=v=>mode==='pt'?(v*0.84172).toFixed(2)+'pt':(mode==='pxp'||mode==='pxs')?(v*1.12229).toFixed(3)+'px':(v/PADH*100).toFixed(3)+'%';      /* الرأسي */
  const dot='box-sizing:border-box;border-bottom:0.3mm dotted #000;height:'+U(LH);
  const line=(txt)=>`<div style="height:${U(LH)};white-space:nowrap;overflow:hidden">${esc(txt)}</div>`;
  const rowFill=(lab,val)=>`<div style="display:flex;align-items:baseline;gap:${U(F.fs*0.35)};height:${U(LH)}">`
    +`<span style="white-space:nowrap">${esc(lab)}</span>`
    +`<span style="flex:1;min-width:0;${val?'':'border-bottom:0.3mm dotted #000;'}height:${U(LH*0.8)};white-space:nowrap;overflow:hidden">${esc(val||'')}</span></div>`;
  const gap=h=>`<div style="height:${U(h)}"></div>`;
- let h=`<div class="f refbody" dir="ltr" style="top:${mode==='px'?'0':VL(REFTOP)};left:${mode==='px'?'0':U(REFX0)};width:${U(REFW)};height:${VL(REFBOT-REFTOP)};overflow:hidden;text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif;font-size:${U(F.fs)};line-height:1.32">`;
+ let h=`<div class="f refbody" dir="ltr" style="top:${(mode==='pxp'||mode==='pxs')?'0':VL(REFTOP)};left:${(mode==='pxp'||mode==='pxs')?'0':U(REFX0)};width:${U(REFW)};height:${VL(REFBOT-REFTOP)};overflow:hidden;text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif;font-size:${U(F.fs)};line-height:1.32">`;
  /* التحية — التاريخ والاسم والسن مطبوعين في هيدر الباد فوق */
 
  const GNM=String(REFVALS.greet1||'').trim(),GSP=String(REFVALS.greet2||'').trim();
@@ -5902,11 +5909,13 @@ function refBodyHTML(mode,fsOpt){
  /* المقدمة */
  h+=`<div style="white-space:normal">${esc(REFINTRO)}</div>`;
  /* الأقسام */
+ const printLike=(mode!=='pct'&&mode!=='pxs');
  REFSEC.forEach(function(s){
+  const txt=String(REFVALS[s.k]||'').trim();
+  if(printLike&&!txt)return;                  /* مفيش بيانات = مفيش عنوان ولا سطور منقطة */
   h+=gap(LH*0.45);
   h+=line(s.head);
-  const txt=String(REFVALS[s.k]||'').trim();
-  if(mode==='pt'||mode==='px'){
+  if(printLike){
    if(txt)h+=`<div style="white-space:normal">${esc(txt)}</div>`;
    else{for(let i=0;i<s.min;i++)h+=`<div style="${dot}"></div>`}
   }else{
@@ -6579,7 +6588,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v197';
+const BUILD_TAG='v198';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
