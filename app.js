@@ -5879,7 +5879,26 @@ let REFCODE='', REFINV='', REFDX='';
 let REFVIDX=null;
 let REFVIT={rbs:'',bp:'',hr:'',rr:'',temp:'',so2:'',wt:''};   /* حيوية الزيارة المختارة — بتتطبع في خانات الباد اللي عليها أسماء */
 let REFVALS={greet:'',greet1:'',greet2:'',knownhx:'',history:'',exam:'',inv:'',dx:'',meds:'',reason:'',vitals:''};
-let REFSHOWEMPTY=false;   /* البنود الفاضية مش بتظهر ومش بتتطبع — ده بيظهرها للكتابة بس */
+let REFSHOWEMPTY=false;
+/* اللي بيكتبه بالإيد في الخطاب بيتحفظ على الجهاز — ملف لكل (مريض + زيارة) */
+let REFTEXT=(function(){try{return JSON.parse(localStorage.getItem('clinic_reftext_v1')||'{}')}catch(e){return{}}})();
+function refTKey(){return String(REFCODE||'')+'|'+String(REFVIDX==null?'':REFVIDX)}
+function refTextSave(){
+ const k=refTKey(),o={};
+ REFSEC.forEach(function(s){const t=String(REFVALS[s.k]||'').trim();if(t)o[s.k]=t});
+ if(String(REFVALS.greet1||'').trim())o.greet1=String(REFVALS.greet1).trim();
+ if(String(REFVALS.greet2||'').trim())o.greet2=String(REFVALS.greet2).trim();
+ if(Object.keys(o).length)REFTEXT[k]=o;else delete REFTEXT[k];
+ try{localStorage.setItem('clinic_reftext_v1',JSON.stringify(REFTEXT))}catch(e){}
+}
+/* الملف بيكسب: بنرجّع اللي كتبه بالإيد بس في الخانات اللي الملف سايبها فاضية */
+function refTextApply(){
+ const sv=REFTEXT[refTKey()];if(!sv)return;
+ Object.keys(sv).forEach(function(k){
+  if(k==='greet1'||k==='greet2'){REFVALS[k]=sv[k];return}
+  if(!String(REFVALS[k]||'').trim())REFVALS[k]=sv[k];
+ });
+}   /* البنود الفاضية مش بتظهر ومش بتتطبع — ده بيظهرها للكتابة بس */
 const REFX0=74, REFW=371, REFTOP=272, REFBOT=660;      /* ٢٫١٧→١٣٫٠٦ سم عرضًا، ٨٫١→١٩٫٦ سم طولًا */
 const REFMAXFS=15.0, REFMINFS=6.5;
 const REFINTRO='I would appreciate your kind assessment of this patient :';
@@ -5962,6 +5981,7 @@ function refFill(){
  REFDX=refClean(v.dx);
  REFVIT=parseVit(v.vit||'');          /* نفس الزيارة المختارة — مفيش قيمة يعني الخانة تفضل فاضية زي ما هي */
  REFVALS.vitals=refVitalsLine(REFVIT);
+ try{refTextApply()}catch(e){}
  return REFVIT;
 }
 /* قياس الطول: كل سطر = fs*1.36، والخانة الفاضية بتاخد أقل عدد سطور زي ما هي */
@@ -6092,9 +6112,9 @@ function refBodyHTML(mode,fsOpt){
   }else{
    let dots='';
    if(!txt)for(let i=0;i<s.min;i++)dots+=`<div style="${dot}"></div>`;
-   h+=`<div style="position:relative;min-height:${U(Math.max(s.min,refLines(txt,F.fs,REFW*0.95))*LH)}">`
+   h+=`<div style="position:relative;min-height:${U(Math.max(s.min,refLines(txt,F.fs,REFW*0.95))*LH)}" onclick="refTap(this,event)">`
      +`<div class="refdots" style="position:absolute;left:0;right:0;top:0;pointer-events:none;display:${txt?'none':'block'}">${dots}</div>`
-     +`<div class="refsec" style="position:relative;white-space:normal;outline:none;cursor:text" contenteditable="true" spellcheck="false" dir="ltr" data-k="${s.k}" oninput="refKey(this,event)" onkeydown="refKey(this,event)" onpaste="refPaste(event)">${esc(txt)}</div>`
+     +`<div class="refsec" style="position:relative;white-space:normal;outline:none;cursor:text;min-height:${U(Math.max(s.min,refLines(txt,F.fs,REFW*0.95))*LH)}" contenteditable="true" spellcheck="false" dir="ltr" data-k="${s.k}" oninput="refKey(this,event)" onkeydown="refKey(this,event)" onpaste="refPaste(event)">${esc(txt)}</div>`
      +`</div>`
      +(extra?`<div style="white-space:normal">${esc(extra)}</div>`:'');
   }
@@ -6132,6 +6152,12 @@ function refApply(){
 }
 /* الكتابة على الورقة: Enter مش بيكسر السطر، وكل خانة ليها حد أقصى */
 const REFMAX={greet:90,greet1:40,greet2:40,knownhx:220,history:400,exam:400,inv:400,dx:200,meds:300,reason:300};
+/* دوسة على أي جزء من السطر المنقّط بتدخل الكتابة جوه الخانة — مش لازم يقصّ على أول سطر */
+function refTap(wr,ev){
+ const ed=wr&&wr.querySelector?wr.querySelector('.refsec'):null;if(!ed)return;
+ if(ev&&ev.target===ed)return;
+ try{ed.focus();const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const sel=window.getSelection();if(sel){sel.removeAllRanges();sel.addRange(r)}}catch(e){}
+}
 function refKey(el,ev){
  if(ev&&ev.key==='Enter'){ev.preventDefault();return}
  const k=el.getAttribute('data-k'),mx=REFMAX[k]||300;
@@ -6143,6 +6169,8 @@ function refKey(el,ev){
  }
  const box=el.parentElement&&el.parentElement.querySelector('.refdots');
  if(box)box.style.display=String(el.textContent||'').trim()?'none':'block';
+ if(k)REFVALS[k]=String(el.textContent||'').replace(/\s+/g,' ').trim();
+ clearTimeout(refKey._t);refKey._t=setTimeout(refTextSave,400);
  refApply();
 }
 function refPaste(ev){
@@ -6184,6 +6212,7 @@ function refGreetSet(){
  const a=document.getElementById('ref-nm'),b=document.getElementById('ref-sp');
  REFVALS.greet1=a?String(a.value||'').trim():'';
  REFVALS.greet2=b?String(b.value||'').trim():'';
+ try{refTextSave()}catch(e){}
  refApply();
 }
 function refOpen(code){
@@ -6797,7 +6826,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v203';
+const BUILD_TAG='v204';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
