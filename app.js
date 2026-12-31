@@ -5727,20 +5727,32 @@ let REFCODE='', REFINV='', REFDX='';
    أي خانة ليها بيانات في الملف بتتطبع، واللي ملهاش بيانات بتفضل منقّطة للكتابة بالإيد. */
 let REFVIDX=null;
 let REFVIT={rbs:'',bp:'',hr:'',rr:'',temp:'',so2:'',wt:''};   /* حيوية الزيارة المختارة — بتتطبع في خانات الباد اللي عليها أسماء */
-let REFVALS={greet:'Dear Colleague,',history:'',exam:'',inv:'',dx:'',meds:'',reason:''};
+let REFVALS={greet:'',greet1:'',greet2:'',knownhx:'',history:'',exam:'',inv:'',dx:'',meds:'',reason:''};
 const REFX0=74, REFW=371, REFTOP=272, REFBOT=660;      /* ٢٫١٧→١٣٫٠٦ سم عرضًا، ٨٫١→١٩٫٦ سم طولًا */
 const REFMAXFS=15.0, REFMINFS=6.5;
-const REFINTRO='I would appreciate your kind assessment of the above-mentioned patient for further evaluation and appropriate management.';
+const REFINTRO='I would appreciate your kind assessment of this patient :';
 const REFTHANKS='Thank you for your kind cooperation.';
 const REFSIGN='Dr.M.Emad Basher';
 const REFSEC=[
- {k:'history',head:'Clinical History & Presenting Complaints:',min:2},
+ {k:'knownhx',head:'Known Hx of :',min:1},
+ {k:'history',head:'Complaints:',min:2},
  {k:'exam',head:'Clinical Examination & Relevant Findings:',min:2},
  {k:'inv',head:'Investigations & Results:',min:2},
- {k:'dx',head:'Provisional Diagnosis:',min:1},
+ {k:'dx',head:'Provisional diagnosis',min:1},
  {k:'meds',head:'Current Medications / Treatment:',min:1},
  {k:'reason',head:'Reason for Referral:',min:1}
 ];
+/* الأمراض المزمنة زي ما بتظهر في ملف العيان: الاسم (الاختصار) */
+function refKnownHx(p){
+ const gs=chGroups((p&&p.chronic)||[]);
+ const out=[];
+ gs.forEach(function(g){
+  const nm=String(g&&g.name||'').trim();if(!nm)return;
+  const ab=chAbbr(nm);
+  out.push(ab&&ab!==nm?nm+' ('+ab+')':nm);
+ });
+ return out.join(', ');
+}
 function refClean(t){const s=String(t==null?'':t).trim();return (s==='—'||s==='-'||s==='?')?'':s}
 function refLines(txt,fs,width){
  const t=String(txt||'').replace(/\s+/g,' ').trim();
@@ -5770,6 +5782,7 @@ function refFill(){
  const p=findPatient(REFCODE)||{};
  const hit=visitsNewestFirst(p).filter(function(x){return String(x.i)===String(REFVIDX)})[0];
  const v=(hit&&hit.v)||{};
+ REFVALS.knownhx=refKnownHx(p);
  REFVALS.history=refClean(v.cc)||refHxOf(p);
  REFVALS.exam=[refClean(v.exam),refClean(v.img)].filter(Boolean).join(' — ');
  REFVALS.inv=refClean(v.labs);
@@ -5882,8 +5895,10 @@ function refBodyHTML(mode,fsOpt){
  let h=`<div class="f refbody" dir="ltr" style="top:${mode==='px'?'0':VL(REFTOP)};left:${mode==='px'?'0':U(REFX0)};width:${U(REFW)};height:${VL(REFBOT-REFTOP)};overflow:hidden;text-align:left;color:#000;font-family:'Times New Roman',Georgia,serif;font-size:${U(F.fs)};line-height:1.32">`;
  /* التحية — التاريخ والاسم والسن مطبوعين في هيدر الباد فوق */
 
- if(mode==='pt'||mode==='px')h+=line(REFVALS.greet||'Dear Colleague,');
- else h+=`<div class="refp" style="height:${U(LH)};white-space:nowrap;outline:none;cursor:text" contenteditable="true" spellcheck="false" dir="ltr" data-k="greet" oninput="refKey(this,event)" onkeydown="refKey(this,event)" onpaste="refPaste(event)">${esc(REFVALS.greet||'Dear Colleague,')}</div>`;
+ const GNM=String(REFVALS.greet1||'').trim(),GSP=String(REFVALS.greet2||'').trim();
+ /* Dear Dr. <name> (<specialty>): / Dear Colleague (<specialty>): / Dear Dr. <name>: / Dear Colleague: */
+ const greetTxt=GNM&&GSP?('Dear Dr. '+GNM+' ('+GSP+'):'):GNM?('Dear Dr. '+GNM+':'):GSP?('Dear Colleague ('+GSP+'):'):'Dear Colleague:';
+ h+=line(greetTxt);
  /* المقدمة */
  h+=`<div style="white-space:normal">${esc(REFINTRO)}</div>`;
  /* الأقسام */
@@ -5935,7 +5950,7 @@ function refApply(){
  if(wn)wn.style.display=refFit().over?'block':'none';
 }
 /* الكتابة على الورقة: Enter مش بيكسر السطر، وكل خانة ليها حد أقصى */
-const REFMAX={greet:90,history:400,exam:400,inv:400,dx:200,meds:300,reason:300};
+const REFMAX={greet:90,greet1:40,greet2:40,knownhx:220,history:400,exam:400,inv:400,dx:200,meds:300,reason:300};
 function refKey(el,ev){
  if(ev&&ev.key==='Enter'){ev.preventDefault();return}
  const k=el.getAttribute('data-k'),mx=REFMAX[k]||300;
@@ -5984,11 +5999,17 @@ function refPickVisit(idx){
  renderRefScreen(REFCODE);
 }
 /* شاشة خطاب التحويل — بتتفتح من ملف العيان */
+function refGreetSet(){
+ const a=document.getElementById('ref-nm'),b=document.getElementById('ref-sp');
+ REFVALS.greet1=a?String(a.value||'').trim():'';
+ REFVALS.greet2=b?String(b.value||'').trim():'';
+ refApply();
+}
 function refOpen(code){
  code=String(code||CURCODE||'').toUpperCase();
  const p=findPatient(code);if(!p)return;
  REFCODE=code;
- REFVALS={greet:'Dear Colleague,',history:'',exam:'',inv:'',dx:'',meds:'',reason:''};
+ REFVALS={greet:'',greet1:'',greet2:'',knownhx:'',history:'',exam:'',inv:'',dx:'',meds:'',reason:''};
  REFVIT={rbs:'',bp:'',hr:'',rr:'',temp:'',so2:'',wt:''};
  refLoadVisit(null);      /* الافتراضي: أحدث زيارة — والدروب داون بيغيّرها لو حب */
  go('ref',code);
@@ -6011,6 +6032,12 @@ function renderRefScreen(code){
  app.innerHTML=`
  <div class="empty" style="padding:2px 0 8px;font-size:12px;color:#556">الخطاب بيتطبع على وش الباد. الخانات اللي ليها بيانات في الملف بتتطبع مليانة، واللي ملهاش بيانات بتفضل <b>منقّطة</b> — ودوس على أي خانة تكتب فيها لو حبيت.</div>
  ${refVisitSelectHTML()}
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 8px">
+  <div><div style="font-size:11.5px;color:#64748b">اسم الطبيب المستلم (اختياري)</div>
+   <input class="fi" id="ref-nm" dir="ltr" autocomplete="off" placeholder="Dr. name" value="${esc(REFVALS.greet1||'')}" oninput="refGreetSet()"></div>
+  <div><div style="font-size:11.5px;color:#64748b">تخصصه (اختياري)</div>
+   <input class="fi" id="ref-sp" dir="ltr" autocomplete="off" placeholder="ER doctor" value="${esc(REFVALS.greet2||'')}" oninput="refGreetSet()"></div>
+ </div>
  <div id="refwarn" style="display:none;font-size:12px;color:#7c2d12;font-weight:700;margin:4px 0">⚠ النص طويل — قلّل الكلام عشان كله يدخل فوق سطر التوقيع.</div>
  <div class="pad-outer"><div class="pad-canvas" id="refCanvas">${window.PADBG?`<img class="padbg" src="${PADBG}" alt="">`:''}${padFieldsHTML(p,[],{hx:'',co:'',rbs:REFVIT.rbs,bp:REFVIT.bp,hr:REFVIT.hr,so2:REFVIT.so2},'pct','')}${refBodyHTML('pct')}</div></div>
  <button class="btn p" style="width:100%;padding:14px;font-size:15px;font-weight:800" onclick="refPrint()">🖨 طباعة الخطاب على الباد</button>
@@ -6552,7 +6579,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v196';
+const BUILD_TAG='v197';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
