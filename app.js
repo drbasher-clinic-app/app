@@ -239,7 +239,7 @@ function chRxAdd(key,text){
  const hid=document.getElementById('nchq-'+key+'-rx');if(!hid)return;
  const add=String(text==null?'':text).trim();if(!add)return;
  const list=chRxSplit(hid.value);
- if(!list.some(x=>chKey(x)===chKey(add)))list.push(add);
+ if(!list.some(x=>medKey(x)===medKey(add)))list.push(add);
  hid.value=list.join(' + ');
  chRxRender(key);npSafetyRefresh();npAutoSoon();
 }
@@ -863,9 +863,27 @@ function drugSimilar(q){
  const out=[];
  for(const d of DRUGS){if(!d||!d.n)continue;if(nSimilar(k,nName(d.n))){out.push(d);if(out.length>=3)break}}
  return out;}
+/* الشكل عائلة واحدة: tab / Tablet / tabs كلهم «tab» — عشان الشكل ما يتكررش في السطر */
+const FORM_FAM=[[/tablet|\btabs?\b/i,'tab'],[/capsule|\bcaps?\b/i,'cap'],[/syrup|\bsyrp?\b|susp/i,'syr'],[/ampoule|\bamp\b/i,'amp'],[/vial|inject|\binj\b/i,'vial'],[/suppositor|\bsupp\b/i,'supp'],[/sachet|\bsach\b/i,'sachet'],[/spray/i,'spray'],[/inhal|nebule/i,'inh'],[/cream/i,'cream'],[/ointment|\boint\b/i,'oint'],[/drops|\bdrop\b/i,'drop'],[/lotion/i,'lotion'],[/\bgel\b/i,'gel']];
+function formFam(s){const t=String(s||'').trim();if(!t)return '';for(const p of FORM_FAM){if(p[0].test(t))return p[1]}return ''}
+/* سطر الدوا: الاسم زي ما هو، وبعده الجرعة والشكل لو مش موجودين فيه خلاص.
+   شيت الأدوية فيه «Tablet» والاسم نفسه فيه «tab» — من غير الفحص ده السطر بيطلع «… tab Tablet». */
+function drugText(d){
+ const n=String((d&&d.n)||'').replace(/\s+/g,' ').trim();if(!n)return '';
+ let out=n;
+ const dd=String((d&&d.d)||'').replace(/\s+/g,' ').trim();
+ if(dd&&n.toLowerCase().indexOf(dd.toLowerCase())<0)out+=' '+dd;
+ const ff=String((d&&d.f)||'').replace(/\s+/g,' ').trim();
+ if(ff&&FREQS.indexOf(ff)<0){
+  const low=out.toLowerCase(),fl=ff.toLowerCase();
+  const dup=low.indexOf(fl)>=0||(formFam(ff)!==''&&formFam(out)===formFam(ff));
+  if(!dup)out+=' '+ff;
+ }
+ return out.replace(/\s+/g,' ').trim();
+}
 function drugByRxStr(t){
  const k=String(t||'').replace(/\s+/g,' ').trim();if(!k)return null;
- for(const d of DRUGS){if(!d)continue;const x=(d.n+' '+(d.d||'')+' '+(d.f||'')).replace(/\s+/g,' ').trim();if(x===k)return d}
+ for(const d of DRUGS){if(!d)continue;const x=(d.n+' '+(d.d||'')+' '+(d.f||'')).replace(/\s+/g,' ').trim();if(x===k||drugText(d)===k)return d}
  return null;}
 function rxUnc(t){const d=drugByRxStr(t);return !!(d&&!d.c)}
 function drugByExactName(n){const k=nName(n);if(!k)return null;for(const d of DRUGS){if(d&&nName(d.n)===k)return d}return null}
@@ -2488,7 +2506,7 @@ function evTplApply(t){
   if(!m||!m.n)return;
   const nm=nName(m.n);
   if(cur.some(function(x){return nName(x).indexOf(nm)>=0}))return;
-  const base=(m.n+' '+(m.d||'')+((FREQS.indexOf(m.f)>=0)?'':' '+(m.f||''))).replace(/\s+/g,' ').trim();
+  const base=drugText(m);
   const fn=[m.freq,m.note].filter(Boolean).join('، ');
   cur.push(base+(fn?' — '+fn:''));
   added++;
@@ -2508,7 +2526,7 @@ function npvTplApply(id){
  const items=t.items||[];let added=0;
  items.forEach(function(m){
   if(!m||!m.n)return;
-  const s=(m.n+' '+(m.d||'')+((FREQS.indexOf(m.f)>=0)?'':' '+(m.f||''))).replace(/\s+/g,' ').trim();
+  const s=drugText(m);
   if(npvRx.some(function(x){return nName(x.n)===nName(m.n)||nName(x.t)===nName(s)}))return;
   const dg=DRUGS.find(function(d){return nName(d.n)===nName(m.n)});   /* نفس اللي بيحصل لما يختار الدوا بإيده */
   npvRx.push({n:m.n,t:s,note:m.note||'',freq:m.freq||'',when:m.when||'',al:dg?dAllowed(dg):[],fixm:false,unv:dg?dUnv(dg):'',unc:dg?!dg.c:!m.g});
@@ -3176,11 +3194,11 @@ function dedupeRx(list){
  return out;
 }
 function npvPickRaw(d){
- const s=(d.n+' '+(d.d||'')+(FREQS.includes(d.f)?'':' '+(d.f||''))).replace(/\s+/g,' ').trim();
+ const s=drugText(d);
  if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),when:null,al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
  npvRxHTML();try{vAutoSoon()}catch(e){}}
 function npvPick(i){
- const d=DRUGS[i];if(!d)return;const s=(d.n+' '+(d.d||'')+(FREQS.includes(d.f)?'':' '+(d.f||''))).replace(/\s+/g,' ').trim();
+ const d=DRUGS[i];if(!d)return;const s=drugText(d);
  if(!npvRx.some(x=>x.t===s)){const al=dAllowed(d);npvRx.push({n:d.n,t:s,note:d.m||'',freq:FREQS.includes(d.f)?d.f:(al.length===1?al[0]:''),when:null,al:al,fixm:!!d.m,unv:dUnv(d),unc:!d.c});}
  const _q=document.getElementById('npvrxq'),_l=document.getElementById('npvrxl');
  if(_q)_q.value='';
@@ -3221,7 +3239,7 @@ function npChronicDrugSearch(id,q){
  l.style.display='block';l.scrollTop=0;}
 function npChronicPick(id,i){
  const d=DRUGS[i];if(!d)return;
- chRxAdd(id,(d.n+' '+(d.d||'')+' '+(d.f||'')).replace(/\s+/g,' ').trim());
+ chRxAdd(id,drugText(d));
  const q=document.getElementById('nchq-'+id+'-rxq');if(q)q.value='';
  const l=document.getElementById('nchq-'+id+'-rxl');if(l)l.style.display='none';}
 async function npChronicAddNew(id){
@@ -3232,7 +3250,7 @@ async function npChronicAddNew(id){
  try{
   if(l){l.innerHTML='<div class="it">⏳ بيضيف «'+esc(name)+'»…</div>';l.style.display='block'}
   const d=await addDrugToList(name);
-  chRxAdd(id,(d.n+' '+(d.d||'')+' '+(d.f||'')).replace(/\s+/g,' ').trim());
+  chRxAdd(id,drugText(d));
   toast('اتضاف للقايمة: '+d.n);
  }catch(e){
   addDrugQueued(name);
@@ -3899,9 +3917,13 @@ function chCardHTML(p){
   </div>`).join('')+`</div>`;
 }
 /* العلاج المنتظم بيتعاد بناؤه من علاجات الأمراض المزمنة الحالية + أي سطر كتبه بنفسه */
+/* مفتاح مقارنة لسطور العلاج: كلمة الشكل بتتشال من الطرفين عشان «… tab» و«… tab Tablet»
+   يتحسبوا نفس الدوا (الشيت بيقول Tablet والاسم آخره tab) — من غير ما يتغير النص المخزّن */
+const FORM_WORD_RE=/\b(tablet|tablets|tab|tabs|capsule|capsules|cap|caps|syrup|syr|suspension|susp|ampoule|amp|vial|injection|inj|suppository|supp|sachet|sachets|spray|inhaler|nebule|cream|ointment|oint|drops|drop|lotion|gel)\b/g;
+function medKey(s){return nName(s).replace(FORM_WORD_RE,' ').replace(/\s+/g,' ').trim()}
 function chDrugKeys(list){
  const k=new Set();
- for(const c of (list||[])){if(c.treatment)k.add(nName(c.treatment))}
+ for(const c of (list||[])){if(c.treatment)k.add(medKey(c.treatment))}
  return k;
 }
 function rebuildMeds(p,list){
@@ -3909,11 +3931,11 @@ function rebuildMeds(p,list){
  for(const c of (list||[])){if(!c.stop&&c.treatment)cur.push(String(c.treatment).trim())}
  for(const part of String((p&&p.meds)||'').split(' + ')){
   const t=part.trim();if(!t)continue;
-  if(known.has(nName(t)))continue;
+  if(known.has(medKey(t)))continue;
   manual.push(t);
  }
  const out=[],seen=new Set();
- for(const t of cur.concat(manual)){const k=nName(t);if(!k||seen.has(k))continue;seen.add(k);out.push(t)}
+ for(const t of cur.concat(manual)){const k=medKey(t);if(!k||seen.has(k))continue;seen.add(k);out.push(t)}
  return out.join(' + ');
 }
 /* ===== شيل المرض من الملف: دوس على اسم المرض نفسه — القائمة فيها «شيل المرض» جنب «تعديل العلاج» ===== */
@@ -6898,7 +6920,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v208';
+const BUILD_TAG='v210';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
