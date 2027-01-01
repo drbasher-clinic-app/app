@@ -959,7 +959,9 @@ function drugWaitMsg(e){
 async function addDrugToList(name,extra){
  const nm=String(name||'').trim();if(!nm)throw new Error('اسم فاضي');
  const ex=extra||{};
- const g=String(ex.generic||'').trim(),dose=String(ex.dose||'').trim(),form=String(ex.form||'').trim();
+ const man=String(ex.source||'')==='manual';
+ /* من الروشتة مفيش مادة فعالة خالص (كانت بتتكتب غلط في ١٣ صف من ١٣) — بتتكتب بس من الشاشة اليدوية أو لما يأكدها */
+ const g=man?String(ex.generic||'').trim():'',dose=String(ex.dose||'').trim(),form=String(ex.form||'').trim();
  if(!isGAS){const d={n:nm,d:dose,f:form,t:'',c:g,a:'',m:'',u:'added-from-rx'};DRUGS.push(d);DRUGIDX=null;return d}
  const r=await server('apiAddDrug',{name:nm,generic:g,dose:dose,form:form,source:(ex&&ex.source)||''});
  if(!r||!r.n)throw new Error('مش قادر يضيف الدوا');
@@ -2620,6 +2622,15 @@ const MYDRUG_MARK='added-manual';
 function myDrugs(){return (DRUGS||[]).filter(d=>String(d&&d.u||'')===MYDRUG_MARK)}
 function drugClassOf(d){const c=String((d&&d.c)||'');const i=c.indexOf('|');return i<0?'':c.slice(i+1).trim()}
 function drugGenericOf(d){const c=String((d&&d.c)||'');const i=c.indexOf('|');return (i<0?c:c.slice(0,i)).trim()}
+/* دوا اتضاف من روشتة ولسه ماتأكدش: مادته الفعالة مش معروفة، فمايدخلش فحص تداخل ولا جرعات
+   وبيتعرض في الصف «من روشتة — محتاج تأكيد» لحد ما يأكده بضغطة. الصفوف القديمة (added-from-rx
+   القديمة) بتتحسب غير مؤكدة كمان من غير ما يتغير فيها أي حاجة. */
+function drugOfName(name){const k=nName(name);if(!k)return null;for(const d of (DRUGS||[])){if(d&&nName(d.n)===k)return d}return null}
+function drugUnconfirmed(name){
+ const d=drugOfName(name);if(!d)return false;
+ const u=String(d.u||'').trim();
+ return u==='added-from-rx'||u==='added-from-rx-unconfirmed';
+}
 function drugClasses(){const m=new Map();(DRUGS||[]).forEach(d=>{const k=drugClassOf(d);if(k)m.set(k,(m.get(k)||0)+1)});
  return [...m.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0])}
 /* كل دوا عليه علامة مصدر (من الشاشة دي أو من بحث الزيارة) كنص تابات — للمراجعة بره التطبيق */
@@ -3278,7 +3289,7 @@ function npvRxHTML(){
   <div class="chiprow" style="margin-top:6px;flex-wrap:nowrap;align-items:center;gap:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="npvKind(${i},'reg')">منتظم</button><button type="button" class="chipbtn ${m.tmp?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="npvKind(${i},'tmp')">مؤقت</button><span style="width:1px;height:20px;background:#d6e0e3;margin:0 3px;flex:0 0 auto"></span>${freqChipsHTML(m.freq,'npvFreqSet',i)}</div>
   ${m.tmp?`<input class="fi" style="margin-top:5px;padding:8px 10px;font-size:13px" placeholder="المدة — مثال: 5 أيام" value="${esc(m.dur||'')}" oninput="npvRx[${i}].dur=this.value">`:''}
   <div class="chiprow" style="margin-top:5px;flex-wrap:nowrap;gap:4px;overflow-x:auto">${RXWHEN.map(w=>`<button type="button" class="chipbtn ${String(m.when||'')===w?'on':''}" style="padding:2px 6px;font-size:10.5px;line-height:1.6;border-width:1px;white-space:nowrap" onclick="npvWhenSet(${i},'${w}')">${w}</button>`).join('')}<button type="button" class="chipbtn ${String(m.when||'')==='أخرى'?'on':''}" style="padding:2px 6px;font-size:10.5px;line-height:1.6;border-width:1px;white-space:nowrap" onclick="npvWhenSet(${i},'أخرى')">أخرى</button></div>
-  ${String(m.when||'')==='أخرى'?`<input class="fi" style="margin-top:5px;padding:8px 10px;font-size:13px" placeholder="اكتب إمتى" value="${esc(m.note||'')}" oninput="npvRx[${i}].note=this.value">`:(m.fixm&&m.note?`<div class="chiprow" style="margin-top:5px"><span class="chipbtn on" style="pointer-events:none">${esc(m.note)}</span></div>`:'')}${m.unv||''}</div>`).join('');
+  ${String(m.when||'')==='أخرى'?`<input class="fi" style="margin-top:5px;padding:8px 10px;font-size:13px" placeholder="اكتب إمتى" value="${esc(m.note||'')}" oninput="npvRx[${i}].note=this.value">`:(m.fixm&&m.note?`<div class="chiprow" style="margin-top:5px"><span class="chipbtn on" style="pointer-events:none">${esc(m.note)}</span></div>`:'')}${m.unv||''}${uncChipHTML(m.n)}</div>`).join('');
  setTimeout(npSafetyRefresh,0);
  drSoon();}
 function npChkToggle(id){
@@ -4858,10 +4869,11 @@ function _fw(){if(_fwMap)return _fwMap;_fwMap={};for(const d of DRUGS){const g=_
 function _gen(d){return d&&d.c&&d.c.includes(' | ')?d.c.replace(/ \[default, review\]/,'').split(' | ')[0]:'';}
 function _ings(g){return (g||'').toLowerCase().replace(/\[.*?\]/g,'').replace(/\(.*?\)/g,'').split('+').map(s=>s.trim()).filter(Boolean);}
 function drugIngs(name){ /* مصدر واحد للمادة الفعالة: قايمة الأدوية الأول، وبعدها اسم المادة نفسه. كل البلوكات بتسأل هنا */
+ if(drugUnconfirmed(name))return [];                 /* غير مؤكد = مفيش مطابقة تداخل ولا حمل */
  const l=ingList(name);if(l.length)return l;
  const k=nName(name);if(k&&DDI.idx&&DDI.idx.has(k))return [k];
  return [];}
-function drugItem(name){const l=drugIngs(name);if(l.length)return{label:name,ings:l,known:true};return textItem(name);}
+function drugItem(name){if(drugUnconfirmed(name))return{label:name,ings:[],known:true,unc:true};const l=drugIngs(name);if(l.length)return{label:name,ings:l,known:true};return textItem(name);}
 function textItem(chunk){const t=chunk.trim();const w=t.split(/[\s\-\/(]/)[0].toLowerCase();const m=_fw();
  if(m[w])return{label:t,ings:_ings(m[w]),known:true};
  const lc=t.toLowerCase();const hit=TAGS.some(([_,re])=>re.test(lc));
@@ -5165,6 +5177,7 @@ function mgPerDose(name,doseTxt){
  return null;}
 /* السطر اللي بيتعرض جنب كل دوا: mg/kg من الحساب — من غير أي حكم */
 function mgkgLine(name,doseTxt,w){
+ if(drugUnconfirmed(name))return '';
  if(!w)return '';
  const r=mgPerDose(name,doseTxt);if(!r)return '';
  return '≈ '+fmtNum(r.mg/w.kg)+' mg/kg ('+fmtNum(r.mg)+' mg ÷ '+fmtNum(w.kg)+' kg '+wtTag(w)+')';}
@@ -5387,6 +5400,7 @@ function formPickHTML(name){
    return '<button type="button" class="chipbtn" style="margin:3px 3px 0 0" onclick="useDrugForm(\''+a+'\',\''+b+'\')">'+esc(x.n)+'</button>'}).join('');
 }
 function syrLine(name,w){
+ if(drugUnconfirmed(name))return '';
  if(!w)return '';
  if(isAdult(w))return '<span style="color:#b45309">بالغ (١٥ سنة أو أكثر) — القواعد المسجلة كلها جرعات أطفال (مجم/كجم)، ومش هطبّق رقم أطفال على بالغ. جرعة البالغ من النشرة.</span>';
  if(noAge(w))return '<span style="color:#b45309">محتاج سن — من غير سن مفيش حساب جرعة أطفال</span>';
@@ -5463,6 +5477,7 @@ function dosesPerDay(f){
  return null;
 }
 function doseUnchecked(name,doseTxt,w){
+ if(drugUnconfirmed(name))return '';
  if(!String(doseTxt||'').trim())return '';
  const row=doseRuleFor(name);if(!row)return '';
  if(row.vial||isVial(name))return '';
@@ -5473,6 +5488,7 @@ function doseUnchecked(name,doseTxt,w){
  return '';
 }
 function doseVerdict(name,doseTxt,w,freq){
+ if(drugUnconfirmed(name))return null;
  const row=doseRuleFor(name);if(!row)return null;
  const a=ageNum(w);
  /* حد السن: مراجعة مش حكم «زائد» */
@@ -5632,12 +5648,63 @@ function freqChips5(sel,fn,ex){
  const btn=f=>`<button type="button" class="chipbtn ${f===selV?'on':''}" style="padding:4px 0;font-size:12.5px;min-width:30px;text-align:center;flex:0 0 auto" onclick="${fn}(${ex!==undefined?ex+',':''}'${f}')">${FREQ_SHORT[f]}</button>`;
  return `<div style="display:flex;gap:3px;flex:0 0 auto">${FREQS.map(btn).join('')}</div>`;
 }
+/* ---- دوا من روشتة لسه ماتأكدش: شريحة على الصف + تأكيد بضغطة ---- */
+let UNCDRUG='';
+function uncChipHTML(name){
+ const nm=String(name||'');
+ if(!nm||!drugUnconfirmed(nm))return '';
+ const id=nm.replace(/'/g,'');
+ let h='<div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn" style="background:#fff7ed;color:#7c2d12;border-color:#fcd34d;font-weight:700" onclick="uncDrugAsk(\''+id+'\')">من روشتة — محتاج تأكيد</button></div>';
+ if(UNCDRUG!==nm)return h;
+ const gens=uncGenerics();
+ h+='<div style="margin-top:6px;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:8px">'
+   +'<div style="font-size:12px;color:#7c2d12;margin-bottom:6px">المادة الفعالة لـ«'+esc(nm)+'» — اكتبها أو اختار من الموجود</div>'
+   +'<input class="fi" id="uncdrugq" list="uncdruglist" dir="ltr" autocomplete="off" placeholder="مثال: bisoprolol" style="font-size:13px">'
+   +'<datalist id="uncdruglist">'+gens.map(function(g){return '<option value="'+esc(g)+'">'}).join('')+'</datalist>'
+   +'<div style="display:flex;gap:6px;margin-top:6px">'
+   +'<button type="button" class="btn p" style="flex:1;padding:9px;font-size:12.5px" onclick="uncDrugSave(\''+id+'\')">تأكيد</button>'
+   +'<button type="button" class="btn s" style="flex:1;padding:9px;font-size:12.5px" onclick="uncDrugCancel()">إلغاء</button>'
+   +'</div></div>';
+ return h;
+}
+function uncGenerics(){
+ const out=[],seen={};
+ (DRUGS||[]).forEach(function(d){const g=drugGenericOf(d);if(!g||seen[nName(g)])return;seen[nName(g)]=1;out.push(g)});
+ out.sort();return out.slice(0,300);
+}
+function uncDrugAsk(name){UNCDRUG=String(name||'');uncDrugRefresh()}
+function uncDrugCancel(){UNCDRUG='';uncDrugRefresh()}
+function uncDrugRefresh(){
+ try{
+  const v=(view&&view.name)||'';
+  if(v==='rx'){try{rxRender()}catch(e){}}
+  else if(v==='visit'||v==='addpatient'){try{npvRxHTML()}catch(e){}}
+  else if(v==='edittpl'){try{renderEditTpl(TPLE_ID)}catch(e){}}
+  else if(v==='editvisit'){try{edRender()}catch(e){}}
+  else{try{renderSync()}catch(e){}}
+ }catch(e){}
+}
+async function uncDrugSave(name){
+ const el=document.getElementById('uncdrugq');
+ const g=String((el&&el.value)||'').trim();
+ if(!g){toast('اكتب المادة الفعالة الأول');if(el)el.focus();return}
+ try{
+  const r=await server('apiConfirmDrug',{name:name,generic:g});
+  const d=drugOfName(name);
+  if(d){d.c=String((r&&r.c)||g);d.u=String((r&&r.u)||'added-from-rx-confirmed');}
+  UNCDRUG='';
+  toast('اتأكد — دخل فحص التداخل والجرعات');
+  uncDrugRefresh();
+ }catch(e){
+  toast('مش قادر يأكد: '+((e&&e.message)||e),'err');
+ }
+}
 function drugRowHTML(c){
  const m=c.m,i=c.i,f=c.fn||{};
  const when=String(m.when||'');
  const chipOn=w=>`<button type="button" class="chipbtn ${when===w?'on':''}" style="padding:2px 6px;font-size:10.5px;line-height:1.6;border-width:1px;white-space:nowrap" onclick="${f.when}(${i},'${w}')">${w}</button>`;
  return `<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(c.title)}</div><div class="b">${esc(c.sub||'')}</div></div>
-  <button class="rm" onclick="${f.del}(${i})">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}
+  <button class="rm" onclick="${f.del}(${i})">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}${uncChipHTML(m.n)}
   <div class="chiprow" style="margin-top:6px;flex-wrap:nowrap;align-items:center;gap:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="${f.kind}(${i},'reg')">منتظم</button><button type="button" class="chipbtn ${m.tmp?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="${f.kind}(${i},'tmp')">مؤقت</button><span style="width:1px;height:20px;background:#d6e0e3;margin:0 3px;flex:0 0 auto"></span>${freqChips5(m.freq,f.freq,i)}</div>
   ${m.tmp?`<input class="fi" style="margin-top:5px;padding:8px 10px;font-size:13px" placeholder="المدة — مثال: 5 أيام" value="${esc(m.dur||'')}" oninput="${f.arr}[${i}].dur=this.value;${c.after||''}">`:''}
   <div class="chiprow" style="margin-top:5px;flex-wrap:nowrap;gap:4px;overflow-x:auto;scrollbar-width:none">${RXWHEN.map(chipOn).join('')}${chipOn('أخرى')}</div>
@@ -7189,7 +7256,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v215';
+const BUILD_TAG='v216';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
