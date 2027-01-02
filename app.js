@@ -1453,7 +1453,7 @@ function rxKindOf(txt){
  return {t:m[1].trim(),reg:m[2]==='\u0645\u0646\u062a\u0638\u0645',tmp:m[2]==='\u0645\u0624\u0642\u062a',dur:String(m[3]||'').trim()}}
 function rxKindTxt(x){
  if(!x)return '';
- if(x.reg)return ' \u2014 \u0645\u0646\u062a\u0638\u0645';
+ if(x.reg)return ' \u2014 \u0645\u0633\u062a\u0645\u0631';
  if(x.tmp)return ' \u2014 \u0645\u0624\u0642\u062a'+(String(x.dur||'').trim()?' '+String(x.dur).trim():'');
  return ''}
 function mergeMeds(base,names){
@@ -1618,7 +1618,7 @@ function fileMenu(code){
  const ov=document.createElement('div');ov.id='fmov';
  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center';
  ov.innerHTML=`<div style="background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:16px"><div style="font-weight:700;margin-bottom:10px">خيارات الملف — ${esc(p.name)}</div>
-  <button class="btn s" style="width:100%;margin-bottom:8px" id="fm-hx">التاريخ المرضي والعلاج المنتظم</button>
+  <button class="btn s" style="width:100%;margin-bottom:8px" id="fm-hx">التاريخ المرضي والعلاج المستمر</button>
   <button class="btn s" style="width:100%;margin-bottom:8px" id="fm-ch">الأمراض المزمنة</button>
   <button class="btn s" style="width:100%;margin-bottom:8px;color:#b00020" id="fm-del">🗑 حذف الملف نهائياً</button>
   <button class="btn s" style="width:100%" id="fm-x">إغلاق</button></div>`;
@@ -2154,7 +2154,7 @@ function padFieldsHTML(p,items,x,mode,inv){
   plan=[]; total=0;
   items.forEach((m)=>{
    const num='';                       /* بدون ترقيم — الاسم الإنجليزي شمال والتعليمات العربي يمين */
-   const ar=fnote(m);
+   const ar=padNote(m);
    const nameMax=ar?DW*0.62:DW;
    const nsz=fitU(num+m.n,nameMax,dfs,'400');
    const nw=mUnits(num+m.n,'400')/100*nsz;    /* عرض الاسم بالوحدات */
@@ -3437,8 +3437,8 @@ function npvRxHTML(){
  npvRx.forEach(rxWhenFix);
  el.innerHTML=npvRx.map((m,i)=>`<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(m.t)}</div>${(()=>{const l=mgkgLine(m.n,String(m.t).slice(String(m.n).length),_cw);return l?`<div class="b" dir="ltr" style="font-size:11.5px;color:#1d4ed8">${esc(l)}</div>`:''})()}${(()=>{const v=syrLine(m.n,_cw);return v?`<div class="b" style="font-size:11.5px;color:#0b6e5d">${v}</div>`:''})()}${(()=>{const dv=doseVerdict(m.n,String(m.t).slice(String(m.n).length),_cw,m.f);return dv?`<div class="sun" style="color:#b45309;font-weight:700">⚠ ${esc(dv.ar)}</div>`:''})()}${(()=>{const du=doseUnchecked(m.n,String(m.t).slice(String(m.n).length),_cw);return du?`<div class="sun" style="color:#7c2d12">${esc(du)}</div>`:''})()}</div>
   <button class="rm" onclick="npvRxDel(${i})">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}
-  <div class="chiprow" style="margin-top:6px;flex-wrap:nowrap;align-items:center;gap:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="npvKind(${i},'reg')">منتظم</button><button type="button" class="chipbtn ${m.tmp?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="npvKind(${i},'tmp')">مؤقت</button><span style="width:1px;height:20px;background:#d6e0e3;margin:0 3px;flex:0 0 auto"></span>${freqChipsHTML(m.freq,'npvFreqSet',i)}</div>
-  ${m.tmp?`<input class="fi" style="margin-top:5px;padding:8px 10px;font-size:13px" placeholder="المدة — مثال: 5 أيام" value="${esc(m.dur||'')}" oninput="npvRx[${i}].dur=this.value">`:''}
+  <div class="chiprow" style="margin-top:6px;flex-wrap:nowrap;align-items:center;gap:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="npvKind(${i},'reg')">مستمر</button><button type="button" class="chipbtn ${m.tmp?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="npvKind(${i},'tmp')">مؤقت</button><span style="width:1px;height:20px;background:#d6e0e3;margin:0 3px;flex:0 0 auto"></span>${freqChipsHTML(m.freq,'npvFreqSet',i)}</div>
+  ${m.tmp?durHTML(m,i,'npvRx','try{vAutoSoon()}catch(e){}'):''}
   <div class="chiprow" style="margin-top:5px;flex-wrap:nowrap;gap:4px;overflow-x:auto">${RXWHEN.map(w=>`<button type="button" class="chipbtn ${String(m.when||'')===w?'on':''}" style="padding:2px 6px;font-size:10.5px;line-height:1.6;border-width:1px;white-space:nowrap" onclick="npvWhenSet(${i},'${w}')">${w}</button>`).join('')}<button type="button" class="chipbtn ${String(m.when||'')==='أخرى'?'on':''}" style="padding:2px 6px;font-size:10.5px;line-height:1.6;border-width:1px;white-space:nowrap" onclick="npvWhenSet(${i},'أخرى')">أخرى</button></div>
   ${String(m.when||'')==='أخرى'?`<input class="fi" style="margin-top:5px;padding:8px 10px;font-size:13px" placeholder="اكتب إمتى" value="${esc(m.note||'')}" oninput="npvRx[${i}].note=this.value">`:(m.fixm&&m.note?`<div class="chiprow" style="margin-top:5px"><span class="chipbtn on" style="pointer-events:none">${esc(m.note)}</span></div>`:'')}${m.unv||''}${uncChipHTML(m.n)}</div>`).join('');
  setTimeout(npSafetyRefresh,0);
@@ -3586,7 +3586,7 @@ function npMedWhenSet(i,w){const m=npItems[i];if(!m)return;
 function npMedDel(i){npItems.splice(i,1);npMedsHTML();}
 function npMedsHTML(){
  const el=document.getElementById('npmedslist');if(!el)return;setTimeout(npSafetyRefresh,0);
- el.innerHTML=npItems.map(function(m,i){return drugRowHTML({m:m,i:i,title:m.n,sub:[m.d,m.f].filter(Boolean).join(' · '),fn:{del:'npMedDel',freq:'npMedFreqSet',kind:'npMedKind',when:'npMedWhenSet',arr:'npItems'}})}).join('')||'<div class="empty" style="padding:10px">مفيش علاج منتظم — اختار من القايمة فوق</div>';
+ el.innerHTML=npItems.map(function(m,i){return drugRowHTML({m:m,i:i,title:m.n,sub:[m.d,m.f].filter(Boolean).join(' · '),fn:{del:'npMedDel',freq:'npMedFreqSet',kind:'npMedKind',when:'npMedWhenSet',arr:'npItems'}})}).join('')||'<div class="empty" style="padding:10px">مفيش علاج مستمر — اختار من القايمة فوق</div>';
  drSoon();}
 /* ---- العلاج المنتظم: اختيار من القاعدة، والنص الحر باقي متاح ----
    بيشتغل في شاشة الزيارة (#vmeds) وفي ملف المريض (#medstxt) بنفس السلوك.
@@ -3613,7 +3613,7 @@ function msDrop(tk,line){
  el.value=keep.join('\n');
  MSPICK[tk].delete(key);
  try{el.dispatchEvent(new Event('input',{bubbles:true}))}catch(e){}
- msChips(tk);toast('اتشال من العلاج المنتظم');
+ msChips(tk);toast('اتشال من العلاج المستمر');
 }
 function msSearch(tk,q){
  const l=document.getElementById(MS[tk].list);if(!l)return;q=String(q||'').trim();
@@ -3635,7 +3635,7 @@ function msPick(tk,i){
   el.value=(cur?cur+'\n':'')+line;
   MSPICK[tk].set(key,line);
   try{el.dispatchEvent(new Event('input',{bubbles:true}))}catch(e){}
-  toast('اتضاف للعلاج المنتظم: '+line);
+  toast('اتضاف للعلاج المستمر: '+line);
  }else{toast('الدوا ده مكتوب في البند أصلاً')}
  msChips(tk);
  const l=document.getElementById(MS[tk].list),q=document.getElementById(MS[tk].inp);
@@ -3943,7 +3943,7 @@ function renderPatient(code,clinic){
  const hxMeds=curMedsFromHx(p);
  const medsShown=String(p.meds||'').trim()||hxMeds;
  const medsAll=allV.map(x=>({d:x.v.d,k:x.k,t:medsOf(x.v)})).filter(x=>x.t&&x.t!==medsShown);
- const medsBlock=(medsShown||medsAll.length)?`<div class="sec">العلاج المنتظم</div><div class="visit">
+ const medsBlock=(medsShown||medsAll.length)?`<div class="sec">العلاج المستمر</div><div class="visit">
   ${medsShown?`<div class="row" id="medsrow" onclick="go('edithx','${p.code}')" style="cursor:pointer"><b>العلاج الحالي:</b>${String(p.meds||'').trim()?'':' <span style="font-size:11px;color:#8a6d1b">(مكتوب في التاريخ المرضي عند الاستيراد)</span>'}<br><span dir="ltr">${esc(medsShown)}</span></div>`:''}
   ${(hxMeds&&String(p.meds||'').trim()&&hxMeds!==String(p.meds||'').trim())?`<div class="row" style="font-size:12.5px;color:#8a6d1b"><b>من التاريخ المرضي عند الاستيراد:</b> <span dir="ltr">${esc(hxMeds)}</span></div>`:''}
   ${medsAll.length?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">العلاج في الزيارات السابقة (${medsAll.length})</summary>${medsAll.map(x=>`<div class="row" style="margin-top:6px"><b>${fD(x.d)}:</b><br><span dir="ltr">${esc(x.t)}</span></div>`).join('')}</details>`:''}
@@ -4036,7 +4036,7 @@ function renderVisitForm(code){
  <div id="npvrxlist" style="margin-top:6px"></div>
  <div id="vsafe"></div>
  <div id="vddi"></div>
- <label class="fl">العلاج المنتظم (اختار من القايمة — أو اكتب بنفسك تحت)</label>
+ <label class="fl">العلاج المستمر (اختار من القايمة — أو اكتب بنفسك تحت)</label>
  <div class="dd inline"><input class="fi" id="vmedsq" placeholder="اسم الدوا أو المادة الفعالة…" oninput="vMedsSearch(this.value)" onfocus="vMedsFocus()" onblur="vMedsBlur()" autocomplete="off">
   <div class="ddlist" id="vmedsl" style="display:none"></div></div>
  <textarea class="fi" id="vmeds" dir="ltr" style="margin-top:8px" placeholder="كل دوا في سطر — أو اكتب نص حر زي الأول">${esc(p.meds||'')}</textarea>
@@ -4606,15 +4606,17 @@ function evLineToItem(line){
  const k=raw.indexOf(' — ');
  if(k>=0){nm=raw.slice(0,k).trim();rest=raw.slice(k+3).trim()}
  let reg=false,tmp=false,dur='';
- if(/ — منتظم$/.test(raw)){reg=true;nm=nm.replace(/ — منتظم$/,'').trim()}
+ if(/ — (منتظم|مستمر)$/.test(raw)){reg=true;nm=nm.replace(/ — (منتظم|مستمر)$/,'').trim();rest=rest.replace(/\s*[—\u2014-]\s*(منتظم|مستمر)\s*$/,'').trim()}
+ const _mt=rest.match(/\s*[—\u2014-]\s*مؤقت\s*(.*)$/);
+ if(_mt){tmp=true;dur=(_mt[1]||'').trim();rest=rest.slice(0,_mt.index).trim()}
  const mt=rest.match(/^مؤقت\s*(.*)$/);
  const parts=rest.split('،').map(function(x){return x.trim()}).filter(Boolean);
  let freq=parts[0]||'',when='',note='';
- if(/^(منتظم|مؤقت)/.test(freq)){freq=''}
+ if(/^(منتظم|مستمر|مؤقت)/.test(freq)){freq=''}
  const wparts=parts.slice(freq?1:0);
  if(mt){tmp=true;dur=mt[1]||''}
  wparts.forEach(function(w){
-  if(w==='منتظم'){reg=true;return}
+  if(w==='منتظم'||w==='مستمر'){reg=true;return}
   if(/^مؤقت/.test(w)){tmp=true;dur=w.replace(/^مؤقت\s*/,'');return}
   if(RXWHEN.indexOf(w)>=0){when=w;return}
   note=note?note+'، '+w:w;
@@ -4672,7 +4674,7 @@ function renderEditVisit(arg){
  <div id="edrxlist"></div>
  <textarea class="fi" id="evrx" dir="ltr" style="display:none">${esc(rx||'')}</textarea>
  <button type="button" class="btn p" id="evrxbtn" style="width:100%;margin-top:8px;padding:14px;font-size:15px;font-weight:800" onclick="evOpenRx()">🖨 طباعة الروشتة</button>
- <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">يفتح الروشتة بأدوية الزيارة دي ويطبعها على الباد</div>${T('evmeds','العلاج المنتظم (بيتحدّث في ملف المريض)',vm0,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}<div id="attbox-${v.id}"></div>
+ <div style="font-size:11.5px;color:#5b6b7c;text-align:center;margin-top:4px">يفتح الروشتة بأدوية الزيارة دي ويطبعها على الباد</div>${T('evmeds','العلاج المستمر (بيتحدّث في ملف المريض)',vm0,1)}${T('evplan','Plan — الخطة',pm?pm[1].trim():'')}${T('evn','ملاحظات',rest)}<div id="attbox-${v.id}"></div>
  <div style="height:6px"></div>
  <button class="btn s" id="asundo" style="display:none;width:100%;margin-bottom:8px" onclick="asUndo()">رجّع الزيارة الأصلية</button>
  <button class="btn p" style="width:100%" onclick="go('patient','${p.code}')">تم</button>`;
@@ -4705,10 +4707,10 @@ function renderEditVisit(arg){
 /* ================= EDIT HISTORY ================= */
 function renderEditHx(code){
  const p=findPatient(code);
- setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">التاريخ المرضي والأدوية المنتظمة</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}</div></div>`);
+ setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">التاريخ المرضي والأدوية المستمرة</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}</div></div>`);
  app.innerHTML=`
  <label class="fl">التاريخ المرضي (طبي / جراحي)</label><textarea class="fi" id="ehx" placeholder="مثال: قسطرة قلب 2022. لا حساسية دوائية معروفة.">${esc(p.hx||'')}</textarea>
- <label class="fl">الأدوية المنتظمة عليها</label><textarea class="fi" id="emeds" dir="ltr" placeholder="Mellitofix Met 12.5/1000 1*2 + Erastapex Co 20/5 1*1">${esc(p.meds||'')}</textarea>
+ <label class="fl">الأدوية المستمرة عليها</label><textarea class="fi" id="emeds" dir="ltr" placeholder="Mellitofix Met 12.5/1000 1*2 + Erastapex Co 20/5 1*1">${esc(p.meds||'')}</textarea>
  <div class="empty" style="padding:2px 0 6px">بيتحفظ لوحده أثناء الكتابة. بتتعدل بس لما العلاج يتغير، والتقرير بياخدها تلقائياً.</div>
  <button class="btn s" id="asundo" style="display:none;width:100%;margin-bottom:8px" onclick="asUndo()">↩ تراجع</button>
  <div style="height:6px"></div>
@@ -5962,8 +5964,8 @@ function drugRowHTML(c){
  const chipOn=w=>`<button type="button" class="chipbtn ${when===w?'on':''}" style="padding:2px 6px;font-size:10.5px;line-height:1.6;border-width:1px;white-space:nowrap" onclick="${f.when}(${i},'${w}')">${w}</button>`;
  return `<div class="rxitem" style="display:block"><div style="display:flex;gap:8px;align-items:center"><div class="tx"><div class="a">${esc(c.title)}</div><div class="b">${esc(c.sub||'')}</div></div>
   <button class="rm" onclick="${f.del}(${i})">✕</button></div>${m.unc?'<div class="chiprow" style="margin-top:6px"><span class="chipbtn on" style="pointer-events:none;background:#fff7ed;color:#7c2d12">غير مصنف — ضيفله generic في تاب Drugs</span></div>':''}${uncChipHTML(m.n)}
-  <div class="chiprow" style="margin-top:6px;flex-wrap:nowrap;align-items:center;gap:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="${f.kind}(${i},'reg')">منتظم</button><button type="button" class="chipbtn ${m.tmp?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="${f.kind}(${i},'tmp')">مؤقت</button><span style="width:1px;height:20px;background:#d6e0e3;margin:0 3px;flex:0 0 auto"></span>${freqChips5(m.freq,f.freq,i)}</div>
-  ${m.tmp?`<input class="fi" style="margin-top:5px;padding:8px 10px;font-size:13px" placeholder="المدة — مثال: 5 أيام" value="${esc(m.dur||'')}" oninput="${f.arr}[${i}].dur=this.value;${c.after||''}">`:''}
+  <div class="chiprow" style="margin-top:6px;flex-wrap:nowrap;align-items:center;gap:6px"><button type="button" class="chipbtn ${m.reg?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="${f.kind}(${i},'reg')">مستمر</button><button type="button" class="chipbtn ${m.tmp?'on':''}" style="padding:4px 10px;font-size:11.5px" onclick="${f.kind}(${i},'tmp')">مؤقت</button><span style="width:1px;height:20px;background:#d6e0e3;margin:0 3px;flex:0 0 auto"></span>${freqChips5(m.freq,f.freq,i)}</div>
+  ${m.tmp?durHTML(m,i,f.arr,c.after||''):''}
   <div class="chiprow" style="margin-top:5px;flex-wrap:nowrap;gap:4px;overflow-x:auto;scrollbar-width:none">${RXWHEN.map(chipOn).join('')}${chipOn('أخرى')}</div>
   ${when==='أخرى'?`<input class="fi" style="margin-top:5px;padding:8px 10px;font-size:13px" placeholder="اكتب إمتى" value="${esc(m.note||'')}" oninput="${f.arr}[${i}].note=this.value;${c.after||''}">`:''}
   ${c.warn||''}</div>`;
@@ -5980,7 +5982,52 @@ function drugLineOf(m){
 function rxWhenTxt(m){
  const w=String((m&&m.when)||'').trim();
  if(w&&w!=='أخرى')return w;
- return String((m&&m.note)||'').trim();
+ /* الملاحظة القديمة ممكن يكون فيها « — منتظم/مستمر» أو « — مؤقت …» ملزوقة — بتتشال قبل الطباعة */
+ return String((m&&m.note)||'').trim()
+  .replace(/\s*[—\u2014-]\s*(منتظم|مستمر)\s*$/,'')
+  .replace(/\s*[—\u2014-]\s*مؤقت.*$/,'').trim();
+}
+/* اللي بيتطبع على الباد مع الدوا: الساعات، الإمتى، وبعدهم الحالة (مستمر / مؤقت — لمدة …) */
+const DUR_UNITS=[['d','أيام'],['w','أسابيع'],['m','شهور']];
+function durWord(u){return u==='m'?'شهور':(u==='w'?'أسابيع':'أيام')}
+function durParse(dur){
+ const t=String(dur||'').trim();
+ if(!t)return {n:'',u:'d'};
+ const m=t.match(/^(\d+|[\u0660-\u0669]+)\s*(يوم|أيام|شهر|شهور|أسبوع|أسابيع)?/);
+ if(m&&m[1]){const w=m[2]||'';
+  /* الجمع مش بيحتوي المفرد (شهور/أسابيع) — المقارنة بالكلمة نفسها */
+  return {n:m[1],u:(w==='شهر'||w==='شهور')?'m':((w==='أسبوع'||w==='أسابيع')?'w':'d')}}
+ return {n:t,u:'d'};
+}
+function durCompose(n,u){
+ /* الرقم بس اللي بيتخزن: لو اتكتب معاه وحدة (7 أيام) أو حروف، بتتشال — الوحدة بتيجي من القايمة */
+ const t=String(n==null?'':n).trim();
+ const m=t.match(/^(\d+|[\u0660-\u0669]+)/);
+ if(!m)return '';
+ return m[1]+' '+durWord(u);
+}
+function durHTML(m,i,arrExpr,after){
+ const d=durParse(m.dur);
+ const tail=after?after:'';
+ /* الارتفاع مقفول على 42px = ارتفاع خانة المدة القديمة (37px) + المسافة اللي كان سطر النص بياخدها تحتها،
+    عشان صف الدوا يفضل بنفس ارتفاعه بالظبط بعد ما بقى فيهم رقم + وحدة */
+ return `<div style="display:flex;gap:6px;margin-top:5px;align-items:stretch;height:42px;box-sizing:border-box">
+  <input class="fi" style="flex:1;margin:0;padding:8px 10px;font-size:13px;box-sizing:border-box" inputmode="numeric" placeholder="المدة" value="${esc(d.n)}"
+   oninput="${arrExpr}[${i}].dur=durCompose(this.value,this.nextElementSibling.value);${tail}">
+  <select class="fi" style="flex:0 0 104px;margin:0;padding:8px 6px;font-size:13px;box-sizing:border-box"
+   onchange="${arrExpr}[${i}].dur=durCompose(this.previousElementSibling.value,this.value);${tail}">
+   ${DUR_UNITS.map(function(u){return `<option value="${u[0]}" ${d.u===u[0]?'selected':''}>${u[1]}</option>`}).join('')}
+  </select></div>`;
+}
+function padKindTxt(m){
+ if(!m)return '';
+ if(m.reg)return 'مستمر';
+ if(m.tmp){const d=String(m.dur||'').trim();return 'مؤقت — لمدة'+(d?' '+d:'')}
+ return '';
+}
+function padNote(m){
+ const a=[String(fnote(m)||'').trim(),padKindTxt(m)].filter(Boolean);
+ return a.join('، ');
 }
 /* الزيارة أو القالب القديم معندهمش when — بنستنتجه من الملاحظة المكتوبة */
 function rxWhenFix(m){
@@ -7556,7 +7603,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v220';
+const BUILD_TAG='v221';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
