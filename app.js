@@ -5649,12 +5649,16 @@ function freqChips5(sel,fn,ex){
  return `<div style="display:flex;gap:3px;flex:0 0 auto">${FREQS.map(btn).join('')}</div>`;
 }
 /* ---- دوا من روشتة لسه ماتأكدش: شريحة على الصف + تأكيد بضغطة ---- */
-let UNCDRUG='';
+let UNCDRUG='',UNC_NOFN=false;
+/* السيرفر اللي لسه مبيعرفش apiConfirmDrug: الشارة بتفضل، والتأكيد بيقول «هيتفعّل بعد تحديث السيرفر»
+   بدل ما يطلع خطأ في وسط العيادة. */
+function uncNoFn(){try{if(UNC_NOFN)return true;const n=(typeof attVerNum==='function')?attVerNum():0;return n>0&&n<45}catch(e){return UNC_NOFN}}
 function uncChipHTML(name){
  const nm=String(name||'');
  if(!nm||!drugUnconfirmed(nm))return '';
  const id=nm.replace(/'/g,'');
  let h='<div class="chiprow" style="margin-top:6px"><button type="button" class="chipbtn" style="background:#fff7ed;color:#7c2d12;border-color:#fcd34d;font-weight:700" onclick="uncDrugAsk(\''+id+'\')">من روشتة — محتاج تأكيد</button></div>';
+ if(uncNoFn())return h+'<div style="font-size:11.5px;color:#8a6410;margin-top:4px">هيتفعّل بعد تحديث السيرفر</div>';
  if(UNCDRUG!==nm)return h;
  const gens=uncGenerics();
  h+='<div style="margin-top:6px;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:8px">'
@@ -5672,7 +5676,7 @@ function uncGenerics(){
  (DRUGS||[]).forEach(function(d){const g=drugGenericOf(d);if(!g||seen[nName(g)])return;seen[nName(g)]=1;out.push(g)});
  out.sort();return out.slice(0,300);
 }
-function uncDrugAsk(name){UNCDRUG=String(name||'');uncDrugRefresh()}
+function uncDrugAsk(name){if(uncNoFn()){toast('هيتفعّل بعد تحديث السيرفر');return}UNCDRUG=String(name||'');uncDrugRefresh()}
 function uncDrugCancel(){UNCDRUG='';uncDrugRefresh()}
 function uncDrugRefresh(){
  try{
@@ -5696,7 +5700,9 @@ async function uncDrugSave(name){
   toast('اتأكد — دخل فحص التداخل والجرعات');
   uncDrugRefresh();
  }catch(e){
-  toast('مش قادر يأكد: '+((e&&e.message)||e),'err');
+  const m=String((e&&e.message)||e);
+  if(m.indexOf('UNKNOWN_FN')>=0){UNC_NOFN=true;UNCDRUG='';uncDrugRefresh();toast('هيتفعّل بعد تحديث السيرفر');return}
+  toast('مش قادر يأكد: '+m,'err');
  }
 }
 function drugRowHTML(c){
