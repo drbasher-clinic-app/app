@@ -1070,22 +1070,100 @@ async function syncNewQ(){
   for(const it of NEWQ.slice()){
    if(it.status==='conflict')continue;                    /* مستني قرار — مفيش محاولة تانية */
    try{
-    const np=await api('apiAddPatient',[it.clinic,{code:it.code,name:it.name,age:it.age,addr:it.addr,hx:it.hx,meds:it.meds,chronic:it.chronic||[],dupOk:true}]);
-    if(np){
+    const np0=await api('apiAddPatient',[it.clinic,{code:it.code,name:it.name,age:it.age,addr:it.addr,hx:it.hx,meds:it.meds,chronic:it.chronic||[],dupOk:true}]);
+    if(np0){
+     /* السيرفر بيرجّع الملف الموجود لو نفس الكود ونفس الاسم (addPatient_ idempotent):
+        بنضيف عليه اللي اتكتب على الموبايل قبل ما نشيل العنصر من الطابور — مفيش حاجة بتضيع */
+     let np=np0,merged=false;
+     try{if(npNeedsMerge(np0,it)){const m2=await npMergeInto(it,np0);if(m2&&m2.visits){np=m2;merged=true}}}catch(_){}
      NEWQ=NEWQ.filter(x=>x.nid!==it.nid);await newqSave();
      replacePatient(np);
      try{await KV.set('db',DB)}catch(e){}
-     toast('اترفع ملف '+String(it.name||it.code));
+     toast(merged?('اتفتح الملف الموجود '+it.code+' — اللي كتبته اتضاف عليه'):('اترفع ملف '+String(it.name||it.code)));
     }
    }catch(e){
     if(e.code==='OFFLINE'){break}
     if(e.code==='AUTH'){it.err=e.message;await newqSave();break}
-    if(/مستخدم بالفعل|كان مستخدم|كود/i.test(String(e.message||''))){it.status='conflict';it.err=e.message;}
-    else{it.status='error';it.err=e.message;}
+    /* الكود بقى مستخدم على السيرفر (تسجيل تليجرام/جهاز تاني): بنشوف صاحبه مين قبل أي حكم */
+    if(/مستخدم بالفعل|كان مستخدم/i.test(String(e.message||''))){
+     let rr='conflict';
+     try{rr=await npResolveTaken(it)}catch(_){rr='conflict'}
+     if(rr==='merged')continue;
+     if(rr==='retry'){it.status='pending';it.err='';await newqSave();break}
+     if(!it.err)it.err=e.message;
+     continue;
+    }
+    it.status='error';it.err=e.message;
     await newqSave();
    }
   }
  }finally{newqSyncing=false;renderSync();try{syncQueue();eqFlush()}catch(e){}}
+}
+/* ================= كود بقى مستخدم على السيرفر والملف جاي من الموبايل =================
+   نفس الاسم = نفس العيان: بنفتح الملف الموجود ونضيف عليه اللي اتكتب على الموبايل — مفيش مريض جديد ومفيش كتابة فوق حد.
+   اسم مختلف = وقفة: بنعرض الاسمين والكود وصاحب القرار هو. مفيش دمج ومفيش مسح ومفيش last-write-wins. */
+async function npFreshPatients(){
+ const nd=await api('apiInitLight');
+ if(!nd||!nd.patients)throw apiErr('رد غير مفهوم من السيرفر','SERVER');
+ return nd.patients;
+}
+function npMergeText(a,b){                     /* نصّين: بنحتفظ بالاتنين سطر ورا سطر، من غير تكرار */
+ const A=String(a==null?'':a).trim(),B=String(b==null?'':b).trim();
+ if(!B)return A;if(!A)return B;
+ const have=new Set(A.split('\n').map(function(x){return nName(x)}));
+ const add=B.split('\n').filter(function(x){return x.trim()&&!have.has(nName(x))});
+ return add.length?A+'\n'+add.join('\n'):A;
+}
+function npMergeChronic(a,b){                  /* الأمراض المزمنة: اتحاد — مفيش بند بيتشال */
+ const out=(Array.isArray(a)?a.slice():[]);
+ const seen=new Set(out.map(function(x){return nName((x&&x.n)||x||'')}));
+ (Array.isArray(b)?b:[]).forEach(function(x){const k=nName((x&&x.n)||x||'');if(k&&!seen.has(k)){seen.add(k);out.push(x)}});
+ return out;
+}
+function npNeedsMerge(sp,it){                    /* الملف اللي رجع من السيرفر فيه حاجة أقل من اللي على الموبايل؟ */
+ const t=function(v){return String(v==null?'':v).trim()};
+ if(nName(sp.name)!==nName(it.name))return false;
+ if(t(it.hx)&&npMergeText(sp.hx,it.hx)!==t(sp.hx))return true;
+ if(t(it.meds)&&npMergeText(sp.meds,it.meds)!==t(sp.meds))return true;
+ if(t(it.age)&&t(sp.age)!==t(it.age))return true;
+ if(t(it.addr)&&t(sp.addr)!==t(it.addr))return true;
+ const ch=npMergeChronic(sp.chronic,it.chronic);
+ if(JSON.stringify(ch)!==JSON.stringify(sp.chronic||[]))return true;
+ return false;
+}
+async function npMergeInto(it,sp){
+ const f={},cur={hx:String(sp.hx==null?'':sp.hx).trim(),meds:String(sp.meds==null?'':sp.meds).trim()};
+ const hx=npMergeText(cur.hx,it.hx);if(hx!==cur.hx)f.hx=hx;
+ const meds=npMergeText(cur.meds,it.meds);if(meds!==cur.meds)f.meds=meds;
+ if(!String(sp.age||'').trim()&&String(it.age||'').trim())f.age=String(it.age).trim();
+ if(!String(sp.addr||'').trim()&&String(it.addr||'').trim())f.addr=String(it.addr).trim();
+ const ch=npMergeChronic(sp.chronic,it.chronic);if(JSON.stringify(ch)!==JSON.stringify(sp.chronic||[]))f.chronic=ch;
+ /* حاجة مختلفة في الاتنين: بتتكتب في التاريخ المرضي بدل ما تضيع */
+ const notes=[];
+ if(String(sp.age||'').trim()&&String(it.age||'').trim()&&String(sp.age).trim()!==String(it.age).trim())notes.push('(من تسجيل الموبايل: السن '+String(it.age).trim()+')');
+ if(String(sp.addr||'').trim()&&String(it.addr||'').trim()&&String(sp.addr).trim()!==String(it.addr).trim())notes.push('(من تسجيل الموبايل: '+String(it.addr).trim()+')');
+ if(notes.length){f.hx=npMergeText(f.hx!==undefined?f.hx:cur.hx,notes.join('\n'))}
+ let np=sp;
+ if(Object.keys(f).length){const r=await api('apiUpdatePatient',[it.clinic,it.code,f]);if(r&&r.visits)np=r}
+ return np;
+}
+async function npResolveTaken(it){
+ const list=await npFreshPatients();
+ const sp=(list||[]).filter(function(p){return p.clinic===it.clinic&&nCode(p.code)===nCode(it.code)})[0];
+ if(!sp){it.status='conflict';it.err='الكود '+it.code+' مستخدم على السيرفر — محتاج قرار';await newqSave();return 'conflict'}
+ if(nName(sp.name)===nName(it.name)){          /* نفس العيان: نفتح ملفه ونضيف عليه */
+  const np=await npMergeInto(it,sp);
+  NEWQ=NEWQ.filter(function(x){return x.nid!==it.nid});await newqSave();
+  replacePatient(np);try{await KV.set('db',DB)}catch(e){}
+  toast('اتفتح الملف الموجود '+it.code+' — اللي كتبته اتضاف عليه');
+  try{syncQueue()}catch(e){}
+  return 'merged';
+ }
+ it.status='conflict';
+ it.err='الكود '+it.code+' مستخدم لمريض تاني — '+String(sp.name||'');
+ it.owner={code:sp.code,name:sp.name,age:sp.age,addr:sp.addr,clinic:sp.clinic};
+ await newqSave();
+ return 'conflict';
 }
 async function api(fn,args,ms){
  if(!API_URL)throw apiErr('التطبيق لسه مش متوصل بالسيرفر','NOCFG');
@@ -1118,6 +1196,9 @@ async function syncQueue(){
  try{
   for(const q of QUEUE.slice()){
    if(q.delPending)continue;                             /* زيارة في نافذة التراجع — متترفعش وهي بتتمسح */
+   /* ملفه لسه في طابور الملفات الجديدة: الزيارة بتستنى لحد ما الملف يترفع،
+      عشان ما تتحطش على ملف مريض تاني شايل نفس الكود */
+   if(NEWQ.some(function(x){return x.clinic===q.clinic&&nCode(x.code)===nCode(q.code)}))continue;
    if(!q.visitDone&&visitEmptyQ(q.v)){                   /* زيارة فاضية: تتشال من الطابور بدل ما تفضل ترفض */
     QUEUE=QUEUE.filter(x=>x.cvid!==q.cvid);await queueSave();continue;
    }
@@ -1409,6 +1490,14 @@ function drCapture(k){
   if(el.type==='checkbox'||el.type==='radio')o.checks[el.id]=el.checked;else o.vals[el.id]=el.value;});
  DRAFTS[k]=o;drSave();}
 function drClear(k){if(DRAFTS[k]){delete DRAFTS[k];drSave()}}
+/* مسودة ملف اتحفظ خلاص (الكود والاسم بقوا في الملفات): تتمسح قبل ما تترجّع — «ملف جديد» بيفتح فاضي */
+function npDraftGuard(k){
+ const o=DRAFTS[k];if(!o||!o.vals)return;
+ const c=String(o.vals.npcode||'').trim().toUpperCase(),n=nName(o.vals.npname||'');
+ if(!c||!n)return;
+ const hit=DB.patients.filter(function(p){return nCode(p.code)===nCode(c)})[0];
+ if(hit&&nName(hit.name)===n){delete DRAFTS[k];drSave();}
+}
 function drRestore(k){
  const o=DRAFTS[k];if(!o)return;
  Object.keys(o.checks||{}).forEach(id=>{const el=document.getElementById(id);if(el&&el.checked!==!!o.checks[id]){el.checked=!!o.checks[id];el.dispatchEvent(new Event('change',{bubbles:true}))}});
@@ -1496,7 +1585,7 @@ function showPending(){
  const erows=EDITS.map(it=>{const p=findPatient(it.code,it.clinic);return `<div class="pr"><b>${esc(p?p.name:it.code)}</b> <span dir="ltr">${esc(it.code)}</span> — تعديل ${it.kind==='visit'?'زيارة':'بيانات'}<br><small>${it.status==='blocked'?'⛔ '+esc(it.err||'موقوف'):it.status==='error'?'⚠ '+esc(it.err||'خطأ'):'⏳ في انتظار الحفظ'}</small>
   <div style="display:flex;gap:6px;margin-top:6px"><button class="btn s" style="flex:0 0 auto;font-size:11.5px;padding:5px 9px" onclick="pendDropE('${it.eid}')">مسح العنصر</button></div></div>`});
  const nrows=NEWQ.map(it=>`<div class="pr"><b>${esc(it.name||it.code)}</b> <span dir="ltr">${esc(it.code)}</span> — ملف جديد<br><small>${it.status==='conflict'?'⛔ '+esc(it.err||'الكود مستخدم لمريض تاني'):it.status==='error'?'⚠ '+esc(it.err||'خطأ'):'⏳ في انتظار الرفع'}</small>
-  <div style="display:flex;gap:6px;margin-top:6px"><button class="btn s" style="flex:0 0 auto;font-size:11.5px;padding:5px 9px" onclick="pendDropN('${it.nid}')">مسح العنصر</button></div></div>`);
+  <div style="display:flex;gap:6px;margin-top:6px">${it.status==='conflict'?`<button class="btn p" style="flex:1;font-size:11.5px;padding:5px 9px" onclick="cpOpen('${it.nid}')">مين صاحب الكود؟</button>`:''}<button class="btn s" style="flex:0 0 auto;font-size:11.5px;padding:5px 9px" onclick="pendDropN('${it.nid}')">مسح العنصر</button></div></div>`);
  ov.innerHTML=`<div class="box"><h3>عناصر في انتظار الرفع (${QUEUE.length+EDITS.length+NEWQ.length})</h3>${nrows.join('')+rows.join('')+erows.join('')}<div class="bt"><button class="btn p" id="pr-retry">إعادة المحاولة</button><button class="btn s" id="pr-exp">نسخ احتياطي كنص</button><button class="btn s" id="pr-x">إغلاق</button></div><small>العناصر دي محفوظة على الموبايل ومش هتتمسح إلا لما السيرفر يأكد استلامها.</small></div>`;
  document.body.appendChild(ov);
  document.getElementById('pr-x').onclick=()=>ov.remove();
@@ -2610,6 +2699,7 @@ function render(){asFlush();fab.style.display='none';fab.innerHTML='';padPrint.i
  else if(view.name==='report')renderReport(view.code,view.clinic);
  else if(view.name==='edithx')renderEditHx(view.code);
  else if(view.name==='editcode')renderEditCode(view.code);
+ else if(view.name==='codepick')renderCodepick(view.code);
  else if(view.name==='editvisit')renderEditVisit(view.code);
  else if(view.name==='mydrugs')renderMyDrugs();
  else if(view.name==='dupq')renderDupQ();
@@ -3213,7 +3303,7 @@ function renderAddPatient(code){
  npChRender();
  npItems=[];npMedsHTML();npvRx=[];npvRxHTML();invInit('npvinv');npChTxLines();npMoreSync();
  npDupCodeAck=false;NPC=null;const ep=code?findPatient(code):null;if(ep)npCompleteSetup(ep);
- drRestore('addpatient:'+(NPC||'new'));
+ try{npDraftGuard('addpatient:'+(NPC||'new'))}catch(e){}drRestore('addpatient:'+(NPC||'new'));
  /* زرار الطباعة الثابت تحت — نفس زرار شاشة الزيارة، عشان يقدر يطبع الروشتة وهو بيسجل الملف الجديد */
  fab.style.display='flex';fab.style.flexWrap='nowrap';
  fab.innerHTML=`<button class="btn p" id="nprxbtn" style="flex:1;padding:14px;font-size:15px;font-weight:800" onclick="npOpenRx()">🖨 طباعة الروشتة</button>`;}
@@ -3817,7 +3907,7 @@ function renderPatient(code,clinic){
   <div style="font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px">باقي التاريخ (عمليات / تاريخ عائلي / حساسية)</div>
   ${hxBlock}`:''}</div>`:'';
  const chHost=hasCh?'':'<div id="chronicbox" style="display:none"></div>';
- app.innerHTML=summary+firstCard+pregBlock+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
+ app.innerHTML=pSaveBar(p)+summary+firstCard+pregBlock+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
  (visits.map((v,i)=>`<div class="visit" id="vcard-${p.visits.indexOf(v)}">
    <div class="vd" onclick="go('editvisit','${p.code}|${p.visits.indexOf(v)}')" style="cursor:pointer">زيارة ${visits.length-i} — ${v.d?fD(v.d):'<span style="color:#b00020;font-weight:700">بدون تاريخ</span>'} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
    ${hasV(v.cc)?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
@@ -4599,11 +4689,111 @@ async function ecSave(code){
  if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='اضغط تاني للتأكيد: '+code+' ← '+n;return}
  b.disabled=true;
  try{
+  /* ملف لسه مش مرفوع (في طابور الرفع): الكود بيتغيّر على الموبايل بس.
+     نداء السيرفر هنا كان بيغيّر كود ملف مريض تاني بيشيل نفس الكود — ممنوع. */
+  const _pend=NEWQ.some(function(x){return x.clinic===p.clinic&&nCode(x.code)===nCode(p.code)});
+  if(_pend){
+   const old=String(p.code).toUpperCase();
+   NEWQ.forEach(function(x){if(x.clinic===p.clinic&&nCode(x.code)===nCode(old)){x.code=n;x.owner=null}});
+   QUEUE.forEach(function(q){if(q.clinic===p.clinic&&String(q.code).toUpperCase()===old)q.code=n});
+   EDITS.forEach(function(e2){if(e2.clinic===p.clinic&&String(e2.code).toUpperCase()===old)e2.code=n});
+   p.code=n;
+   await newqSave();await queueSave();await eqSave();
+   toast('تم تغيير الكود — هيتحفظ بالكود '+n);go('patient',n);return;
+  }
   if(isGAS){const np=await server('apiChangeCode',p.clinic,code,n);replacePatientByOld(p,np);}
   else{const old=p.code.toUpperCase();p.code=n;p.visits.forEach(v=>{if(v.id&&String(v.id).toUpperCase().startsWith(old+'-'))v.id=n+String(v.id).slice(old.length)});}
   toast('تم تغيير الكود');go('patient',n);
  }catch(e){errToast(e);b.disabled=false;b.dataset.armed='';b.textContent='تغيير الكود';}}
 function replacePatientByOld(oldp,np){const i=DB.patients.indexOf(oldp);if(i>=0)DB.patients[i]=np;else DB.patients.push(np);}
+
+/* ===== مين صاحب الكود؟ (ملف من الموبايل + كود بقى مستخدم على السيرفر باسم تاني) =====
+   مفيش دمج ومفيش مسح ومفيش last-write-wins: هو اللي بيختار، والتاني بيفضل في «عناصر في انتظار الرفع». */
+function cpOpen(nid){const it=NEWQ.filter(function(x){return x.nid===nid})[0];if(!it)return;go('codepick',nid);}
+function cpFreeCode(clinic,code,list){
+ const taken=new Set((list||[]).filter(function(p){return p.clinic===clinic}).map(function(p){return String(p.code||'').toUpperCase()}));
+ const base=String(code||'').toUpperCase();
+ for(let n=2;n<=99;n++){const c=base+'-'+n;if(!taken.has(c))return c}
+ return '';
+}
+function renderCodepick(nid){
+ const it=NEWQ.filter(function(x){return x.nid===nid})[0];
+ if(!it){go('home');return}
+ const own=it.owner||{};
+ setTop(`<button class="back" onclick="go('home')">→</button><div class="ptitle"><div class="nm">مين صاحب الكود ${esc(it.code)}؟</div><div class="meta">مفيش حاجة بتتمسح — الملفين بيفضلوا زي ما هما</div></div>`);
+ app.innerHTML=`
+ <div class="pcard" style="border:2px solid #0e7c7b;background:#f0fafa">
+  <div class="nm">📱 الملف اللي سجلته على الموبايل</div>
+  <div class="meta">${esc(it.name||'')} · كود <b dir="ltr">${esc(it.code)}</b>${it.age?' · '+esc(it.age)+' سنة':''}${it.addr?' · '+esc(it.addr):''}</div>
+ </div>
+ <div class="pcard">
+  <div class="nm">☁️ الملف الموجود على السيرفر</div>
+  <div class="meta">${esc(own.name||'—')} · كود <b dir="ltr">${esc(own.code||it.code)}</b>${own.age?' · '+esc(own.age)+' سنة':''}${own.addr?' · '+esc(own.addr):''}</div>
+ </div>
+ <button class="btn p" style="width:100%;margin-bottom:8px" onclick="cpMine('${it.nid}')">الكود لملفي — الملف التاني يتنقل لكود تاني</button>
+ <button class="btn s" style="width:100%;margin-bottom:8px" onclick="cpTheirs('${it.nid}')">الكود للملف التاني — ملفي ياخد كود تاني</button>
+ <button class="btn s" style="width:100%" onclick="go('home')">سيبها لحد ما أقرر</button>
+ <div class="empty" style="padding:10px 0">ملفك بيفضل في «عناصر في انتظار الرفع» لحد ما تختار. اللي بتختاره هو اللي ياخد الكود، والتاني بيتنقل بكل زياراته — مفيش مريض بيتحذف ومفيش زيارة بتتمسح.</div>`;
+}
+async function cpMine(nid){
+ const it=NEWQ.filter(function(x){return x.nid===nid})[0];if(!it)return;
+ try{
+  const list=await npFreshPatients();
+  const free=cpFreeCode(it.clinic,it.code,list);
+  if(!free){toast('مفيش كود فاضي قريب — اختار كود تاني لملفك');return}
+  await api('apiChangeCode',[it.clinic,it.code,free]);      /* بينقل الملف التاني بكل زياراته — مفيش مسح */
+  it.status='pending';it.err='';it.owner=null;await newqSave();
+  toast('اتنقل الملف التاني لـ '+free+' — ملفك بيترفع بالكود '+it.code);
+  syncNewQ();syncQueue();go('home');
+ }catch(e){errToast(e)}
+}
+async function cpTheirs(nid){
+ const it=NEWQ.filter(function(x){return x.nid===nid})[0];if(!it)return;
+ try{
+  const list=await npFreshPatients();
+  const free=cpFreeCode(it.clinic,it.code,list);
+  if(!free){toast('مفيش كود فاضي قريب — اكتب كود تاني بنفسك');return}
+  const old=String(it.code).toUpperCase();
+  it.code=free;it.status='pending';it.err='';it.owner=null;
+  const p=DB.patients.filter(function(x){return x.clinic===it.clinic&&String(x.code).toUpperCase()===old})[0];
+  if(p)p.code=free;
+  QUEUE.forEach(function(q){if(q.clinic===it.clinic&&String(q.code).toUpperCase()===old)q.code=free});
+  await newqSave();await queueSave();
+  syncNewQ();syncQueue();
+  toast('ملفك بقى بالكود '+free+' — بيترفع');
+  go('home');
+ }catch(e){errToast(e)}
+}
+
+/* ===== زرار الحفظ في ملف المريض: بيطمنه إن اللي كتبه اتسجل على الموبايل ===== */
+function pSaveBar(p){
+ return `<div style="display:flex;gap:8px;align-items:center;margin:8px 0 4px">
+  <button class="btn s" style="width:auto;flex:0 0 auto;font-size:12.5px;padding:8px 12px" id="psavebtn" onclick="pSaveNow('${jsq(p.code)}','${jsq(p.clinic)}')">💾 حفظ على الجهاز</button>
+  <span id="psavemsg" style="font-size:12px;color:var(--mut)"></span></div>`;
+}
+function pPendCount(code,clinic){
+ const c=String(code).toUpperCase();
+ const q=QUEUE.filter(function(x){return x.clinic===clinic&&String(x.code).toUpperCase()===c&&!x.visitDone}).length;
+ const e=EDITS.filter(function(x){return x.clinic===clinic&&String(x.code).toUpperCase()===c}).length;
+ const n=NEWQ.filter(function(x){return x.clinic===clinic&&String(x.code).toUpperCase()===c}).length;
+ return q+e+n;
+}
+async function pSaveNow(code,clinic){
+ const b=document.getElementById('psavebtn'),m=document.getElementById('psavemsg');
+ try{
+  await Promise.all([queueSave(),eqSave(),newqSave()]);
+  try{await KV.set('db',DB)}catch(e){}
+  if(navigator.onLine){try{syncNewQ();syncQueue();eqFlush()}catch(e){}await new Promise(function(r){setTimeout(r,700)})}
+  const n=pPendCount(code,clinic);
+  const t=n?('✓ اتحفظ على الجهاز — '+n+' في انتظار الرفع'):(navigator.onLine?'✓ محفوظ على السيرفر':'✓ اتحفظ على الجهاز');
+  if(m)m.textContent=t;
+  if(b)b.textContent='✓ اتحفظ';
+  toast(t);
+ }catch(e){
+  const t='⚠ مش قادر يحفظ — '+String((e&&e.message)||'');
+  if(m)m.textContent=t;toast(t);
+ }
+}
 /* ===== mixed Arabic / English direction per line ===== */
 function fixBidi(root){
  root.querySelectorAll('.visit .row:not([data-bd])').forEach(r=>{
@@ -6962,7 +7152,7 @@ async function npAutoCommit(vw){
      replacePatient(np);NAUTO.code=np.code;NAUTO.last='';toast('الملف ده موجود بالفعل — بيتحدّث');npDupCheck();return npAutoCommit(vw)}
     const _collide=(DB.patients||[]).some(function(x){return x.clinic===np.clinic&&String(x.code||'').toUpperCase()===String(np.code||'').toUpperCase()});
     if(_collide){addPatientLocal(np);NAUTO.locked=true;NAUTO.code=np.code;asLine('⚠ اتحفظ بكود مكرر — افتح «تسجيلات محتاجة قرار»','err');toast('اتحفظ بكود مكرر — شوف «تسجيلات محتاجة قرار»');npDupCheck();return}
-    replacePatient(np);NAUTO.code=np.code;NAUTO.last=JSON.stringify([d.name,d.age,d.addr,d.hx,d.meds,d.chronic]);asLine('✓ اتحفظ — كود '+np.code+' '+asTime());npDupCheck()}
+    replacePatient(np);NAUTO.code=np.code;NAUTO.last=JSON.stringify([d.name,d.age,d.addr,d.hx,d.meds,d.chronic]);try{clearTimeout(drT);drClear('addpatient:new')}catch(e){};asLine('✓ اتحفظ — كود '+np.code+' '+asTime());npDupCheck()}
   }catch(e){
    if(e&&(e.code==='OFFLINE'||e.code==='TIMEOUT')){
     if(NPC){                                                    /* ملف موجود: التعديل بيتحفظ هنا ويترفع لوحده */
@@ -6973,7 +7163,14 @@ async function npAutoCommit(vw){
     }
     try{
      const lp=await enqNew(d);                                  /* الملف كامل على الجهاز + في طابور الرفع */
+     if(d.hasVisit&&d.v&&!visitEmptyQ(d.v)){                     /* الزيارة الأولى بتترفع بعد الملف — مش بتضيع أوفلاين */
+      const _cv=newCvid();
+      QUEUE.push({cvid:_cv,clinic:d.clinic,code:String(lp.code).toUpperCase(),v:d.v,chronic:d.chronic||[],flags:null,ts:Date.now(),status:'pending'});
+      NAUTO.vcvid=_cv;NAUTO.vlast=JSON.stringify(d.v);
+      await queueSave();
+     }
      NAUTO.code=lp.code;NAUTO.last=JSON.stringify([d.name,d.age,d.addr,d.hx,d.meds,d.chronic]);
+     try{clearTimeout(drT);drClear('addpatient:new')}catch(e){}
      asLine('📴 اتسجل على الموبايل — هيترفع لوحده لما النت يرجع','off');
      toast('اتسجل على الموبايل — هيترفع لما النت يرجع');
      npDupCheck();
@@ -7262,7 +7459,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v216';
+const BUILD_TAG='v217';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
