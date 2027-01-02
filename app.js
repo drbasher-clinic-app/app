@@ -2111,6 +2111,7 @@ function labPrint(name){
  return t;
 }
 function padFieldsHTML(p,items,x,mode,inv){
+ window.__PADARGS={p:p,items:items,x:x,mode:mode,inv:inv};
  const X=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'%';
  const Y=v=>mode==='pt'?(v*0.84172).toFixed(2)+'pt':(v/PADH*100).toFixed(3)+'%';
  const FS=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'cqw';
@@ -2192,43 +2193,101 @@ function padFieldsHTML(p,items,x,mode,inv){
  });
  drugs+='</div>';
 
- /* ===== التحاليل المطلوبة: عمود اليمين، كل تحليل في سطر واحد، مفيش خروج عن حد الباد ===== */
+ /* ===== التحاليل المطلوبة: عمود أو أكتر على اليمين — مستحيل تخرج عن حد الباد ===== */
  let labsHTML='';
- const LABS=labLines(inv).map(labPrint).filter(Boolean);
+ const ALLL=labExpand(labLines(inv)).map(labPrint).filter(Boolean);
+ const LABMAX=window.LABMAX||0;
+ const LABS=LABMAX>0?ALLL.slice(0,LABMAX):ALLL;
+ const LABREST=ALLL.length-LABS.length;
  if(LABS.length){
-  const LTOP=454.6, LBOT=665, LH=LBOT-LTOP, LW=76, LL=503;   /* عمود التحاليل: ١٤٫٧٧ سم، عرضه ٢٫٢٣ سم */
-  /* v182: الاسم الطويل مسموح ينزل سطر تاني — بس الكلمة أو الاختصار مبيتقطعش،
-     والنزول عند مسافة بس، والرقم بيفضل ملزوق بتحليله. كل سطر بياخد أكبر حجم
-     يقدر عليه من غير ما يقطع كلمة (القياس التقديري × ١٫١٨ هامش أمان). */
-  const NUMW=19, TXW=LW-NUMW-2;
-  const words=s=>String(s).split(/\s+/).filter(Boolean);
-  const widestOf=s=>Math.max(...words(s).map(t=>mUnits(t,'700')))/100*1.18;   /* وحدة عرض لكل وحدة خط */
-  const szOf=(s,lf)=>{const w=widestOf(s);return Math.max(8.0,Math.min(lf,w>0?TXW*0.92/w:lf))};
-  const linesOf=(s,sz)=>{
-    const ws=words(s); let lines=1,cur=mUnits(ws[0],'700')/100*sz;
-    for(let i=1;i<ws.length;i++){
-      const ww=mUnits(ws[i],'700')/100*sz, sp=mUnits(' ','700')/100*sz;
-      if(cur+sp+ww<=TXW){cur+=sp+ww}else{lines++;cur=ww}
-    }
-    return lines;
-  };
-  let lf=11.6, guard=0;
-  const est=()=>LABS.reduce((a,s)=>{const z=szOf(s,lf);return a+linesOf(s,z)*z*1.35},0);
-  while(est()>LH&&lf>8.4&&guard++<200)lf=Math.round((lf-0.2)*10)/10;
-  labsHTML=`<div class="f" dir="ltr" style="top:${Y(LTOP)};left:${X(LL)};width:${X(LW)}">`+
-   LABS.map((s,i)=>{
-    const z=szOf(s,lf);
-    return `<div style="display:flex;align-items:flex-start;gap:${FS(2)};font-size:${FS(z)};line-height:1.35;font-weight:700">`+
-     `<span dir="ltr" style="flex:none;width:${FS(NUMW)}">${i+1}.</span>`+
-     `<span dir="ltr" style="flex:1;min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:normal;text-align:left">${esc(String(s).replace(/-/g,'\u2011'))}</span>`+
-     `</div>`}).join('')+'</div>';
+  const LTOP=454.6, LBOT=665, LH=LBOT-LTOP, LW=76, LL=503;
+  const COLS=Math.max(1,Math.min(3,window.LABCOLS||1));
+  /* عمود واحد = الشريط اللي على يمين الباد. أكتر من عمود = بناخد الشريط اللي بين الأدوية والعمود (أوسع) */
+  const BANDL=COLS>1?449:LL, BANDW=COLS>1?(LL+LW-BANDL):LW;
+  const COLW=(BANDW-(COLS-1)*5)/COLS;
+  const NUMW=COLS>1?13:17, TXW=COLW-NUMW-1.5;
+  const wid=s=>{const ws=String(s).split(/\s+/).filter(Boolean);let m=0;ws.forEach(function(t){const u=mUnits(t,'700')/100;if(u>m)m=u});return m||1};
+  /* كل بند: عدد السطور اللي هيلفّها على عرض العمود، والارتفاع بالوحدات */
+  const rowsOf=(fs)=>LABS.map(function(s){
+   const w=mUnits(s,'700')/100*fs;                 /* عرض النص بالوحدات */
+   const lines=Math.max(1,Math.ceil(w/TXW));
+   return {s:s,lines:lines,h:lines*fs*1.22+fs*0.12};
+  });
+  let fs=10.2, guard=0;
+  const totalH=(r)=>r.reduce(function(a,x){return a+x.h},0);
+  while(totalH(rowsOf(fs))/COLS>LH&&fs>8.4&&guard++<60)fs=Math.round((fs-0.2)*10)/10;
+  const rows=rowsOf(fs);
+  /* الأعمدة بتتقسم بالنص بالظبط: كل عمود ديف لوحده — مش CSS columns، عشان نقدر نقيس ارتفاعه */
+  const per=Math.ceil(rows.length/COLS),chunks=[];
+  for(let c=0;c<COLS;c++)chunks.push(rows.slice(c*per,(c+1)*per));
+  labsHTML=chunks.map(function(ch,ci){
+   if(!ch.length)return '';
+   return `<div class="f" data-labs="1" data-fs="${fs}" dir="ltr" style="top:${Y(LTOP)};left:${X(BANDL+ci*(COLW+5))};width:${X(COLW)};font-size:${FS(fs)};line-height:1.22">`+
+    ch.map(function(r,i){
+     const num=ci*per+i+1;
+     return `<div data-labrow="1" style="display:flex;align-items:flex-start;gap:${FS(1.5)};break-inside:avoid;font-size:${FS(fs)};line-height:1.22;font-weight:700;margin:0 0 ${FS(fs*0.12)}">`+
+      `<span dir="ltr" style="flex:none;width:${FS(NUMW)};text-align:right">${num}.</span>`+
+      `<span dir="ltr" style="flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left">${esc(String(r.s).replace(/-/g,'\u2011'))}</span>`+
+      `</div>`}).join('')+'</div>';
+  }).join('');
+  if(LABREST>0){                                  /* اللي مش داخل: بيتكتب عدده — مش بيتقص في السكات */
+   const note=`<div style="font-size:${FS(8)};font-weight:700;color:#333;margin-top:1px">+${LABREST} في الملف</div>`;
+   const at=labsHTML.lastIndexOf('</div>');
+   labsHTML=labsHTML.slice(0,at)+note+labsHTML.slice(at);
+  }
  }
  if(!n)drugs='';                                  /* مفيش أدوية = مفيش بلوك فاضي */
  return h+drugs+labsHTML;
 }
-/* فصل نص «فحوصات مطلوبة» لسطور: التطبيق بيخزنها بـ« - » بينهم */
+/* فصل نص «فحوصات مطلوبة» لبنود: فاصلة إنجليزية/عربية، فاصلة منقوطة، شرطة مائلة، سطر جديد، وشرطة بين مسافتين.
+   اللي جوه قوس بيتساب زي ما هو (Liver enzymes (ALT, AST))، والشرطة جوه الكلمة (Anti-TPO) ما تتقسمش. */
 function labLines(inv){
- return String(inv==null?'':inv).split(/\s+-\s+|\n|،|;/).map(function(s){return String(s).trim()}).filter(Boolean);
+ const s=String(inv==null?'':inv),out=[];
+ let cur='',depth=0;
+ for(let i=0;i<s.length;i++){
+  const ch=s[i];
+  if(ch==='('||ch==='['){depth++;cur+=ch;continue}
+  if(ch===')'||ch===']'){depth=Math.max(0,depth-1);cur+=ch;continue}
+  if(depth===0){
+   if(ch==='\n'||ch===','||ch==='\u060C'||ch===';'||ch==='\u061B'||ch==='|'||ch==='/'){out.push(cur);cur='';continue}
+   if(ch==='-'&&/\s/.test(s[i-1]||' ')&&/\s/.test(s[i+1]||' ')){out.push(cur);cur='';continue}
+  }
+  cur+=ch;
+ }
+ out.push(cur);
+ return out.map(function(x){return String(x).replace(/\s+/g,' ').trim()}).filter(Boolean);
+}
+/* ===== تفكيك البانلات المجمعة على الباد (قراره ٢/١): الطباعة بس — المخزّن في الزيارة ما يتغيّرش =====
+   الجدول اللي وافق عليه بالحرف. أي بانل مش في الجدول بيفضل زي ما هو. Urine analysis و HbA1c ما بيتفككوش. */
+const LAB_PANELS=[
+ {k:['electrolytes','electrolyte','serum electrolytes','lytes','electrolyte profile'],c:['Serum Na','Serum K','Serum Ca']},
+ {k:['kft','rft','kidney function','kidney function test','renal function','renal profile','kidney profile','kidney function tests'],c:['Urea','Creatinine','eGFR','Uric acid']},
+ {k:['lft','liver function','liver function test','liver function tests','liver profile'],c:['AST','ALT','Bilirubin T&D','ALP','Albumin']},
+ {k:['lipid profile','lipid','lipids','lipid panel','lipid profile fasting'],c:['Cholesterol total','LDL','HDL','TG']},
+ {k:['coagulation','coagulation profile','coag','coagulation studies'],c:['PT','INR','APTT']},
+ {k:['thyroid','thyroid profile','thyroid function','thyroid function test','tft','thyroid function tests'],c:['TSH','Free T4','Free T3']},
+ {k:['cbc','complete blood count','complete blood picture','cbp','blood count'],c:['Hb','WBC','Platelets','Hct','MCV','Lymphocytes']},
+ {k:['bone profile','bone','bone profile test'],c:['Ca','Phosphate','ALP','Vitamin D']},
+ {k:['cardiac markers','cardiac enzymes','cardiac profile','cardiac marker'],c:['Troponin','CK-MB','CK total']},
+ {k:['iron studies','iron profile','iron study'],c:['Iron','Ferritin','TIBC']},
+ {k:['diabetes','diabetes profile','diabetic profile','dm profile','diabetes panel'],c:['Fasting glucose','PPBG']}
+];
+function labKey(s){
+ return nName(String(s||'')).replace(/\([^)]*\)/g,' ').replace(/\b(profile|panel|studies|study|test|tests)\b/g,' ').replace(/\s+/g,' ').trim();
+}
+function labExpand(list){
+ const out=[],seen=new Set();
+ const push=function(name){
+  const t=String(name==null?'':name).trim();const k=labKey(t);
+  if(!k||seen.has(k))return;seen.add(k);out.push(t);
+ };
+ (list||[]).forEach(function(raw){
+  const k=labKey(raw);
+  const p=LAB_PANELS.filter(function(x){return x.k.indexOf(k)>=0})[0];
+  if(p){p.c.forEach(push);return}
+  push(raw);
+ });
+ return out;
 }
 /* ================= تسجيلات محتاجة قرار (تنبيه بس — مفيش منع) ================= */
 function dupNorm(s){return nName(s||'')}
@@ -6911,7 +6970,9 @@ function previewPad(code){
  IN_PAD=true;
  const p=findPatient(code);rxCode=code;
  setTop(`<button class="back" onclick="renderRx('${p.code}')">→</button><div class="ptitle"><div class="nm">معاينة الروشتة</div><div class="meta">${esc(p.name)} — ${CLINICS[p.clinic].name}</div></div>`);
+ window.LABCOLS=1;
  padPrint.innerHTML=padFieldsHTML(p,rxItems,padX,'pt',rxInvNow());
+ try{padLabsFit()}catch(e){}
  app.innerHTML=`
  <div class="pad-outer"><div class="pad-canvas"><img class="padbg" src="${PADBG}" alt="">${padFieldsHTML(p,rxItems,padX,'pct',rxInvNow())}</div></div>
  <div style="height:10px"></div>
@@ -6921,7 +6982,41 @@ function previewPad(code){
  <div style="height:8px"></div>
  <div class="empty" style="padding:6px 0">المعاينة بخلفية الباد للتأكد من الأماكن فقط — عند الطباعة يتطبع النص بس من غير خلفية.<br>الطباعة متظبطة على مقاس الباد 17.5×25 سم — اختار حجم ورق 175×250 مم (أو أقرب مقاس) من إعدادات الطابعة وحط الباد فيها.</div>`;
  window.scrollTo(0,0);}
-function doPrint(){document.body.classList.add('printing');window.print();setTimeout(()=>document.body.classList.remove('printing'),500);}
+/* سقف ارتفاع التحاليل: بنقيس البلوك بعد ما يترسم ونصغّر لحد ما يدخل جوه الباد —
+   ولو وصل لأصغر حجم ولسه مش داخل، بنزوّد عمود تاني (وتالت). مفيش قص تاني. */
+function padLabsFit(){
+ const host=document.getElementById('padPrint');if(!host)return;
+ const over=function(){
+  const boxes=[].slice.call(host.querySelectorAll('[data-labs]'));if(!boxes.length)return 0;
+  const pad=host.getBoundingClientRect();if(!pad.height)return 0;
+  let worst=0;boxes.forEach(function(b){const r=b.getBoundingClientRect();if(r.bottom>worst)worst=r.bottom});
+  return worst-(pad.bottom-8);
+ };
+ const boxes=function(){return [].slice.call(host.querySelectorAll('[data-labs]'))};
+ if(!boxes().length)return;
+ let fs=parseFloat(boxes()[0].dataset.fs)||10,guard=0;
+ const apply=function(v){boxes().forEach(function(b){b.style.fontSize=(v*0.83243).toFixed(2)+'pt';b.dataset.fs=v;
+  [].slice.call(b.querySelectorAll('[data-labrow]')).forEach(function(r){r.style.fontSize=(v*0.83243).toFixed(2)+'pt'})})};
+ while(over()>0&&fs>8.0&&guard++<40){fs=Math.round((fs-0.2)*100)/100;apply(fs)}
+ if(over()<=0)return;
+ const a=window.__PADARGS;if(!a)return;
+ /* لسه مش داخل: عمود زيادة */
+ if((window.LABCOLS||1)<3){
+  window.LABCOLS=(window.LABCOLS||1)+1;
+  host.innerHTML=padFieldsHTML(a.p,a.items,a.x,a.mode,a.inv);
+  padLabsFit();
+  return;
+ }
+ /* آخر حل: نقلل عدد البنود لحد ما تدخل، والباقي بيتكتب «+N في الملف» */
+ const total=labExpand(labLines(a.inv)).map(labPrint).filter(Boolean).length;
+ let cap=total,g2=0;
+ while(over()>0&&cap>0&&g2++<25){
+  cap=Math.floor(cap*0.88);
+  window.LABMAX=cap;
+  host.innerHTML=padFieldsHTML(a.p,a.items,a.x,a.mode,a.inv);
+ }
+}
+function doPrint(){try{padLabsFit()}catch(e){}document.body.classList.add('printing');window.print();setTimeout(()=>document.body.classList.remove('printing'),500);}
 /* ================= AUTOSAVE FOR A NEW VISIT AND A NEW PATIENT (no save button) =================
    The mapping below mirrors saveVisit() and saveNewPatient(); e2e_autonew.js checks the two paths
    produce the same row, so drift shows up as a failing test. */
@@ -7459,7 +7554,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v218';
+const BUILD_TAG='v219';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
