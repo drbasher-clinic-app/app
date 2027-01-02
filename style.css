@@ -186,3 +186,30 @@ html[data-font="cairo"] body,html[data-font="cairo"] body *{font-family:'Cairo',
  .tplrow2 .tplrow .ti{font-size:14px}
  .tplrow2 .tplrow .tn{padding:1px 7px;font-size:10.5px}
 }
+
+/* ===== الإيكو — Echocardiography ===== */
+.echocard{background:#fff;border:1.5px solid var(--teal);border-radius:14px;padding:11px 12px;margin-bottom:9px}
+.echohd{display:flex;align-items:center;gap:8px;font-weight:800;color:var(--teal-d);font-size:14px}
+.echohd .badge{background:#e6f2f1;color:var(--teal-d);border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700}
+.echou{font-weight:600;color:#9aa8ae;font-size:10.5px}
+input.eph::placeholder,textarea.eph::placeholder{color:#aab7bd;font-weight:700;opacity:1}
+.echogrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.echogrid>div{min-width:0}
+.echovcard{border:1px solid #cfe0e0;background:#f7fbfb;border-radius:12px;padding:8px 10px;margin-top:7px}
+.echovhd{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:#0b3f3e}
+.echovhd .echox{margin-right:auto;background:none;border:none;color:#b00020;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit;padding:0 4px;line-height:1}
+.echosub{font-size:10.5px;font-weight:700;color:var(--mut);margin:7px 0 3px}
+.echoadd{display:flex;align-items:center;justify-content:center;gap:6px;border:1.5px dashed var(--teal);color:var(--teal-d);font-weight:800;font-size:12.5px;border-radius:12px;padding:9px;background:#f2fbfa;cursor:pointer;margin-top:8px}
+.echoextra{border:1px solid #cfe0e0;background:#f9fcfc;border-radius:12px;padding:10px 11px;margin-top:8px}
+.echoextra .t{font-size:12px;font-weight:800;color:#0b3f3e;margin-bottom:2px}
+.echohint{font-size:10.5px;color:#8a98a0;margin-top:4px;line-height:1.7}
+.echorec{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.echod{font-size:12.5px;font-weight:800;color:var(--teal-d);display:flex;align-items:center;gap:6px}
+.echonew{background:#fff3d6;color:#8a6d1b;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:700}
+.echoarch{background:#eef0f2;color:#6b7a83;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:700}
+.echoef{margin-right:auto;font-weight:800;color:#0b6e5d;direction:ltr}
+.echorec .row{font-size:12px;color:#3b4a52;margin-top:4px;line-height:1.6}
+.echorec .row b{color:var(--mut);font-weight:600;font-size:12.5px}
+.echolinks{display:flex;gap:14px;margin-top:6px;font-size:11.5px;font-weight:700;color:#0b6e5d}
+.echolinks a{cursor:pointer}
+.echolinks a.del{color:#b00020}

@@ -2762,6 +2762,7 @@ function render(){asFlush();fab.style.display='none';fab.innerHTML='';padPrint.i
  else if(view.name==='editcode')renderEditCode(view.code);
  else if(view.name==='codepick')renderCodepick(view.code);
  else if(view.name==='editvisit')renderEditVisit(view.code);
+ else if(view.name==='echo')renderEchoForm(view.code);
  else if(view.name==='mydrugs')renderMyDrugs();
  else if(view.name==='dupq')renderDupQ();
  else if(view.name==='edittpl')renderEditTpl(view.code);
@@ -3956,6 +3957,37 @@ function renderPatient(code,clinic){
   <div id="hxadd"></div>
  </div>`;
  const summary=fileSummaryHTML(p);
+ /* زيارة معمولة للإيكو بس (مفيش شكوى/فحص/دوا): بتتعلم «إيكو» عشان متبانش زيارة فاضية */
+ const echoOnlyV=function(v){
+  if(!echoOf(v))return false;
+  const has=function(x){const t=String(x==null?'':x).trim();return !!t&&t!=='—'};
+  return !has(v.cc)&&!has(v.vit)&&!has(v.exam)&&!has(v.img)&&!has(v.labs)&&!has(v.inv)&&!has(v.dx)&&!rxTxt(v)&&!has(echoClean(v.notes));
+ };
+ /* ---- الإيكو في الملف: كل إيكو بسطر، اللي اتكتب بس، والأقدم بيتشال ورا «المؤرشفة» ---- */
+ const echoes=echoList(p);
+ const echA=echoes.filter(x=>!x.e.arch),echR=echoes.filter(x=>x.e.arch);
+ const echoRowHTML=function(x,arch){
+  const e=x.e,vals=echoVals(e);
+  const ef=(vals.filter(function(v){return v.k==='ef'})[0]||{}).val||'';
+  const others=vals.filter(function(v){return v.k!=='ef'&&v.k!=='rwma'});
+  const vl=(e.valves||[]).map(echoValveLine);
+  const nt=String(e.n||'').trim();
+  return `<div class="echorec">
+   <div class="echod">${fD(x.d||'')}${(!arch&&x===echA[0])?'<span class="echonew">الأحدث</span>':''}${arch?'<span class="echoarch">مؤرشف</span>':''}${ef?`<span class="echoef">${esc(ef)}</span>`:''}</div>
+   ${vl.length?`<div class="row" dir="ltr" style="text-align:left">${vl.map(esc).join('<br>')}</div>`:''}
+   ${others.length?`<div class="row" dir="ltr" style="text-align:left">${others.map(function(v){return '<b>'+esc(v.lb)+'</b> '+esc(v.val)}).join(' · ')}</div>`:''}
+   ${String(e.rwma||'').trim()?`<div class="row"><b>RWMA</b> <span dir="ltr" style="unicode-bidi:isolate">${esc(e.rwma)}</span></div>`:''}
+   ${nt?`<div class="row"><b>ملاحظات:</b> ${esc(nt)}</div>`:''}
+   <div class="echolinks">
+    <a onclick="go('echo','${esc(p.code)}|${x.k}')">تعديل</a>
+    ${!arch?`<a onclick="echoNew('${esc(p.code)}',${x.k})">إيكو متابعة +</a><a class="del" onclick="echoArchive('${esc(p.code)}',${x.k},1)">أرشفة</a>`:`<a onclick="echoArchive('${esc(p.code)}',${x.k},0)">استرجاع</a>`}
+   </div>
+  </div>`;
+ };
+ const echoSec=`<div class="sec">الإيكو${echA.length?' ('+echA.length+')':''}</div>
+  ${echA.map(function(x){return echoRowHTML(x,false)}).join('')}
+  <div class="echoadd" onclick="echoNew('${esc(p.code)}')">＋ إيكو جديد</div>
+  ${echR.length?`<details style="margin-top:6px"><summary style="font-size:12.5px;font-weight:700;cursor:pointer">المؤرشفة (${echR.length})</summary>${echR.map(function(x){return echoRowHTML(x,true)}).join('')}</details>`:''}`;
 
  const _pc=pregCurrent(p);
  const _pcl=_pc?null:pregClosed(p);
@@ -3968,9 +4000,9 @@ function renderPatient(code,clinic){
   <div style="font-size:12.5px;font-weight:700;color:var(--mut);margin-bottom:4px">باقي التاريخ (عمليات / تاريخ عائلي / حساسية)</div>
   ${hxBlock}`:''}</div>`:'';
  const chHost=hasCh?'':'<div id="chronicbox" style="display:none"></div>';
- app.innerHTML=pSaveBar(p)+summary+firstCard+pregBlock+hxCard+planBlock+medsBlock+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
+ app.innerHTML=pSaveBar(p)+summary+firstCard+pregBlock+hxCard+planBlock+medsBlock+echoSec+chHost+(visits.length?`<div class="sec">سجل الزيارات (${visits.length})</div>`:'')+
  (visits.map((v,i)=>`<div class="visit" id="vcard-${p.visits.indexOf(v)}">
-   <div class="vd" onclick="go('editvisit','${p.code}|${p.visits.indexOf(v)}')" style="cursor:pointer">زيارة ${visits.length-i} — ${v.d?fD(v.d):'<span style="color:#b00020;font-weight:700">بدون تاريخ</span>'} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}</div>
+   <div class="vd" onclick="go('editvisit','${p.code}|${p.visits.indexOf(v)}')" style="cursor:pointer">زيارة ${visits.length-i} — ${v.d?fD(v.d):'<span style="color:#b00020;font-weight:700">بدون تاريخ</span>'} ${v.pending?`<span class="pendtag">⏳ في انتظار الرفع${v.perr?' — '+esc(v.perr):''}</span>`:''}${echoOnlyV(v)?'<span class="echonew" style="margin-right:6px">إيكو</span>':''}</div>
    ${hasV(v.cc)?`<div class="row"><b>الشكوى:</b> ${esc(v.cc)}</div>`:''}
    ${hasV(v.vit)?`<div class="row"><b>العلامات الحيوية:</b> <span dir="ltr">${esc(v.vit)}</span></div>`:''}
    ${pregMarker(v).state?`<div class="row"${(pregNow(v)||{}).expired?' style="color:#8a8a8a"':''}><b>حمل ورضاعة:</b> ${esc(pregAr(v))}</div>`:''}
@@ -3980,7 +4012,7 @@ function renderPatient(code,clinic){
    ${hasV(v.dx)?`<div class="row"><b>التشخيص:</b> ${esc(v.dx)}</div>`:''}
    ${hasV(v.inv)?`<div class="row"><b>فحوصات مطلوبة:</b> ${esc(v.inv)}</div>`:''}
    ${rxTxt(v)?`<div class="row"><b>العلاج:</b> ${esc(rxTxt(v))}</div>`:''}
-   ${hasV(notesNoPreg(v.notes))?`<div class="row"><b>ملاحظات:</b> ${esc(notesNoPreg(v.notes))}</div>`:''}
+   ${hasV(echoClean(v.notes))?`<div class="row"><b>ملاحظات:</b> ${esc(echoClean(v.notes))}</div>`:''}
    <div id="attbox-${p.visits.indexOf(v)}"></div>
    ${apiVisitDelete()?`<div class="row" style="padding-top:0"><a onclick="visitArchive('${p.code}',${p.visits.indexOf(v)})" style="color:#b00020;font-size:12px;cursor:pointer">🗑 حذف الزيارة</a></div>`:''}
   </div>`).join(''))+`<div style="text-align:center;margin:26px 0 100px"><button class="btn s" style="font-size:12px;color:#888;padding:4px 12px" onclick="fileMenu('${p.code}')">⚙ خيارات الملف</button></div>`;
@@ -4657,7 +4689,8 @@ function edAddDrug(name){
 function renderEditVisit(arg){
  const [code,ks]=String(arg).split('|');const k=+ks;const p=patOf(code),v=p.visits[k];
  const pm=String(v.notes||'').match(/^\s*Plan:\s*(.+)$/mi);
- const rest=String(v.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds|Preg):/i.test(l)).join('\n');
+ const echoLine=(String(v.notes||'').match(/^\s*Echo:.*$/mi)||[''])[0];   /* سطر الإيكو بيفضل زي ما هو */
+ const rest=echoStrip(String(v.notes||'')).split('\n').filter(l=>!/^\s*(Plan|Meds|Preg):/i.test(l)).join('\n');
  const vm0=medsOf(v)||String(p.meds||'');
  const rx=(Array.isArray(v.rx)?v.rx:[v.rx||'']).join('\n');
  setTop(`<button class="back" onclick="go('patient','${p.code}')">→</button><div class="ptitle"><div class="nm">تعديل زيارة</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}${ageSuffix(p)}</div></div>`);
@@ -4689,13 +4722,13 @@ function renderEditVisit(arg){
    const r=g('evrx').split('\n').map(x=>x.trim()).filter(Boolean);
    const md=mergeMeds(g('evmeds'),EDRX.filter(x=>x.reg).map(x=>x.t));
    const _pg=evPregRead(v);
-   return {d:parseD(g('evd')),cc:g('evcc')||'—',vit:readVitFields(),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:invValue('evinv'),dx:g('evdx')||'—',rx:r.length?r:[],notes:(_pg?_pg+'\n':'')+medsNotes([pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n'),md)}},
+   return {d:parseD(g('evd')),cc:g('evcc')||'—',vit:readVitFields(),exam:g('evexam'),img:g('evimg'),labs:g('evlabs'),inv:invValue('evinv'),dx:g('evdx')||'—',rx:r.length?r:[],notes:(_pg?_pg+'\n':'')+medsNotes([pl?'Plan: '+pl:'',g('evn')].filter(Boolean).join('\n'),md)+(echoLine?'\n'+echoLine:'')}},
   write:f=>{const S=(id,val)=>{document.getElementById(id).value=val==null?'':val};
    S('evd',fmtD(f.d));S('evcc',f.cc);writeVitFields(f.vit);S('evexam',f.exam);S('evimg',f.img);S('evlabs',f.labs);invSetValue('evinv',f.inv);S('evdx',f.dx);
    S('evrx',(Array.isArray(f.rx)?f.rx:[f.rx||'']).join('\n'));
    const m2=String(f.notes||'').match(/^\s*Plan:\s*(.+)$/mi);S('evplan',m2?m2[1].trim():'');
    S('evmeds',medsOf(f)||String(p.meds||''));
-   S('evn',String(f.notes||'').split('\n').filter(l=>!/^\s*(Plan|Meds|Preg):/i.test(l)).join('\n'));evPregWrite(f)},
+   S('evn',echoStrip(String(f.notes||'')).split('\n').filter(l=>!/^\s*(Plan|Meds|Preg):/i.test(l)).join('\n'));evPregWrite(f)},
   applyLocal:pf=>{const q=findPatient(code),w=q&&q.visits.find(x=>x.id===vid);if(w)Object.assign(w,pf)},
   commit:async pf=>{let r;const _q=findPatient(code),_w=_q&&_q.visits.find(x=>x.id===vid);
    if(_w){const _s=vSnap(_w);VBASE.set(vkey(_q,_w),_s)}   /* القاعدة = آخر نسخة شفناها من السيرفر، مش لقطة وقت الفتح */
@@ -4704,6 +4737,285 @@ function renderEditVisit(arg){
    return await medsSync(p.clinic,code,newest?(medsOf(pf)||(me?me.value.trim():'')):null,r)}});
  try{invInit('evinv',p.clinic)}catch(e){}          /* شرائح الفحوصات — نفس اللي في الزيارة الأولى */
  ['evd','evcc','ev-rbs','ev-bp','ev-hr','ev-so2','ev-temp','ev-rr','ev-vother','evexam','evimg','evlabs','evinv','evdx','evrx','evmeds','evplan','evn'].forEach(id=>document.getElementById(id).addEventListener('input',asChanged));}
+/* ================= الإيكو — Echocardiography =================
+   كل إيكو بيتسجل جوه الزيارة بتاعته في سطر واحد في الملاحظات:  Echo: {...}
+   ليه؟ الزيارة هي الصف اللي بيتحفظ ويترفع ويتزامن أصلاً — فالإيكو بياخد نفس المسار
+   من غير أي عمود جديد في الشيت ومن غير أي تحديث للسيرفر (نفس طريقة Preg: اللي قبله).
+   اللي بيتكتب بس هو اللي بيظهر في الملف وفي التقرير — الخانات الفاضية بتتشال.
+   المدى الطبيعي اللي في الخانات الباهتة من ASE/EACVI 2015 (+2016 للدياسيتوليك، و2025 للقلب الأيمن). */
+const ECHO_RE=/^[ \t]*Echo:[ \t]*(\{.*\})[ \t]*$/im;   /* سطر واحد بس — عشان الملاحظات ممكن يكون فيها سطور تانية */
+const ECHO_VALVES=['Aortic','Mitral','Tricuspid','Pulmonary'];
+const ECHO_TYPES=['stenosis','regurgitation','mixed'];
+const ECHO_SEVS=['mild','moderate','severe'];
+const ECHO_EFFS=['none','mild','moderate','large'];
+const ECHO_GRAD={Aortic:'mean > 40 = severe',Mitral:'mean > 10 = severe'};
+const ECHO_X=[
+ {k:'lvedd',lb:'LVEDD',u:'mm',ph:'42–58'},
+ {k:'lvesd',lb:'LVESD',u:'mm',ph:'25–40'},
+ {k:'ivsd',lb:'IVSd',u:'mm',ph:'6–10'},
+ {k:'lvpwd',lb:'LVPWd',u:'mm',ph:'6–10'},
+ {k:'la',lb:'LA',u:'mm',ph:'30–40'},
+ {k:'root',lb:'Aortic root',u:'mm',ph:'28–40'},
+ {k:'rv',lb:'RV',u:'mm',ph:'25–41'},
+ {k:'fs',lb:'FS',u:'%',ph:'25–43'},
+ {k:'e',lb:'E',u:'m/s',ph:'حسب العمر',rt:1},
+ {k:'a',lb:'A',u:'m/s',ph:'حسب العمر',rt:1},
+ {k:'ea',lb:'E/A',u:'',ph:'0.8–2.0'},
+ {k:'ep',lb:'e′',u:'cm/s',ph:'7 أو أكتر',rt:1},
+ {k:'eep',lb:'E/e′',u:'',ph:'أقل من 8',rt:1},
+ {k:'tr',lb:'TR velocity',u:'m/s',ph:'≤ 2.8'}
+];
+function echoOf(v){
+ const m=String((v&&v.notes)||'').match(ECHO_RE);if(!m)return null;
+ let o;try{o=JSON.parse(m[1])}catch(e){return null}
+ if(!o||typeof o!=='object')return null;
+ o.valves=Array.isArray(o.valves)?o.valves.filter(function(x){return x&&x.v}):[];
+ o.x=(o.x&&typeof o.x==='object'&&!Array.isArray(o.x))?o.x:{};
+ return o;
+}
+function echoStrip(n){return String(n||'').split('\n').filter(function(l){return !ECHO_RE.test(l)}).join('\n')}
+function echoClean(n){return notesNoPreg(echoStrip(n))}     /* اللي بيتعرض في الملف وبيتطبع */
+function echoPut(notes,obj){
+ const lines=String(notes||'').split('\n').filter(function(l){return l.trim()&&!ECHO_RE.test(l)});
+ if(obj)lines.push('Echo: '+JSON.stringify(obj));
+ return lines.join('\n');
+}
+function echoISO(e,v){
+ const d=String((e&&e.d)||'').trim();
+ if(/^\d{4}-\d{2}-\d{2}$/.test(d))return d;
+ const pd=parseD(d);if(pd)return pd;
+ return String((v&&v.d)||'');
+}
+function echoList(p){
+ const out=[];
+ ((p&&p.visits)||[]).forEach(function(v,i){const e=echoOf(v);if(e)out.push({v:v,k:i,e:e,d:echoISO(e,v)})});
+ out.sort(function(a,b){const x=String(a.d||''),y=String(b.d||'');if(x!==y)return x<y?1:-1;return b.k-a.k});
+ return out;
+}
+function echoValveLine(v){
+ const t=String((v&&v.t)||''),s=String((v&&v.s)||'');
+ return String((v&&v.v)||'')+(t?' — '+t:'')+(s?' · '+s:'');
+}
+function echoVals(e){                                   /* اللي اتكتب بس */
+ const out=[],x=(e&&e.x)||{};
+ const push=function(k,lb,val){const s=String(val==null?'':val).trim();if(s&&s!=='—')out.push({k:k,lb:lb,val:s})};
+ push('ef','EF',(e&&e.ef)?e.ef+'%':'');
+ push('pasp','PASP',(e&&e.pasp)?e.pasp+' mmHg':'');
+ push('rwma','RWMA',e&&e.rwma);
+ ECHO_X.forEach(function(f){push(f.k,f.lb,(x[f.k]?x[f.k]+(f.u?' '+f.u:''):''))});
+ push('grad','Gradient',(e&&e.grad)?e.grad+' mmHg':'');
+ push('eff','Pericardial effusion',(e&&e.eff)?e.eff:'');
+ return out;
+}
+function echoNorm(e,di){
+ const o={d:di};
+ ['ef','pasp','rwma','grad','eff','n'].forEach(function(k){const s=String(e[k]==null?'':e[k]).trim();if(s)o[k]=s});
+ const x={};ECHO_X.forEach(function(f){const s=String((e.x||{})[f.k]==null?'':e.x[f.k]).trim();if(s)x[f.k]=s});
+ if(Object.keys(x).length)o.x=x;
+ const vs=(e.valves||[]).filter(function(v){return v&&v.v}).map(function(v){return {v:v.v,t:String(v.t||'').toLowerCase(),s:String(v.s||'').toLowerCase()}});
+ if(vs.length)o.valves=vs;
+ if(e.arch){o.arch=1;if(e.archAt)o.archAt=e.archAt}
+ return o;
+}
+/* ---------- الشاشة ---------- */
+let ECHOST=null;
+function echoNew(code,fromK){
+ go('echo',String(code)+'|new'+(fromK!=null&&fromK!==''?'|'+fromK:''));
+}
+function echoGradPh(e){
+ const v=((e&&e.valves)||[])[0];
+ if(!v||!ECHO_GRAD[v.v])return 'سجّل الرقم';
+ return ECHO_GRAD[v.v];
+}
+function renderEchoForm(arg){
+ const parts=String(arg).split('|');
+ const code=parts[0],ks=parts[1],ref=parts[2];
+ const p=patOf(code);
+ const isNew=(ks==='new'||ks===''||ks==null);
+ const k=isNew?-1:+ks;
+ const v=isNew?null:(p.visits||[])[k];
+ if(!isNew&&!v)return renderPatient(p.code);
+ const e=(!isNew&&echoOf(v))||{d:todayStr(),valves:[],x:{}};
+ const lastAll=echoList(p).filter(function(x){return !x.e.arch&&x.k!==k});
+ ECHOST={code:p.code,k:k,isNew:isNew,e:e,open:false,dirty:false,last:(lastAll.length?lastAll[0]:null)};
+ ECHOST.open=!!(Object.keys(e.x||{}).length||e.grad||e.eff);
+ setTop(`<button class="back" onclick="echoBack()">→</button><div class="ptitle"><div class="nm">${isNew?'إيكو جديد':'تعديل الإيكو'}</div><div class="meta">${esc(p.name)} — كود ${esc(p.code)}${ageSuffix(p)}</div></div>`);
+ asDock();
+ app.innerHTML=`<div id="echobody">${echoBodyHTML()}</div>
+ <div style="height:10px"></div>
+ <button class="btn p" id="echosave" style="width:100%;padding:15px;font-size:15.5px;font-weight:800" onclick="echoSave()">${isNew?'حفظ الإيكو':'حفظ التعديل'}</button>
+ ${(!isNew&&v)?`<div style="text-align:center;margin:12px 0 4px"><a onclick="echoArchive('${esc(p.code)}',${k},1)" style="color:#b00020;font-size:12.5px;font-weight:700;cursor:pointer">🗄 أرشفة الإيكو</a></div>`:''}
+ <div style="height:120px"></div>`;
+}
+function echoRepaint(){const b=document.getElementById('echobody');if(b)b.innerHTML=echoBodyHTML()}
+function echoBodyHTML(){
+ const e=ECHOST.e,isNew=ECHOST.isNew;
+ const dt=fmtD(echoISO(e,null)||todayStr());
+ const vchips=ECHO_VALVES.map(function(n){
+  const on=(e.valves||[]).some(function(x){return x.v===n});
+  return `<button type="button" class="chipbtn${on?' on':''}" onclick="echoValveAdd('${n}')">${n}</button>`;
+ }).join('');
+ const vcards=(e.valves||[]).map(function(vv,i){
+  return `<div class="echovcard">
+   <div class="echovhd"><span dir="ltr">${esc(vv.v)}</span><button type="button" class="echox" onclick="echoValveAdd('${esc(vv.v)}')" aria-label="شيل الصمام">✕</button></div>
+   <div class="echosub">نوع الإصابة</div>
+   <div class="chiprow">${ECHO_TYPES.map(function(t){return `<button type="button" class="chipbtn${vv.t===t?' on':''}" onclick="echoValveSet(${i},'t','${t}')">${t}</button>`}).join('')}</div>
+   <div class="echosub">Severity</div>
+   <div class="chiprow">${ECHO_SEVS.map(function(s){return `<button type="button" class="chipbtn${vv.s===s?' on':''}" onclick="echoValveSet(${i},'s','${s}')">${s}</button>`}).join('')}</div>
+  </div>`;
+ }).join('');
+ const xf=ECHO_X.map(function(f){
+  return `<div><label class="fl" dir="ltr" style="text-align:right">${f.lb}${f.u?` <span class="echou">${f.u}</span>`:''}</label><input class="fi eph" id="ed-${f.k}" placeholder="${f.ph}" dir="ltr" style="text-align:${f.rt?'right':'left'}" value="${esc(((e.x||{})[f.k])||'')}"></div>`;
+ });
+ let xgrid='';for(let i=0;i<xf.length;i+=2)xgrid+=`<div class="echogrid">${xf[i]}${xf[i+1]||''}</div>`;
+ const effchips=ECHO_EFFS.map(function(s){
+  return `<button type="button" class="chipbtn${(e.eff===s)?' on':''}" onclick="echoEffSet('${s}')">${s}</button>`;
+ }).join('');
+ const last=ECHOST.last;
+ const refLine=(isNew&&last)?`<div class="echohint" style="margin-bottom:6px">آخر إيكو: <b>${fD(last.d||'')}</b>${(()=>{const ef=(echoVals(last.e).filter(x=>x.k==='ef')[0]||{}).val;return ef?' — <b>'+esc(ef)+'</b>':''})()} (للمقارنة بس — مش بيتنسخ)</div>`:'';
+ return `<div class="echocard">
+  <div class="echohd">الإيكو — Echocardiography <span class="badge">${isNew?'جديد':'تعديل'}</span></div>
+  ${refLine}
+  <label class="fl">تاريخ الإيكو</label>
+  <input class="fi" type="text" inputmode="numeric" id="ed-date" dir="ltr" value="${esc(dt)}" placeholder="DD-MM-YYYY" maxlength="10" style="text-align:right" oninput="echoDirty()">
+  <div class="echogrid" style="margin-top:8px">
+   <div><label class="fl" dir="ltr" style="text-align:right">EF <span class="echou">%</span></label><input class="fi eph" id="ed-ef" placeholder="55–70" dir="ltr" style="text-align:left" value="${esc(e.ef||'')}" oninput="echoDirty()"></div>
+   <div><label class="fl" dir="ltr" style="text-align:right">PASP <span class="echou">mmHg</span></label><input class="fi eph" id="ed-pasp" placeholder="&lt; 35" dir="ltr" style="text-align:left" value="${esc(e.pasp||'')}" oninput="echoDirty()"></div>
+  </div>
+  <label class="fl" dir="ltr" style="text-align:right">Regional wall motion abnormality</label>
+  <input class="fi eph" id="ed-rwma" placeholder="Hypokinesia — inferior wall" dir="ltr" style="text-align:right" value="${esc(e.rwma||'')}" oninput="echoDirty()">
+  <label class="fl">الصمام المصاب</label>
+  <div class="chiprow">${vchips}</div>
+  ${vcards}
+  <label class="fl">ملاحظات</label>
+  <textarea class="fi" id="ed-n" rows="2" style="min-height:46px" placeholder="ملاحظات حرة" oninput="echoDirty()">${esc(e.n||'')}</textarea>
+  <div class="echoadd" onclick="echoMoreToggle()">${ECHOST.open?'▴ اقفل باقي القيم':'＋ باقي القيم'}</div>
+  ${ECHOST.open?`<div class="echoextra">
+   <div class="t">باقي القيم</div>
+   <div class="echohint" style="margin-bottom:6px">الرقم الباهت = المدى الطبيعي (ASE/EACVI). اللي تكتبه بس هو اللي يفضل ظاهر بعد الحفظ.</div>
+   ${xgrid}
+   <label class="fl" dir="ltr" style="text-align:right">Gradient <span class="echou">mmHg</span></label>
+   <input class="fi eph" id="ed-grad" placeholder="${esc(echoGradPh(e))}" dir="ltr" style="text-align:left" value="${esc(e.grad||'')}" oninput="echoDirty()">
+   <div class="echohint">الرقم الباهت بيتغير حسب الصمام المختار.</div>
+   <label class="fl" dir="ltr" style="text-align:right">Pericardial effusion</label>
+   <div class="chiprow">${effchips}</div>
+  </div>`:''}
+  <div class="echohint">الأرقام الباهتة جوه الخانات هي المدى الطبيعي — بتفضل ظاهرة كتذكير وبتختفي أول ما تكتب.</div>
+ </div>`;
+}
+function echoDirty(){if(ECHOST)ECHOST.dirty=true}
+function echoGrab(){
+ if(!ECHOST)return null;
+ const g=function(id){const el=document.getElementById(id);return el?String(el.value||'').trim():''};
+ const e=ECHOST.e;
+ const di=parseD(g('ed-date'));
+ if(di)e.d=di;
+ e.ef=g('ed-ef');e.pasp=g('ed-pasp');e.rwma=g('ed-rwma');e.grad=g('ed-grad');e.n=g('ed-n');
+ e.x=e.x||{};ECHO_X.forEach(function(f){e.x[f.k]=g('ed-'+f.k)});
+ return e;
+}
+function echoValveAdd(name){
+ if(!ECHOST)return;echoGrab();
+ const e=ECHOST.e;e.valves=e.valves||[];
+ const i=e.valves.findIndex(function(x){return x.v===name});
+ if(i>=0)e.valves.splice(i,1);else e.valves.push({v:name,t:'',s:''});
+ ECHOST.dirty=true;echoRepaint();
+}
+function echoValveSet(i,f,val){
+ if(!ECHOST)return;echoGrab();
+ const vv=(ECHOST.e.valves||[])[i];if(!vv)return;
+ vv[f]=(vv[f]===val?'':val);
+ ECHOST.dirty=true;echoRepaint();
+}
+function echoEffSet(val){
+ if(!ECHOST)return;echoGrab();
+ const e=ECHOST.e;e.eff=(e.eff===val?'':val);
+ ECHOST.dirty=true;echoRepaint();
+}
+function echoMoreToggle(){
+ if(!ECHOST)return;echoGrab();
+ ECHOST.open=!ECHOST.open;echoRepaint();
+}
+function echoBack(){
+ if(ECHOST&&ECHOST.dirty&&!confirm('الإيكو ده مش متحفظ — تخرج من غير حفظ؟'))return;
+ const c=ECHOST?ECHOST.code:(view.code||'');
+ go('patient',c);
+}
+/* ---------- الحفظ ---------- */
+async function echoCreate(p,obj){
+ const iso=echoISO(obj,null)||todayStr();
+ const v={d:iso,cc:'—',vit:'',exam:'',img:'',labs:'',inv:'',dx:'—',rx:[],notes:echoPut('',obj)};
+ const cvid=newCvid();
+ QUEUE.push({cvid:cvid,clinic:p.clinic,code:String(p.code).toUpperCase(),v:v,chronic:[],flags:null,ts:Date.now(),status:'pending'});
+ try{await queueSave()}catch(e){}
+ applyPendingAll();renderSync();
+ try{syncQueue()}catch(e){}
+ return 'ok';
+}
+async function echoWrite(p,v,obj){
+ const code=String(p.code).toUpperCase();
+ const notes=echoPut(v?v.notes:'',obj);
+ const fields={notes:notes};
+ if(v&&v.pending&&v.cvid){
+  const q=QUEUE.find(function(x){return x.cvid===v.cvid});
+  if(q){q.v.notes=notes;try{await queueSave()}catch(e){}applyPendingAll();return 'ok'}
+ }
+ if(!v||!v.id){if(v)v.notes=notes;return 'ok'}
+ try{
+  if(!navigator.onLine)throw Object.assign(new Error('offline'),{code:'OFFLINE'});
+  let np=await server('apiUpdateVisit',p.clinic,code,v.id,fields,vBase(p,v));
+  if(np&&np.conflict&&np.fields&&np.fields.notes!=null){
+   /* الملاحظات اتعدلت من جهاز تاني: بنحتفظ بنص السيرفر وبنحط الإيكو بتاعنا فوقه */
+   const merged=echoPut(String(np.fields.notes),obj);
+   np=await server('apiUpdateVisit',p.clinic,code,v.id,{notes:merged},null);
+   if(np&&np.visits){replacePatient(np);return 'ok'}
+   throw Object.assign(new Error('conflict'),{code:'CONFLICT'});
+  }
+  if(np&&np.visits){replacePatient(np);return 'ok'}
+  if(np&&np.conflict)throw Object.assign(new Error('conflict'),{code:'CONFLICT'});
+  v.notes=notes;return 'ok';
+ }catch(err){
+  v.notes=notes;
+  enqEdit({eid:newEid(),key:'visit:'+p.clinic+':'+code+':'+v.id,kind:'visit',clinic:p.clinic,code:code,vid:v.id,fields:fields,base:{},ts:Date.now(),status:(err.code==='CONFLICT'?'conflict':'pending'),err:(err.code==='CONFLICT'?'الزيارة اتعدلت من جهاز تاني':''),force:true});
+  return err.code==='CONFLICT'?'conflict':'pending';
+ }
+}
+async function echoSave(){
+ if(!ECHOST)return;
+ const p=patOf(ECHOST.code);if(!p)return;
+ const e=echoGrab();
+ const di=parseD(String((document.getElementById('ed-date')||{}).value||''))||echoISO(e,null);
+ if(!di){toast('اكتب تاريخ الإيكو صح الأول (DD-MM-YYYY)');return}
+ const obj=echoNorm(e,di);
+ const any=(obj.ef||obj.pasp||obj.rwma||obj.grad||obj.n||obj.eff||(obj.valves&&obj.valves.length)||(obj.x&&Object.keys(obj.x).length));
+ if(!any){toast('مفيش أي قيمة مكتوبة — اكتب حاجة الأول');return}
+ const btn=document.getElementById('echosave');
+ if(btn){btn.disabled=true;btn.textContent='بيحفظ…'}
+ let r='ok';
+ try{
+  if(ECHOST.isNew)r=await echoCreate(p,obj);
+  else r=await echoWrite(p,(p.visits||[])[ECHOST.k],obj);
+ }catch(err){r='pending'}
+ if(btn){btn.disabled=false;btn.textContent=ECHOST.isNew?'حفظ الإيكو':'حفظ التعديل'}
+ if(r==='conflict')toast('⚠ اتحفظ على الجهاز — الزيارة اتعدلت من جهاز تاني، راجعها');
+ else if(r==='pending')toast('⏳ الإيكو محفوظ على الجهاز — هيترفع لما النت يرجع');
+ else toast('✓ الإيكو اتحفظ');
+ ECHOST.dirty=false;
+ go('patient',p.code,p.clinic);
+}
+async function echoArchive(code,k,on){
+ const p=findPatient(code);if(!p)return;
+ const v=(p.visits||[])[k];if(!v)return;
+ const e=echoOf(v);if(!e)return;
+ if(on&&!confirm('أرشفة الإيكو ده؟\n\nهيختفي من الملف والتقرير، ومش بيتمسح — تقدر ترجعه من «المؤرشفة».'))return;
+ const obj=Object.assign({},e);
+ if(on){obj.arch=1;obj.archAt=todayStr()}else{delete obj.arch;delete obj.archAt}
+ const r=await echoWrite(p,v,obj);
+ render();
+ if(on)toast(r==='pending'?'🗄 اتأرشف على الجهاز — هيترفع مع النت':'🗄 الإيكو اتأرشف');
+ else toast('✓ الإيكو رجع زي ما كان');
+}
+
 /* ================= EDIT HISTORY ================= */
 function renderEditHx(code){
  const p=findPatient(code);
@@ -7447,14 +7759,22 @@ function buildReport(p,legacyTop){
   const lines=[];const add=(l,val)=>{if(val&&String(val).trim()&&String(val).trim()!=='—')lines.push(`${l}: \u2066${String(val).trim()}\u2069`)};
   add('Complaint',v.cc);add('Vital signs',v.vit);add('Pregnancy/lactation',pregEn(v));add('Examination',v.exam);
   add('Lab results',v.labs);add('Imaging/Ultrasound',v.img);
+  const _ec=echoOf(v);
+  if(_ec&&!_ec.arch){
+   const _ev=echoVals(_ec).filter(function(x){return x.k!=='rwma'});
+   if(_ev.length)lines.push('Echocardiography '+fmtD(echoISO(_ec,v))+': \u2066'+_ev.map(function(x){return x.lb+' '+x.val}).join(' · ')+'\u2069');
+   (_ec.valves||[]).forEach(function(vv){lines.push('\u2066'+echoValveLine(vv)+'\u2069')});
+   if(_ec.rwma)lines.push('RWMA: \u2066'+_ec.rwma+'\u2069');
+   if(_ec.n)lines.push('Echo notes: \u2066'+_ec.n+'\u2069');
+  }
   add('Investigations requested',v.inv);add('Diagnosis',v.dx);
   if(legacyTop){
    /* كارت أول الملف زي ما هو — مطلوب عدم تغييره لحد ما يقول عايز إيه */
-   add('Plan',[rxTxt(v),notesNoPreg(v.notes)].filter(x=>x&&String(x).trim()&&String(x).trim()!=='—').join(' — '));
+   add('Plan',[rxTxt(v),echoClean(v.notes)].filter(x=>x&&String(x).trim()&&String(x).trim()!=='—').join(' — '));
   }else{
    /* الأدوية مبتتكتبش تحت Plan — ليها بند لوحدها زي فورم التقرير وخطاب التحويل */
    add('Current Medications / Treatment',rxTxt(v));
-   add('Plan',String(notesNoPreg(v.notes)||'').split('\n').map(x=>String(x||'').replace(/^\s*(Plan|Meds|Preg):\s*/i,'').trim()).filter(Boolean).join(' — '));
+   add('Plan',String(echoClean(v.notes)||'').split('\n').map(x=>String(x||'').replace(/^\s*(Plan|Meds|Preg):\s*/i,'').trim()).filter(Boolean).join(' — '));
   }
   if(lines.length)addS(title,lines.join('\n'));};
  visitSec(first,'FIRST VISIT — '+(fmtD(first.d)||''));
@@ -7603,7 +7923,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v221';
+const BUILD_TAG='v222';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
