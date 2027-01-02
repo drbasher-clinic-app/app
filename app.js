@@ -2113,7 +2113,9 @@ function labPrint(name){
 function padFieldsHTML(p,items,x,mode,inv){
  window.__PADARGS={p:p,items:items,x:x,mode:mode,inv:inv};
  const X=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'%';
- const Y=v=>mode==='pt'?(v*0.84172).toFixed(2)+'pt':(v/PADH*100).toFixed(3)+'%';
+ /* v220: كل محتوى الباد اترفع ٢٠ مم لفوق (طلب د. محمد ٢/١) — المسافة من أعلى الورقة لأول سطر بتقل ٢٠ مم */
+ const PADUP=67.35;                                  /* ٢٠ مم بوحدات الباد (الوحدة = ٠٫٨٤١٧٢pt) */
+ const Y=v=>mode==='pt'?((v-PADUP)*0.84172).toFixed(2)+'pt':((v-PADUP)/PADH*100).toFixed(3)+'%';
  const FS=v=>mode==='pt'?(v*0.83243).toFixed(2)+'pt':(v/PADW*100).toFixed(3)+'cqw';
  const t=new Date(),dd=String(t.getDate()).padStart(2,'0'),mm=String(t.getMonth()+1).padStart(2,'0'),yy=String(t.getFullYear()).slice(2);
  let h='';
@@ -7554,7 +7556,7 @@ if('serviceWorker' in navigator){
 
 
 /* ===== بصمة النسخة — بتظهر جوه القائمة الجانبية ===== */
-const BUILD_TAG='v219';
+const BUILD_TAG='v220';
 
 /* ================= المظهر: فاتح (أ) + داكن — لون بس، مفيش أي تغيير في الوظائف ================= */
 const THEME_CSS=`
