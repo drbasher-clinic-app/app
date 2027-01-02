@@ -81,6 +81,10 @@ body.printing .wrap,body.printing .topbar,body.printing .fab,body.printing .toas
 body.printing .pad-print{display:block;position:relative;width:496.06pt;height:708.66pt}
 .pad-print .f{position:absolute;overflow:hidden}
 @media print{
+ /* مفيش حاجة تطلع غير اللي بيتطبع: شريط المزامنة و#asbadge أبناء مباشرين للـbody،
+    وكانوا بياخدوا صفحة A4 لوحدهم والبادة تروح على صفحة تانية (طباعة وش وضهر) */
+ body.printing > *:not(#padPrint){display:none!important}
+ body.printing-report > *:not(#reportPrint){display:none!important}
  .wrap,.topbar,.fab,.toast,.pad-outer{display:none!important}
  body.printing .pad-print{display:block!important;position:relative;width:496.06pt;height:708.66pt;page:padpage}
  body.printing-report .report-print{display:block!important;direction:ltr;text-align:left;padding:42pt 46pt}

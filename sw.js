@@ -1,4 +1,4 @@
-const V='clinic-shell-v217';
+const V='clinic-shell-v218';
 /* الملفات الأساسية: بتتجاب من النت الأول كل مرة (لو النت شغال)، والكاش بديل بس لو النت وقع.
    ده بيمنع إن كاش قديم/ناقص يخلي التطبيق يفتح «offline» والنت شغال. */
 const CORE=['./','index.html','app.js','style.css','config.js'];
